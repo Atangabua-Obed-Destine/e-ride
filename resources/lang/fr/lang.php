@@ -7736,4 +7736,9 @@
   'No name given' => 'Pas de nom donné',
   'People riding' => 'Personnes à bord',
   'Booking fee' => 'Frais de réservation',
+  'Emergency ride' => 'Course d\'urgence',
+  'Move' => 'Déménagement',
+  '{count} people' => ':count personnes',
+  'For someone else' => 'Pour quelqu\'un d\'autre',
+  'Paid in the app' => 'Payée dans l\'application',
 );

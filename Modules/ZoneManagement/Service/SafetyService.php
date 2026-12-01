@@ -423,8 +423,8 @@ class SafetyService
                 $body = translate(key: 'Your trip goes to or from {place}, which E-Ride closed for safety: {reason}. Agree on a safe place, or cancel without a fee.', replace: [
                     'place' => $area->title, 'reason' => $area->reason,
                 ]);
-                $this->push($trip->customer, 'area_trip_affected', translate('Your trip is affected'), $body);
-                $this->push($trip->driver, 'area_trip_affected', translate('Your trip is affected'), $body);
+                $this->push($trip->customer, 'area_trip_affected', translate('Your trip is affected'), $body, $trip->id);
+                $this->push($trip->driver, 'area_trip_affected', translate('Your trip is affected'), $body, $trip->id);
             });
     }
 
@@ -455,13 +455,14 @@ class SafetyService
         return $ids->isEmpty() ? collect() : User::whereIn('id', $ids)->where('is_active', 1)->get();
     }
 
-    protected function push(?User $user, string $action, string $title, string $body): void
+    /** $tripId: the trip it is about, so a tap opens it in both apps. */
+    protected function push(?User $user, string $action, string $title, string $body, ?string $tripId = null): void
     {
         if (!$user?->fcm_token) {
             return;
         }
         $this->safely(fn() => sendDeviceNotification(fcm_token: $user->fcm_token, title: $title, description: $body, status: 1,
-            type: 'safety', notification_type: 'safety', action: $action, user_id: $user->id));
+            ride_request_id: $tripId, type: 'safety', notification_type: 'safety', action: $action, user_id: $user->id));
     }
 
     // ------------------------------------------------------------- helpers

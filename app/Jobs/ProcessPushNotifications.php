@@ -136,6 +136,14 @@ class ProcessPushNotifications implements ShouldQueue
                                 'estimated_fare' => $this->trip->is_move ? '' : (string)($notification['replace']['approximateAmount'] ?? ''),
                                 'is_move' => $this->trip->is_move ? '1' : '0',
                                 'is_health_ride' => $this->trip->is_health_ride ? '1' : '0',
+                                // One line under the address, in the driver's language: what kind of trip.
+                                'tags' => implode('  ·  ', array_filter([
+                                    $this->trip->is_health_ride ? translate(key: 'Emergency ride', locale: $data->user?->current_language_key) : null,
+                                    $this->trip->is_move ? translate(key: 'Move', locale: $data->user?->current_language_key) : null,
+                                    (int)$this->trip->passenger_count > 1 ? translate(key: '{count} people', replace: ['count' => (int)$this->trip->passenger_count], locale: $data->user?->current_language_key) : null,
+                                    $this->trip->for_someone ? translate(key: 'For someone else', locale: $data->user?->current_language_key) : null,
+                                    $this->trip->pay_upfront ? translate(key: 'Paid in the app', locale: $data->user?->current_language_key) : null,
+                                ])),
                             ],
                         ];
                     }
