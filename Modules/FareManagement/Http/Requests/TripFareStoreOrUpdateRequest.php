@@ -23,6 +23,10 @@ class TripFareStoreOrUpdateRequest extends FormRequest
             'penalty_fee_for_cancel' => 'nullable|gte:0',
             'fee_add_to_next' => 'nullable|gte:0',
             'booking_deposit' => 'nullable|gte:0',
+            'pay_timing' => 'nullable|in:after,upfront',
+            'fare_mode' => 'nullable|in:final,estimate',
+            'upfront_booking_fee' => 'nullable|numeric|gte:0|max:99999999',
+            'someone_else_booking_fee' => 'nullable|numeric|gte:0|max:99999999',
         ];
     }
 

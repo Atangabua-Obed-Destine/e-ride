@@ -97,6 +97,80 @@
                         </div>
                     </div>
                 </div>
+                {{-- How rides are paid in this zone (ZonePayRules). --}}
+                @php($payTiming = $defaultTripFare->pay_timing ?? 'after')
+                @php($fareMode = $defaultTripFare->fare_mode ?? 'final')
+                <div class="card mb-3 js-pay-rules" style="text-transform:none">
+                    <style>.js-pay-rules label,.js-pay-rules label *{text-transform:none!important}.js-pay-rules input[type=radio]{display:inline-block!important;position:static!important;opacity:1!important;width:16px;height:16px;margin-top:3px;flex-shrink:0;accent-color:var(--bs-primary)}</style>
+                    <div class="card-body">
+                        <h5 class="mb-1">{{ translate('How rides are paid in this zone') }}</h5>
+                        <p class="fs-12 text-muted mb-4">{{ translate('The customer sees this before booking. Booking fees are kept by E-Ride: the driver earns the fare.') }}</p>
+                        <div class="row gy-4">
+                            <div class="col-lg-6">
+                                <label class="form-label d-block">{{ translate('When the customer pays') }}</label>
+                                <label class="d-flex gap-2 mb-2 cursor-pointer">
+                                    <input type="radio" name="pay_timing" value="after" class="js-pay-timing" @checked($payTiming !== 'upfront')>
+                                    <span>{{ translate('After the ride') }}</span>
+                                </label>
+                                <label class="d-flex gap-2 cursor-pointer">
+                                    <input type="radio" name="pay_timing" value="upfront" class="js-pay-timing" @checked($payTiming === 'upfront')>
+                                    <span>{{ translate('Upfront, once a driver accepts') }}
+                                        <span class="d-block fs-12 text-muted">{{ translate('The whole price shown when booking, by Mobile Money. The driver sets off once it is paid. It replaces the booking deposit.') }}</span></span>
+                                </label>
+                            </div>
+                            <div class="col-lg-6">
+                                <label class="form-label d-block">{{ translate('The price charged') }}</label>
+                                <div class="js-fare-mode">
+                                    <label class="d-flex gap-2 mb-2 cursor-pointer">
+                                        <input type="radio" name="fare_mode" value="final" @checked($fareMode !== 'estimate' && $payTiming !== 'upfront')>
+                                        <span>{{ translate('Worked out again at the end') }}
+                                            <span class="d-block fs-12 text-muted">{{ translate('Real distance, waiting and delay fees.') }}</span></span>
+                                    </label>
+                                    <label class="d-flex gap-2 cursor-pointer">
+                                        <input type="radio" name="fare_mode" value="estimate" @checked($fareMode === 'estimate' || $payTiming === 'upfront')>
+                                        <span>{{ translate('The price shown when booking') }}
+                                            <span class="d-block fs-12 text-muted">{{ translate('Nothing changes at the end.') }}</span></span>
+                                    </label>
+                                </div>
+                                <p class="fs-12 text-muted mt-2 mb-0 js-upfront-note" @if($payTiming !== 'upfront') hidden @endif>{{ translate('Upfront always charges the price shown when booking.') }}</p>
+                            </div>
+                            <div class="col-sm-6 col-lg-4 js-upfront-fee" @if($payTiming !== 'upfront') hidden @endif>
+                                <label for="upfront_booking_fee" class="form-label">{{ translate('Booking fee, upfront rides') }} ({{ session()->get('currency_symbol') ?? '$' }})</label>
+                                <input type="number" name="upfront_booking_fee" id="upfront_booking_fee" step="1" min="0" max="99999999"
+                                       class="form-control" value="{{ round($defaultTripFare->upfront_booking_fee ?? 0, 2) }}">
+                                <span class="fs-12 text-muted">{{ translate('0 means no fee.') }}</span>
+                            </div>
+                            <div class="col-12"><hr class="my-0"></div>
+                            <div class="col-lg-6">
+                                <label class="d-flex gap-2 cursor-pointer">
+                                    <input type="checkbox" name="someone_else_status" value="1" class="js-someone-else" @checked($defaultTripFare->someone_else_status ?? false)>
+                                    <span><strong>{{ translate('Customers can book a ride for someone else') }}</strong>
+                                        <span class="d-block fs-12 text-muted">{{ translate('The booker pays the whole price upfront once a driver accepts, at the price shown, plus this fee. The rider gets a text with the driver, the car and the code.') }}</span></span>
+                                </label>
+                            </div>
+                            <div class="col-sm-6 col-lg-4 js-someone-else-fee" @if(!($defaultTripFare->someone_else_status ?? false)) hidden @endif>
+                                <label for="someone_else_booking_fee" class="form-label">{{ translate('Booking fee, ride for someone else') }} ({{ session()->get('currency_symbol') ?? '$' }})</label>
+                                <input type="number" name="someone_else_booking_fee" id="someone_else_booking_fee" step="1" min="0" max="99999999"
+                                       class="form-control" value="{{ round($defaultTripFare->someone_else_booking_fee ?? 0, 2) }}">
+                                <span class="fs-12 text-muted">{{ translate('Charged instead of the upfront fee. 0 means no fee.') }}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <script>
+                    (function () {
+                        const sync = () => {
+                            const upfront = document.querySelector('.js-pay-timing[value="upfront"]').checked;
+                            document.querySelectorAll('.js-fare-mode input').forEach(i => i.disabled = upfront);
+                            if (upfront) document.querySelector('.js-fare-mode input[value="estimate"]').checked = true;
+                            document.querySelector('.js-upfront-note').hidden = !upfront;
+                            document.querySelector('.js-upfront-fee').hidden = !upfront;
+                            document.querySelector('.js-someone-else-fee').hidden = !document.querySelector('.js-someone-else').checked;
+                        };
+                        document.querySelectorAll('.js-pay-timing, .js-someone-else').forEach(i => i.addEventListener('change', sync));
+                        sync();
+                    })();
+                </script>
                 <div class="card mb-3">
                     <div class="card-header">
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">

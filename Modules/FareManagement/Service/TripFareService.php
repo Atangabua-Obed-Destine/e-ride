@@ -39,6 +39,12 @@ class TripFareService extends BaseService implements TripFareServiceInterface
             "fee_add_to_next" => 0,
             "booking_deposit" => $data['booking_deposit'] ?? 0,
             "category_wise_different_fare" => array_key_exists('category_wise_different_fare', $data) ? 1 : 0,
+            // How rides are paid in this zone (ZonePayRules). Upfront always charges the estimate.
+            "pay_timing" => ($data['pay_timing'] ?? 'after') === 'upfront' ? 'upfront' : 'after',
+            "fare_mode" => ($data['pay_timing'] ?? 'after') === 'upfront' || ($data['fare_mode'] ?? 'final') === 'estimate' ? 'estimate' : 'final',
+            "upfront_booking_fee" => max(0, (float)($data['upfront_booking_fee'] ?? 0)),
+            "someone_else_status" => array_key_exists('someone_else_status', $data) ? 1 : 0,
+            "someone_else_booking_fee" => max(0, (float)($data['someone_else_booking_fee'] ?? 0)),
         ];
         if ($data['default_fare_id']) {
             $defaultTripFare = $this->zoneWiseDefaultTripFareRepository->update(id: $data['default_fare_id'], data: $defaultTripFareData);

@@ -20,6 +20,9 @@ class VehicleResource extends JsonResource
             'model' => VehicleModelResource::make($this->whenLoaded('model')),
             'category' => VehicleCategoryResource::make($this->whenLoaded('category')),
             'licence_plate_number' => $this->licence_plate_number,
+            // The car as the customer sees it once the driver accepts.
+            'color' => $this->color,
+            'photos' => \Modules\VehicleManagement\Http\Controllers\Web\Admin\VehicleLooksController::urls($this->photos),
             'licence_expire_date' => $this->licence_expire_date ,
             'vin_number' => $this->vin_number ,
             'transmission' => $this->transmission,

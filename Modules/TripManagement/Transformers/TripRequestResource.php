@@ -82,6 +82,15 @@ class TripRequestResource extends JsonResource
             'drop_fare_price' => $this->drop_fare_price !== null ? (float)$this->drop_fare_price : null,
             // Health ride: an urgent ride to care; no bidding or surge, shown in red to the driver.
             'is_health_ride' => (bool)$this->is_health_ride,
+            // How many people ride, and a ride booked for someone else (ZonePayRules).
+            'passenger_count' => max(1, (int)($this->passenger_count ?? 1)),
+            'for_someone' => (bool)$this->for_someone,
+            'rider_name' => $this->for_someone ? $this->rider_name : null,
+            'rider_phone' => $this->for_someone ? $this->rider_phone : null,
+            // Paid upfront once a driver accepts; at the price shown when booking; E-Ride's fee.
+            'pay_upfront' => (bool)$this->pay_upfront,
+            'fixed_fare' => (bool)$this->fixed_fare,
+            'booking_fee' => round((float)$this->booking_fee, 2),
             'move_photos' => app(\Modules\TripManagement\Service\MoveTripService::class)->photoUrls($this->move_photos),
             'coupon_amount' => round((double)$this->coupon_amount, 2),
             'discount' => $this->discount_id === null ? null : DiscountResource::make($this->discount),

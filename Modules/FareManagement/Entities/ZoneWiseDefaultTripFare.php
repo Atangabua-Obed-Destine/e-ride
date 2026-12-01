@@ -25,6 +25,11 @@ class ZoneWiseDefaultTripFare extends Model
         'fee_add_to_next',
         'category_wise_different_fare',
         'booking_deposit',
+        'pay_timing',
+        'fare_mode',
+        'upfront_booking_fee',
+        'someone_else_status',
+        'someone_else_booking_fee',
         'deleted_at',
         'created_at',
         'updated_at',
@@ -40,6 +45,9 @@ class ZoneWiseDefaultTripFare extends Model
         'trip_delay_fee_per_min'=>'double',
         'penalty_fee_for_cancel'=>'double',
         'booking_deposit'=>'double',
+        'upfront_booking_fee'=>'double',
+        'someone_else_booking_fee'=>'double',
+        'someone_else_status'=>'integer',
         'fee_add_to_next'=>'double',
         'category_wise_different_fare'=>'integer'
     ];

@@ -225,6 +225,40 @@
                     <button class="btn btn-primary cmn_focus" type="submit" tabindex="14">{{ translate('update') }}</button>
                 </div>
             </form>
+
+            {{-- The car as customers see it once the driver accepts (VehicleLooksController). --}}
+            <form action="{{ route('admin.vehicle.looks', ['id' => $vehicle->id]) }}" method="post" enctype="multipart/form-data" class="card mt-4 js-car-looks"><style>.js-car-looks label,.js-car-looks label *{text-transform:none!important}</style>
+                @csrf
+                <div class="card-body">
+                    <h5 class="mb-1">{{ translate('The car as customers see it') }}</h5>
+                    <p class="fs-12 text-muted mb-3">{{ translate('Shown to the customer once this driver accepts a ride, so they find the right car. Up to 4 photos: front with the plate, side, back, inside.') }}</p>
+                    <div class="row gy-3">
+                        <div class="col-sm-6 col-lg-4">
+                            <label for="vehicle_color" class="form-label">{{ translate('Colour') }}</label>
+                            <input type="text" id="vehicle_color" name="color" maxlength="40" class="form-control"
+                                   value="{{ $vehicle->color }}" placeholder="{{ translate('e.g. White') }}">
+                        </div>
+                        <div class="col-sm-6 col-lg-8">
+                            <label for="vehicle_photos" class="form-label">{{ translate('Add photos') }}</label>
+                            <input type="file" id="vehicle_photos" name="photos[]" accept="image/jpeg,image/png,image/webp" multiple class="form-control">
+                        </div>
+                        @php($carPhotos = \Modules\VehicleManagement\Http\Controllers\Web\Admin\VehicleLooksController::urls($vehicle->photos))
+                        @if($carPhotos)
+                            <div class="col-12 d-flex flex-wrap gap-3">
+                                @foreach(array_values(array_filter((array)$vehicle->photos)) as $i => $name)
+                                    <label class="d-flex flex-column gap-1 align-items-start">
+                                        <img src="{{ $carPhotos[$i] }}" alt="" style="width:140px;height:100px;object-fit:cover;border-radius:6px">
+                                        <span class="fs-12"><input type="checkbox" name="remove[]" value="{{ $name }}"> {{ translate('Remove') }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                    <div class="d-flex justify-content-end mt-3">
+                        <button class="btn btn-primary" type="submit">{{ translate('Save the car') }}</button>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
     <!-- End Main Content -->

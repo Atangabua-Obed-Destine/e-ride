@@ -35,7 +35,9 @@ class Vehicle extends Model
         'updated_at',
         'vehicle_request_status',
         'deny_note',
-        'draft'
+        'draft',
+        'color',
+        'photos',
     ];
 
     /**
@@ -48,7 +50,8 @@ class Vehicle extends Model
         'documents' => 'array',
         'is_active' => 'boolean',
         'vehicle_request_status' => 'string',
-        'draft' => 'array'
+        'draft' => 'array',
+        'photos' => 'array',
     ];
 
     protected static function newFactory()

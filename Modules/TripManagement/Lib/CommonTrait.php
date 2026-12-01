@@ -95,7 +95,8 @@ trait CommonTrait
             }
 
             // With booking deposits on, the deposit replaces the cancellation fee.
-            if ($trip->fee->cancelled_by === 'customer' && !DepositSettings::enabled()) {
+            // A ride paid upfront has its own rule too (only the booking fee is kept).
+            if ($trip->fee->cancelled_by === 'customer' && !DepositSettings::enabled() && !$trip->pay_upfront) {
                 $cancellation_percent = $fare->cancellation_fee_percent;
                 $cancellation_fee = max((($cancellation_percent * $distance_wise_fare_cancelled) / 100), $fare->min_cancellation_fee);
             }
@@ -121,6 +122,12 @@ trait CommonTrait
             // Drop fare: the fixed price (VAT included) when the ride ended at the destination landmark.
             if (app(\Modules\PlaceManagement\Service\DropFareService::class)->holdsAtEnd($trip)) {
                 $actual_fare = (float)$trip->drop_fare_price / (1 + ($vat_percent / 100));
+                $isDropPrice = true;
+            } elseif ($trip->fixed_fare) {
+                // The price shown when booking (ZonePayRules): the booked fare or accepted bid, less the
+                // discount given at booking, with no waiting or delay charges. Paid upfront, it is exactly
+                // what the customer paid.
+                $actual_fare = app(TripDepositService::class)->upfrontPrice($trip) / (1 + ($vat_percent / 100));
                 $isDropPrice = true;
             }
         } else {
@@ -370,6 +377,19 @@ trait CommonTrait
                     'return_fee' => 0,
                     // Paid after a driver accepts; it counts toward the fare.
                     'booking_deposit' => app(TripDepositService::class)->amountForCategory($zone->id, $trip->vehicle_category_id),
+                    // How rides are paid in this zone (ZonePayRules), and how many people this vehicle takes.
+                    ...(function () use ($zone, $isMove) {
+                        $rules = ZonePayRules::forZone($zone->id);
+                        $upfront = !$isMove && $rules['pay_timing'] === ZonePayRules::UPFRONT;
+                        return [
+                            'pay_upfront' => $upfront,
+                            'fixed_fare' => !$isMove && $rules['fare_mode'] === ZonePayRules::ESTIMATE,
+                            'upfront_booking_fee' => $upfront ? $rules['upfront_booking_fee'] : 0,
+                            'someone_else_allowed' => !$isMove && $rules['someone_else'],
+                            'someone_else_booking_fee' => $rules['someone_else'] ? $rules['someone_else_booking_fee'] : 0,
+                        ];
+                    })(),
+                    'max_passengers' => ZonePayRules::maxPassengers($trip->vehicleCategory),
                     'extra_estimated_fare' => round($extraEstFare ?? 0, $points),
                     'extra_discount_fare' => round($extraDiscountEstFare ?? 0, $points),
                     'extra_discount_amount' => round(($extraDiscount ? $extraDiscount['discount_amount'] : 0), $points),

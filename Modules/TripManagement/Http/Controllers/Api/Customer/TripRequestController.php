@@ -250,6 +250,13 @@ class TripRequestController extends Controller
                     'drop_fare_id' => $dropFare->id, 'drop_fare_price' => $dropFare->price]);
             }
         }
+        // Who rides and how it is paid (ZonePayRules): decided here from the zone, never taken from the app.
+        if (!$request->trip_request_id) {
+            $payProblem = $this->applyPayRules($request, $zone->id, $isMove, $isHealth);
+            if ($payProblem) {
+                return response()->json(responseFormatter(DEFAULT_400, errors: [['error_code' => $payProblem[0], 'message' => $payProblem[1]]]), 403);
+            }
+        }
         DB::beginTransaction();
         try {
             if ($request->trip_request_id) {
@@ -339,6 +346,52 @@ class TripRequestController extends Controller
         }
 
         return response()->json(responseFormatter(TRIP_REQUEST_STORE_200, $trip));
+    }
+
+    /**
+     * Puts on the request what the new ride carries: how many people ride (1 up to the
+     * vehicle category's seats), a ride for someone else (their name and phone), and how it
+     * is paid in this zone: upfront or after, at a fixed price or worked out at the end, and
+     * E-Ride's booking fee. A ride for someone else is always upfront at the price shown.
+     * Moves, parcels and emergency rides keep their own way. [error_code, message] or null.
+     */
+    private function applyPayRules($request, string $zoneId, bool $isMove, bool $isHealth): ?array
+    {
+        $isRide = $request->type == RIDE_REQUEST;
+        $count = (int)($request->input('passenger_count') ?: 1);
+        $max = $isRide ? \Modules\TripManagement\Lib\ZonePayRules::maxPassengers((string)$request->vehicle_category_id) : 1;
+        if ($isRide && ($count < 1 || $count > $max)) {
+            return ['passenger_count', translate('This vehicle takes up to {count} people. Choose a bigger one.', replace: ['count' => $max])];
+        }
+        $forSomeone = $isRide && filter_var($request->input('for_someone'), FILTER_VALIDATE_BOOLEAN);
+        $riderName = $riderPhone = null;
+        if ($forSomeone) {
+            $rules = \Modules\TripManagement\Lib\ZonePayRules::forZone($zoneId);
+            if (!$rules['someone_else'] || $isMove || $isHealth) {
+                return ['for_someone', translate('Booking for someone else is not available for this ride.')];
+            }
+            $riderPhone = preg_replace('/[^0-9+]/', '', (string)$request->input('rider_phone'));
+            $digits = strlen(preg_replace('/\D/', '', $riderPhone));
+            if ($digits < 8 || $digits > 15) {
+                return ['rider_phone', translate('Enter the phone number of the person riding.')];
+            }
+            $riderName = mb_substr(trim(strip_tags((string)$request->input('rider_name'))), 0, 120) ?: null;
+        }
+        $pay = ['pay_upfront' => false, 'fixed_fare' => false, 'booking_fee' => 0.0];
+        if ($isRide && !$isMove && !$isHealth) {
+            $pay = \Modules\TripManagement\Lib\ZonePayRules::forBooking($zoneId, $forSomeone);
+        }
+        // Paid upfront: by Mobile Money in the app, never cash at the end.
+        if ($pay['pay_upfront'] && $request->payment_method === 'cash') {
+            $request->merge(['payment_method' => null]);
+        }
+        $request->merge([
+            'passenger_count' => $isRide ? $count : 1,
+            'for_someone' => $forSomeone,
+            'rider_name' => $riderName,
+            'rider_phone' => $riderPhone,
+        ] + $pay);
+        return null;
     }
 
     /**
@@ -579,7 +632,7 @@ class TripRequestController extends Controller
     public function rideDetails($trip_request_id): JsonResponse
     {
         $criteria = ['id' => $trip_request_id];
-        $relations = ['driver', 'vehicle.model', 'vehicleCategory', 'tripStatus',
+        $relations = ['driver', 'vehicle.model', 'vehicle.brand', 'vehicleCategory', 'tripStatus',
             'coordinate', 'fee', 'time', 'parcel', 'parcelUserInfo', 'parcelRefund'];
         $withAvgRelation = ['driverReceivedReviews', 'rating'];
 
@@ -659,6 +712,10 @@ class TripRequestController extends Controller
             return response()->json(responseFormatter(constant: DEFAULT_200, content: new TripRequestResource($trip->append('distance_wise_fare'))));
         }
         if (($trip->discount_amount != null && $trip->discount_amount > 0 && $trip->actual_fare == $trip->discount_amount) || $trip->paid_fare != 0) {
+            // Paid upfront: settled from what was paid, if not yet (safe to repeat).
+            if (app(\Modules\TripManagement\Service\TripDepositService::class)->settleCovered($trip)) {
+                $trip->refresh();
+            }
             $tripData = new TripRequestResource($trip->append('distance_wise_fare'));
             return response()->json(responseFormatter(constant: DEFAULT_200, content: $tripData));
         }
@@ -701,7 +758,9 @@ class TripRequestController extends Controller
             $trip->refresh();
             $this->updateCouponCount($response['coupon'], $response['discount']);
         }
-        $dropPrice = $trip->type == 'ride_request' && app(\Modules\PlaceManagement\Service\DropFareService::class)->holdsAtEnd($trip);
+        // A drop price or a fixed price (the price shown when booking) keeps the discount given at booking.
+        $dropPrice = $trip->type == 'ride_request' && (app(\Modules\PlaceManagement\Service\DropFareService::class)->holdsAtEnd($trip)
+            || ($trip->fixed_fare && $trip->current_status == COMPLETED));
         if (!(($bidOnFare || $trip->rise_request_count > 0 || $dropPrice) && $trip->type == 'ride_request')) {
             $attributes = [
                 'discount_id' => null,
@@ -733,6 +792,11 @@ class TripRequestController extends Controller
             }
         }
         DB::commit();
+        // Paid upfront: the payment covers the fare, so the trip is settled now. The customer
+        // (or the person they booked for) is never asked to pay again, and the driver sees it paid.
+        if (app(\Modules\TripManagement\Service\TripDepositService::class)->settleCovered($trip)) {
+            $trip->refresh();
+        }
         $amount = $trip->paid_fare + $trip->return_fee;
         if ($trip->type == PARCEL && $trip->current_status == RETURNING && $trip?->parcel?->payer == "receiver") {
             $this->tripRequestService->update(id: $trip->id, data: [

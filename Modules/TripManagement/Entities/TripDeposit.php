@@ -31,8 +31,18 @@ class TripDeposit extends Model
     protected $fillable = [
         'trip_request_id', 'customer_id', 'driver_id', 'zone_id', 'vehicle_category_id', 'amount', 'status',
         'payment_method', 'payment_request_id', 'due_at', 'paid_at', 'settled_at', 'applied_amount',
-        'driver_share', 'admin_share', 'refunded_amount', 'note',
+        'driver_share', 'admin_share', 'refunded_amount', 'note', 'kind', 'booking_fee',
     ];
+
+    /** The small booking deposit. */
+    public const KIND_DEPOSIT = 'deposit';
+    /** The whole price paid upfront (the fare plus E-Ride's booking_fee). */
+    public const KIND_FULL = 'full';
+
+    public function isFull(): bool
+    {
+        return $this->kind === self::KIND_FULL;
+    }
 
     protected $casts = [
         'amount' => 'float',
@@ -40,6 +50,7 @@ class TripDeposit extends Model
         'driver_share' => 'float',
         'admin_share' => 'float',
         'refunded_amount' => 'float',
+        'booking_fee' => 'float',
         'due_at' => 'datetime',
         'paid_at' => 'datetime',
         'settled_at' => 'datetime',

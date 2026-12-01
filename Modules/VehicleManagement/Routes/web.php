@@ -21,6 +21,8 @@ use Modules\VehicleManagement\Http\Controllers\Web\Admin\VehicleModelController;
 //New Route
 Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], function () {
     Route::group(['prefix' => 'vehicle', 'as' => 'vehicle.'], function () {
+        // The car as customers see it: colour and photos.
+        Route::post('looks/{id}', [\Modules\VehicleManagement\Http\Controllers\Web\Admin\VehicleLooksController::class, 'update'])->name('looks');
         Route::controller(VehicleController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('create', 'create')->name('create');

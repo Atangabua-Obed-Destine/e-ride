@@ -216,6 +216,25 @@
                             </div>
                         </li>
                     @endif
+                    {{-- Who rides and how it is paid (ZonePayRules). --}}
+                    @if($trip->type == RIDE_REQUEST && ($trip->for_someone || $trip->pay_upfront || $trip->fixed_fare || (int)$trip->passenger_count > 1))
+                        <li>
+                            <div class="p-10px fs-14 title-color bg-info-5 rounded-10">
+                                @if($trip->for_someone)
+                                    <div><span class="text-info">{{ translate('Booked for someone else') }}:</span>
+                                        {{ $trip->rider_name ?: translate('No name given') }} · {{ $trip->rider_phone }}</div>
+                                @endif
+                                <div><span class="text-info">{{ translate('People riding') }}:</span> {{ max(1, (int)$trip->passenger_count) }}</div>
+                                <div><span class="text-info">{{ translate('Payment') }}:</span>
+                                    {{ $trip->pay_upfront ? translate('Upfront, once a driver accepts') : translate('After the ride') }}
+                                    · {{ $trip->fixed_fare ? translate('The price shown when booking') : translate('Worked out again at the end') }}
+                                    @if($trip->booking_fee > 0)
+                                        · {{ translate('Booking fee') }} {{ getCurrencyFormat($trip->booking_fee) }}
+                                    @endif
+                                </div>
+                            </div>
+                        </li>
+                    @endif
                 </ul>
             </div>
         </div>

@@ -69,6 +69,10 @@ class TripDepositService
     /** The deposit for a trip, from its zone and vehicle category. 0 means none. */
     public function amountFor(TripRequest $trip): float
     {
+        // Paid upfront (ZonePayRules): the whole price shown when booking, plus E-Ride's booking fee.
+        if ($trip->pay_upfront && !$trip->is_move) {
+            return round($this->upfrontPrice($trip) + max(0, (float)$trip->booking_fee), 2);
+        }
         if (!DepositSettings::forTrip($trip)['status'] || $this->isStoreOrderTrip($trip) || !$trip->zone_id) {
             return 0;
         }
@@ -91,6 +95,37 @@ class TripDepositService
             $amount = ZoneWiseDefaultTripFare::where('zone_id', $zoneId)->value('booking_deposit');
         }
         return round(max(0, (float)$amount), 2);
+    }
+
+    /**
+     * The price of a ride paid upfront, VAT included, as the customer saw it when booking:
+     * the booked fare (or the accepted bid) less the automatic discount given at booking.
+     */
+    public function upfrontPrice(TripRequest $trip): float
+    {
+        $vat = (float)(get_cache('vat_percent') ?? 0);
+        $price = (float)$trip->actual_fare;
+        $discount = (float)($trip->discount_amount ?? 0);
+        if ($discount > 0) {
+            $price = (($price / (1 + $vat / 100)) - $discount) * (1 + $vat / 100);
+        }
+        return round(max(0, $price), 2);
+    }
+
+    /** What a new deposit for this trip is: the small deposit, or the whole price paid upfront. */
+    protected function kindFor(TripRequest $trip): array
+    {
+        $full = $trip->pay_upfront && !$trip->is_move;
+        return [
+            'kind' => $full ? TripDeposit::KIND_FULL : TripDeposit::KIND_DEPOSIT,
+            'booking_fee' => $full ? round(max(0, (float)$trip->booking_fee), 2) : 0,
+        ];
+    }
+
+    /** The part of a deposit that is E-Ride's booking fee (only on an upfront payment). */
+    public function feePart(TripDeposit $deposit): float
+    {
+        return $deposit->isFull() ? round(min((float)$deposit->amount, max(0, (float)$deposit->booking_fee)), 2) : 0.0;
     }
 
     public function forTrip(string $tripId): ?TripDeposit
@@ -160,6 +195,7 @@ class TripDepositService
                 'zone_id' => $trip->zone_id,
                 'vehicle_category_id' => $trip->vehicle_category_id,
                 'amount' => $amount,
+                ...$this->kindFor($trip),
                 'status' => TripDeposit::AWAITING,
                 // The customer is in the app, booking: the same time as for a ride now.
                 'due_at' => now()->addMinutes(DepositSettings::forTrip($trip)['window_minutes']),
@@ -217,6 +253,7 @@ class TripDepositService
                 'zone_id' => $trip->zone_id,
                 'vehicle_category_id' => $trip->vehicle_category_id,
                 'amount' => $amount,
+                ...$this->kindFor($trip),
                 'status' => TripDeposit::AWAITING,
                 'due_at' => now()->addMinutes($minutes),
             ]);
@@ -252,6 +289,22 @@ class TripDepositService
         }
         $locale = $trip->customer?->current_language_key;
         $minutes = max(1, (int)ceil(now()->diffInSeconds($deposit->due_at, false) / 60));
+        if ($deposit->isFull()) {
+            // The whole price, upfront: nothing more to pay at the end.
+            $replace = [
+                'driver' => trim((string)$trip->driver?->first_name) ?: translate(key: 'A driver', locale: $locale),
+                'rider' => trim((string)$trip->rider_name) ?: translate(key: 'your rider', locale: $locale),
+                'amount' => getCurrencyFormat($deposit->amount),
+                'minutes' => $minutes,
+            ];
+            return $trip->for_someone ? [
+                translate(key: 'Driver found: pay for the ride', locale: $locale),
+                translate(key: '{driver} accepted the ride for {rider}. Pay {amount} within {minutes} min so the driver sets off.', replace: $replace, locale: $locale),
+            ] : [
+                translate(key: 'Driver found: pay your ride', locale: $locale),
+                translate(key: 'Pay {amount} within {minutes} min so your driver sets off. Nothing more to pay at the end.', replace: $replace, locale: $locale),
+            ];
+        }
         if ($trip->ride_request_type == SCHEDULED && $trip->scheduled_at && !$trip->is_move) {
             // A ride booked ahead: it is booked once the deposit is paid.
             $at = Carbon::parse($trip->scheduled_at);
@@ -424,6 +477,29 @@ class TripDepositService
                 checkReverbConnection() && CustomerDepositPaidEvent::broadcast($trip);
             } catch (Throwable) {
             }
+            // Paid upfront: the driver collects nothing at the end.
+            if ($deposit->isFull()) {
+                // A ride for someone else: they get the driver, the car, the code and the live link.
+                try {
+                    app(RiderMessenger::class)->driverComing($trip);
+                } catch (Throwable $e) {
+                    Log::info('Rider SMS failed', ['trip' => $trip->id, 'error' => $e->getMessage()]);
+                }
+                $fare = getCurrencyFormat(round($deposit->amount - $this->feePart($deposit), 2));
+                $later = $trip->ride_request_type == SCHEDULED && $trip->scheduled_at && Carbon::parse($trip->scheduled_at)->gt(now()->addMinutes(30));
+                $locale = $trip->driver?->current_language_key;
+                $later
+                    ? $this->push($trip->driver, $trip, 'deposit_paid_scheduled',
+                        'Ride paid in the app',
+                        'The {fare} fare of the ride on {time} is paid in the app. Nothing to collect.',
+                        ['fare' => $fare, 'time' => Carbon::parse($trip->scheduled_at)->format('D d M, H:i')])
+                    : $this->push($trip->driver, $trip, 'deposit_paid',
+                        'Ride paid: go to the pickup',
+                        'The {fare} fare is paid in the app. Nothing to collect. You can set off now.',
+                        ['fare' => $fare],
+                        ['button' => translate(key: 'Go to pickup', locale: $locale)]);
+                return;
+            }
             // A scheduled ride: the driver is told, but sets off at the pickup time.
             if ($trip->ride_request_type == SCHEDULED && $trip->scheduled_at && Carbon::parse($trip->scheduled_at)->gt(now()->addMinutes(30))) {
                 $this->push($trip->driver, $trip, 'deposit_paid_scheduled',
@@ -549,7 +625,8 @@ class TripDepositService
                     default => 'Customer cancelled within the free window',
                 }, 'refunded_free_cancel');
             }
-            return $this->forfeit($deposit);
+            // Paid upfront: only E-Ride's booking fee is kept, the fare comes back.
+            return $deposit->isFull() ? $this->forfeitFee($deposit) : $this->forfeit($deposit);
         });
     }
 
@@ -581,6 +658,46 @@ class TripDepositService
         $deposit->save();
         DB::afterCommit(fn() => $this->pushCustomer($deposit, $pushEvent));
         return $deposit;
+    }
+
+    /** A late customer cancel of a ride paid upfront: E-Ride keeps its booking fee, the rest comes back. */
+    protected function forfeitFee(TripDeposit $deposit): TripDeposit
+    {
+        $fee = $this->feePart($deposit);
+        $back = round($deposit->amount - $fee, 2);
+        if ($back > 0) {
+            $this->creditWallet($deposit->customer_id, $back, $deposit->trip_request_id, 'trip_deposit_refund', 'Upfront payment refunded to customer wallet, booking fee kept');
+        }
+        if ($fee > 0) {
+            $this->bookFee($deposit, $fee);
+        }
+        $deposit->status = TripDeposit::FORFEITED;
+        $deposit->driver_share = 0;
+        $deposit->admin_share = $fee;
+        $deposit->refunded_amount = $back;
+        $deposit->settled_at = now();
+        $deposit->note = 'Customer cancelled after the free window: booking fee kept';
+        $deposit->save();
+        DB::afterCommit(fn() => $this->pushCustomer($deposit, 'forfeited_fee'));
+        return $deposit;
+    }
+
+    /** E-Ride's booking fee, kept (the trip was paid, or cancelled late). Never the driver's. */
+    protected function bookFee(TripDeposit $deposit, float $fee): void
+    {
+        $adminId = $this->adminUserId();
+        $adminAccount = $this->lockedAccount($adminId);
+        $adminAccount->received_balance += $fee;
+        $adminAccount->save();
+        Transaction::create([
+            'attribute' => 'booking_fee',
+            'attribute_id' => $deposit->trip_request_id,
+            'credit' => $fee,
+            'balance' => $adminAccount->received_balance,
+            'user_id' => $adminId,
+            'account' => 'received_balance',
+            'trx_type' => 'Booking fee kept by E-Ride',
+        ]);
     }
 
     /** A late customer cancel: the driver and E-Ride share the deposit. */
@@ -786,14 +903,17 @@ class TripDepositService
         if (!$deposit || $deposit->status !== TripDeposit::PAID) {
             return 0;
         }
-        $applied = round(min($deposit->amount, max(0, (float)$trip->paid_fare)), 2);
-        $surplus = round($deposit->amount - $applied, 2);
+        // Paid upfront: E-Ride's booking fee never counts toward the fare.
+        $fee = $this->feePart($deposit);
+        $credit = round($deposit->amount - $fee, 2);
+        $applied = round(min($credit, max(0, (float)$trip->paid_fare)), 2);
+        $surplus = round($credit - $applied, 2);
 
         if ($method === 'wallet') {
             // Back into the wallet, then the normal wallet payment takes the
             // whole fare: the customer is charged the rest, and any surplus
             // simply stays in the wallet.
-            $this->creditWallet($deposit->customer_id, $deposit->amount, $trip->id, 'trip_deposit_applied', 'Booking deposit counted toward the trip (credited for the wallet payment)');
+            $this->creditWallet($deposit->customer_id, $credit, $trip->id, 'trip_deposit_applied', 'Booking deposit counted toward the trip (credited for the wallet payment)');
         } else {
             if ($method === 'cash' && $applied > 0 && $trip->driver_id) {
                 // The driver collected the fare minus the deposit in cash;
@@ -839,6 +959,10 @@ class TripDepositService
             }
         }
 
+        if ($fee > 0) {
+            $this->bookFee($deposit, $fee);
+            $deposit->admin_share = $fee;
+        }
         $deposit->status = TripDeposit::APPLIED;
         $deposit->applied_amount = $applied;
         $deposit->refunded_amount = $surplus;
@@ -846,6 +970,66 @@ class TripDepositService
         $deposit->note = 'Counted toward the fare (' . $method . ')';
         $deposit->save();
         return $applied;
+    }
+
+    /**
+     * A ride paid upfront whose fare is now worked out (completed, or cancelled during the
+     * ride): when what was paid covers it, the trip is settled at once, so nobody is asked to
+     * pay again and the driver sees it paid. Paid by Mobile Money, it is booked like a Mobile
+     * Money fare; from the wallet, like a wallet fare. E-Ride's booking fee is booked apart.
+     * True when it settled the trip now. Safe to call more than once.
+     */
+    public function settleCovered(TripRequest $trip): bool
+    {
+        if ($trip->payment_status == PAID || !$trip->pay_upfront) {
+            return false;
+        }
+        $settled = DB::transaction(function () use ($trip) {
+            $locked = TripRequest::whereKey($trip->id)->lockForUpdate()->first();
+            if (!$locked || $locked->payment_status == PAID || !in_array($locked->current_status, [COMPLETED, CANCELLED])) {
+                return null;
+            }
+            $deposit = TripDeposit::where('trip_request_id', $locked->id)->lockForUpdate()->first();
+            if (!$deposit || !$deposit->isFull() || $deposit->status !== TripDeposit::PAID) {
+                return null;
+            }
+            $credit = round($deposit->amount - $this->feePart($deposit), 2);
+            // Not worked out yet, or more than was paid (a stop added on the way): paid the usual way.
+            if ((float)$locked->paid_fare <= 0 || $credit + 0.009 < (float)$locked->paid_fare) {
+                return null;
+            }
+            $locked->load(['customer.userAccount', 'driver.userAccount', 'fee', 'driver.driverDetails']);
+            $byWallet = $deposit->payment_method === 'wallet';
+            $locked->payment_method = $byWallet ? 'wallet' : ($deposit->payment_method ?: 'digital');
+            $locked->payment_status = PAID;
+            $locked->save();
+            $ledger = new class {
+                use \Modules\TransactionManagement\Traits\TransactionTrait;
+            };
+            if ($byWallet) {
+                $this->applyOnPayment($locked, 'wallet');
+                $ledger->walletTransaction($locked);
+            } else {
+                $this->applyOnPayment($locked, 'digital');
+                $ledger->digitalPaymentTransaction($locked);
+            }
+            return $locked;
+        });
+        if (!$settled) {
+            return false;
+        }
+        try {
+            if (checkReverbConnection()) {
+                \App\Events\DriverPaymentReceivedEvent::broadcast($settled);
+                \App\Events\CustomerTripPaymentSuccessfulEvent::broadcast($settled);
+            }
+        } catch (Throwable) {
+        }
+        $this->push($settled->driver, $settled, 'payment_successful',
+            'Ride paid in the app',
+            'The {amount} fare was paid in the app before the ride. Nothing to collect.',
+            ['amount' => getCurrencyFormat($settled->paid_fare)]);
+        return true;
     }
 
     // ------------------------------------------------------------------ tick
@@ -984,6 +1168,9 @@ class TripDepositService
         $terms = $this->cancelTerms($deposit, $trip);
         return [
             'amount' => round($deposit->amount, 2),
+            // deposit: the small booking deposit; full: the whole price paid upfront (fare + booking_fee).
+            'kind' => $deposit->kind ?: TripDeposit::KIND_DEPOSIT,
+            'booking_fee' => round($this->feePart($deposit), 2),
             'status' => $deposit->status,
             'due_at' => $deposit->due_at?->toIso8601String(),
             'paid_at' => $deposit->paid_at?->toIso8601String(),
@@ -1044,6 +1231,26 @@ class TripDepositService
             return;
         }
         $amount = ['amount' => getCurrencyFormat($event === 'forfeited' ? $deposit->amount : ($deposit->refunded_amount ?: $deposit->amount))];
+        if ($deposit->isFull()) {
+            // The whole price was paid upfront.
+            match ($event) {
+                'refunded_driver_cancelled' => $this->push($trip->customer, $trip, 'deposit_refunded',
+                    'Your driver cancelled',
+                    'The {amount} you paid is back in your E-Ride wallet. You can book again, or report the driver from the trip details.', $amount),
+                'refunded_no_driver' => $this->push($trip->customer, $trip, 'deposit_refunded',
+                    'No driver for your scheduled ride',
+                    'No driver could take your ride, so it was cancelled. The {amount} you paid is back in your E-Ride wallet.', $amount),
+                'refunded_free_cancel' => $this->push($trip->customer, $trip, 'deposit_refunded',
+                    'Payment refunded', 'The {amount} you paid is back in your E-Ride wallet.', $amount),
+                'forfeited_fee' => $this->push($trip->customer, $trip, 'deposit_forfeited',
+                    'Trip cancelled', 'You cancelled after paying, so E-Ride kept the {fee} booking fee. {amount} is back in your E-Ride wallet.',
+                    $amount + ['fee' => getCurrencyFormat($deposit->admin_share)]),
+                'late_payment' => $this->push($trip->customer, $trip, 'deposit_refunded',
+                    'Payment added to your wallet', 'Your payment arrived after the trip closed, so it was added to your E-Ride wallet.'),
+                default => null,
+            };
+            return;
+        }
         match ($event) {
             'refunded_driver_cancelled' => $this->push($trip->customer, $trip, 'deposit_refunded',
                 'Your driver cancelled',

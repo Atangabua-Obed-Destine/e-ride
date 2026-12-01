@@ -2038,7 +2038,7 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
         return $this->tripRequestRepository->findOneWithAvg(
             criteria: ['id' => $tripRequest->id],
             relations: ['customer', 'driver', 'vehicleCategory', 'vehicleCategory.tripFares', 'vehicle', 'coupon', 'time',
-                'coordinate', 'fee', 'tripStatus', 'zone', 'vehicle.model', 'fare_biddings', 'parcel', 'parcelUserInfo', 'customerReceivedReviews', 'driverReceivedReviews'],
+                'coordinate', 'fee', 'tripStatus', 'zone', 'vehicle.model', 'vehicle.brand', 'fare_biddings', 'parcel', 'parcelUserInfo', 'customerReceivedReviews', 'driverReceivedReviews'],
             withAvgRelation: ['driverReceivedReviews', 'rating']
         );
     }
@@ -2096,6 +2096,14 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
                 'voice_note' => $attributes['voice_note'] ?? null,
                 'voice_note_seconds' => $attributes['voice_note_seconds'] ?? null,
                 'voice_note_text' => $attributes['voice_note_text'] ?? null,
+                // How many people ride; for someone else; paid upfront, at a fixed price, E-Ride's fee (decided in the controller).
+                'passenger_count' => max(1, (int)($attributes['passenger_count'] ?? 1)),
+                'for_someone' => (bool)($attributes['for_someone'] ?? false),
+                'rider_name' => $attributes['rider_name'] ?? null,
+                'rider_phone' => $attributes['rider_phone'] ?? null,
+                'pay_upfront' => (bool)($attributes['pay_upfront'] ?? false),
+                'fixed_fare' => (bool)($attributes['fixed_fare'] ?? false),
+                'booking_fee' => (float)($attributes['booking_fee'] ?? 0),
                 'scheduled_at' => $attributes['scheduled_at'] ?? null,
                 'is_notification_sent' => $attributes['ride_request_type'] == SCHEDULED ? 0 : 1,
                 'sending_notification_at' => $attributes['ride_request_type'] == SCHEDULED ? $sending_notification_at ?? null : null,
@@ -2227,6 +2235,14 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
             'voice_note' => $oldTrip->voice_note,
             'voice_note_seconds' => $oldTrip->voice_note_seconds,
             'voice_note_text' => $oldTrip->voice_note_text,
+            // ...and who rides and how it is paid.
+            'passenger_count' => $oldTrip->passenger_count,
+            'for_someone' => $oldTrip->for_someone,
+            'rider_name' => $oldTrip->rider_name,
+            'rider_phone' => $oldTrip->rider_phone,
+            'pay_upfront' => $oldTrip->pay_upfront,
+            'fixed_fare' => $oldTrip->fixed_fare,
+            'booking_fee' => $oldTrip->booking_fee,
             'scheduled_at' => $oldTrip->scheduled_at,
             'entrance' => $oldTrip->entrance,
             'encoded_polyline' => $oldTrip->encoded_polyline,
