@@ -193,7 +193,11 @@ try {
     $deposit->forceFill(['status' => TripDeposit::PAID, 'payment_method' => 'fapshi', 'paid_at' => now()])->save();
     $walletBefore = $wallet();
     $deposits->onTripCancelled($trip->id, 'customer', ACCEPTED);
-    check('free cancel (just paid): everything back, fee too', $deposit->fresh()->status === TripDeposit::REFUNDED && abs($wallet() - $walletBefore - 2300) < 0.01);
+    if (\Modules\TripManagement\Lib\DepositSettings::all()['free_cancel_seconds'] > 0) {
+        check('free cancel (just paid): everything back, fee too', $deposit->fresh()->status === TripDeposit::REFUNDED && abs($wallet() - $walletBefore - 2300) < 0.01);
+    } else {
+        check('no free time after paying (set to 0): only the fee is kept', $deposit->fresh()->status === TripDeposit::FORFEITED && abs($wallet() - $walletBefore - 2000) < 0.01);
+    }
 
     $trip = $book(2000);
     $deposit = $payMomo($accept($trip), 10);
