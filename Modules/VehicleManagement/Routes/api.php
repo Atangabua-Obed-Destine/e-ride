@@ -29,6 +29,9 @@ Route::group(['prefix' => 'driver'], function () {
             Route::post('/store', 'store');
             Route::post('/update/{id}', 'update');
         });
+        // The car as customers see it: colour and photos, set by the driver.
+        Route::get('/looks', [\Modules\VehicleManagement\Http\Controllers\Api\Driver\VehicleLooksController::class, 'show']);
+        Route::post('/looks', [\Modules\VehicleManagement\Http\Controllers\Api\Driver\VehicleLooksController::class, 'update']);
         Route::group(['prefix' => 'category'], function () {
             Route::controller(VehicleCategoryController::class)->group(function () {
                 Route::get('/list', 'list');

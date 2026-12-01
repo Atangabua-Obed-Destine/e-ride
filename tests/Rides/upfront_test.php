@@ -232,6 +232,24 @@ try {
     $accept($trip);
     $trip = $complete($trip->fresh());
     check('pay after worked out again: the 8 km route sets the fare, not the estimate', abs($trip->paid_fare - 1500) > 1, $trip->paid_fare);
+
+    // ------------------------------------------------------------ the driver's car photos (driver app)
+    $vehicle = \Modules\VehicleManagement\Entities\Vehicle::forceCreate([
+        'brand_id' => \Modules\VehicleManagement\Entities\VehicleBrand::value('id'), 'model_id' => \Modules\VehicleManagement\Entities\VehicleModel::value('id'),
+        'category_id' => $categoryId, 'licence_plate_number' => 'TEST 1', 'licence_expire_date' => now()->addYear()->toDateString(),
+        'fuel_type' => 'petrol', 'ownership' => 'driver', 'driver_id' => $driver->id, 'is_active' => 1, 'vehicle_request_status' => 'approved',
+    ]);
+    auth('api')->setUser($driver);
+    $looks = app(\Modules\VehicleManagement\Http\Controllers\Api\Driver\VehicleLooksController::class);
+    $req = new Request(['color' => ' White ']);
+    $req->files->set('photos', [\Illuminate\Http\UploadedFile::fake()->image('front.jpg', 400, 300)]);
+    $res = json_decode($looks->update($req)->getContent(), true);
+    $saved = $vehicle->fresh();
+    check('driver saves colour and a photo', $saved->color === 'White' && count((array)$saved->photos) === 1 && count($res['data']['photos'] ?? []) === 1, $res);
+    $name = $saved->photos[0] ?? '';
+    $res = json_decode($looks->update(new Request(['color' => 'White', 'remove' => [$name]]))->getContent(), true);
+    check('driver removes the photo', empty($vehicle->fresh()->photos) && ($res['data']['photos'] ?? null) === []);
+    \Illuminate\Support\Facades\Storage::disk('public')->delete(\Modules\VehicleManagement\Http\Controllers\Web\Admin\VehicleLooksController::DIR . $name);
 } catch (Throwable $e) {
     $fail++;
     echo 'FAIL exception: ' . $e->getMessage() . ' at ' . $e->getFile() . ':' . $e->getLine() . "\n";
