@@ -1166,8 +1166,11 @@ class TripDepositService
             return null;
         }
         $terms = $this->cancelTerms($deposit, $trip);
+        // Paid upfront: the driver app shows "paid in the app, do not collect"; the driver sees the
+        // fare only, never E-Ride's booking fee (which is not theirs).
+        $forDriver = $deposit->isFull() && auth('api')->user()?->user_type === DRIVER;
         return [
-            'amount' => round($deposit->amount, 2),
+            'amount' => round($forDriver ? $deposit->amount - $this->feePart($deposit) : $deposit->amount, 2),
             // deposit: the small booking deposit; full: the whole price paid upfront (fare + booking_fee).
             'kind' => $deposit->kind ?: TripDeposit::KIND_DEPOSIT,
             'booking_fee' => round($this->feePart($deposit), 2),
