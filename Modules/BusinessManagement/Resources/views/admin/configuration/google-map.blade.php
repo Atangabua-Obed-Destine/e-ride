@@ -40,9 +40,10 @@
                                 <div class="mb-4">
                                     <label for="map_api_key_server" class="mb-2">{{translate('map_API_key')}}
                                         ({{translate('server')}})</label>
-                                    <input required type="text" name="map_api_key_server"
-                                           value="{{$setting['map_api_key_server']??''}}" class="form-control"
-                                           id="map_api_key_server" placeholder="Map API Key">
+                                    {{-- The server key is never shown (the client key is public anyway, in the apps and web pages): blank keeps it. --}}
+                                    <input type="password" name="map_api_key_server" value="" autocomplete="new-password" class="form-control"
+                                           id="map_api_key_server"
+                                           placeholder="{{ filled($setting['map_api_key_server'] ?? null) ? translate('Saved. Leave blank to keep it') : 'Map API Key' }}">
                                 </div>
                             </div>
                         </div>

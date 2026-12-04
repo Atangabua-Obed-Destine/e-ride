@@ -847,6 +847,12 @@ class BusinessSettingService extends BaseService implements BusinessSettingServi
             'key_name' => GOOGLE_MAP_API,
             'settings_type' => GOOGLE_MAP_API
         ]);
+        // The page never shows the server key: left blank, it stays as it was.
+        if (blank($data['map_api_key_server'] ?? null)) {
+            $old = $googleMapApi?->value;
+            $old = is_string($old) ? json_decode($old, true) : (array)$old;
+            $data['map_api_key_server'] = $old['map_api_key_server'] ?? '';
+        }
         if ($googleMapApi) {
             $this->businessSettingRepository->update(id: $googleMapApi->id, data: ['key_name' => GOOGLE_MAP_API, 'settings_type' => GOOGLE_MAP_API, 'value' => $data]);
         } else {

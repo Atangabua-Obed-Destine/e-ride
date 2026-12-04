@@ -16,7 +16,7 @@ class GoogleMapSetupStoreOrUpdateRequest extends FormRequest
     {
         return [
             'map_api_key' => 'required',
-            'map_api_key_server' => 'required',
+            'map_api_key_server' => 'nullable|string|max:255',
         ];
     }
 
