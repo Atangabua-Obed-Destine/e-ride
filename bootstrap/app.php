@@ -160,6 +160,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $schedule->call(fn() => app(\Modules\TripManagement\Service\TripVoiceNoteService::class)->sweep())->name('trip-voice-notes:sweep')->dailyAt('03:20')->withoutOverlapping(60);
         // The technology partner's revenue share: last month's statement on the statement day (when switched on).
         $job('revenue-share:tick')->dailyAt('00:40');
+        // The E-Ride database every night, the last 14 copies kept in storage/backups.
+        $job('eride:backup')->dailyAt('02:30');
     })
     ->create();
 

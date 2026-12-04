@@ -19,3 +19,4 @@ yarn-error.log
 .codex
 .docs
 Modules/MapModule
+/storage/backups
