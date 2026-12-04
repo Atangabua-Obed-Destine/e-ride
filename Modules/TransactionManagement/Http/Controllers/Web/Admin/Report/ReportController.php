@@ -50,6 +50,8 @@ class ReportController extends BaseController
             $query->whereNull('cancelled_by')
                 ->orWhere('cancelled_by', '=', 'CUSTOMER'); // Handle `null` or `CUSTOMER`
         };
+        // Test accounts (training, the closed test) are not E-Ride's earnings.
+        $whereHasRelations['customer'] = fn($query) => $query->where('is_test_account', false);
         $trips = $this->tripRequestService->index(criteria: $criteria, relations: ['zone', 'fee'], whereHasRelations: $whereHasRelations, orderBy: ['created_at' => 'desc'], limit: paginationLimit(), offset: $request['page'] ?? 1);
         return view('transactionmanagement::admin.reports.earning', compact('trips'));
     }
@@ -76,6 +78,8 @@ class ReportController extends BaseController
             $query->whereNull('cancelled_by')
                 ->orWhere('cancelled_by', '=', 'CUSTOMER'); // Handle `null` or `CUSTOMER`
         };
+        // Test accounts (training, the closed test) are not E-Ride's earnings.
+        $whereHasRelations['customer'] = fn($query) => $query->where('is_test_account', false);
         if ($request->has('search')) {
             $criteria = array_merge($criteria, [
                 'search' => $request->get('search')

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\UserManagement\Http\Controllers\Web\Admin\TestAccountController;
 use Modules\UserManagement\Http\Controllers\NewsletterController;
 use Modules\UserManagement\Http\Controllers\Web\Admin\CashCollectController;
 use Modules\UserManagement\Http\Controllers\Web\Admin\Customer\CustomerController;
@@ -28,6 +29,8 @@ use Modules\UserManagement\Http\Controllers\Web\Admin\WalletBonusController;
 */
 
 Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], function () {
+    // Training and closed-test accounts: kept out of earning reports and the revenue share.
+    Route::post('test-account/{id}', [TestAccountController::class, 'update'])->name('test-account.update')->whereUuid('id');
     Route::group(['prefix' => 'customer', 'as' => 'customer.'], function () {
         Route::controller(CustomerController::class)->group(function () {
             Route::get('/', 'index')->name('index');

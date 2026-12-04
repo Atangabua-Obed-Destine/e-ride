@@ -97,6 +97,16 @@ try {
     check("totals: earned $expBase, partner $expPartner, payable the same", near($march->base_total, $expBase) && near($march->partner_total, $expPartner) && near($march->payable, $expPartner), $march->only('base_total', 'partner_total', 'payable'));
     check('the coupon E-Ride pays is not deducted', !$march->lines()->where('kind', 'driver_earning')->exists());
 
+    // A test account (training, the closed test): its trips and fees never count.
+    $testCustomer = DB::table('trip_requests')->where('id', $tripA)->value('customer_id');
+    \Modules\UserManagement\Lib\TestAccounts::set($testCustomer, true);
+    $kinds = $svc->preview(Carbon::parse('2030-03-01'))->pluck('kind')->all();
+    check('a test customer: the ride and its booking fee are left out', !in_array('ride', $kinds) && !in_array('booking_fee', $kinds)
+        && (in_array('parcel', $kinds) === (DB::table('trip_requests')->where('id', $tripB)->value('customer_id') !== $testCustomer)), $kinds);
+    \Modules\UserManagement\Lib\TestAccounts::set($testCustomer, false);
+    $kinds = $svc->preview(Carbon::parse('2030-03-01'))->pluck('kind')->all();
+    check('back to a normal account: they count again', in_array('ride', $kinds) && in_array('booking_fee', $kinds));
+
     // Rebuilding the draft gives the same lines; the launch date moves the transport rate.
     $again = $svc->generate(Carbon::parse('2030-03-01'));
     check('rebuilding the draft: same number of lines', $again->lines()->count() === $march->lines()->count());

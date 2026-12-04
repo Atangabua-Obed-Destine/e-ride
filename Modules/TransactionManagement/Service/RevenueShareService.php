@@ -12,6 +12,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\TransactionManagement\Entities\RevenueShareLine;
 use Modules\TransactionManagement\Entities\RevenueShareStatement;
 use Modules\TransactionManagement\Lib\RevenueShareSettings;
+use Modules\UserManagement\Lib\TestAccounts;
 
 /**
  * The technology partner's monthly share of E-Ride's earnings.
@@ -27,6 +28,8 @@ use Modules\TransactionManagement\Lib\RevenueShareSettings;
  *    share (store_orders.own_delivery_share, when delivered);
  *  - services: Homes & spaces reservation fees;
  *  - bus: an agency's monthly booking-charge statement, in the month the agency paid it.
+ * Test accounts (training, the closed test) never count: trips, fees and orders of a test customer
+ * or driver are left out.
  * A parcel cancelled while returning gives the customer the whole fare back: its commission
  * comes off as a negative line.
  *
@@ -53,6 +56,8 @@ class RevenueShareService
         $s = RevenueShareSettings::all();
         $from = Carbon::parse($month)->startOfMonth();
         $to = $from->copy()->endOfMonth();
+        // A month never counts its own statement's lines as taken (a draft being looked at again).
+        $except ??= RevenueShareStatement::where('month', $from->toDateString())->first();
         $taken = $this->alreadyCounted($except?->id);
 
         $lines = collect()
@@ -254,6 +259,7 @@ class RevenueShareService
             ->where('t.attribute', 'admin_commission')
             ->where('t.credit', '>', 0)
             ->whereBetween('t.created_at', [$from, $to])
+            ->tap(fn($q) => $this->withoutTestTrips($q))
             ->groupBy('r.id', 'r.ref_id', 'r.type', 'r.ride_request_type', 'r.is_move', 'r.is_health_ride', 'r.payment_method', 'f.admin_commission', 'f.vat_tax')
             ->get([
                 'r.id', 'r.ref_id', 'r.type', 'r.ride_request_type', 'r.is_move', 'r.is_health_ride', 'r.payment_method',
@@ -296,8 +302,13 @@ class RevenueShareService
         }
         $rows = DB::table('transactions as t')
             ->leftJoin('trip_requests as r', 'r.id', '=', 't.attribute_id')
+            ->leftJoin('listing_reservations as lr', 'lr.id', '=', 't.attribute_id')
             ->where('t.user_id', $admin)
             ->whereIn('t.attribute', array_merge(self::TRANSPORT_FEES, self::SERVICE_FEES))
+            ->tap(fn($q) => $this->withoutTestTrips($q, nullable: true))
+            ->when(TestAccounts::ids(), fn($q, $test) => $q
+                ->where(fn($w) => $w->whereNull('lr.seeker_id')->orWhereNotIn('lr.seeker_id', $test))
+                ->where(fn($w) => $w->whereNull('lr.owner_id')->orWhereNotIn('lr.owner_id', $test)))
             ->where('t.credit', '>', 0)
             ->whereBetween('t.created_at', [$from, $to])
             ->get(['t.id', 't.attribute', 't.attribute_id', 't.credit', 't.created_at', 'r.ref_id', 'r.payment_method']);
@@ -328,6 +339,7 @@ class RevenueShareService
         $rows = DB::table('store_orders')
             ->where('own_delivery_share', '>', 0)
             ->whereBetween('delivered_at', [$from, $to])
+            ->when(TestAccounts::ids(), fn($q, $test) => $q->whereNotIn('customer_id', $test))
             ->get(['id', 'ref_id', 'own_delivery_share', 'delivered_at', 'payment_method']);
         $lines = [];
         foreach ($rows as $r) {
@@ -380,6 +392,7 @@ class RevenueShareService
             ->where('t.attribute', 'parcel_cancel_payment_reverse')
             ->where('t.credit', '>', 0)
             ->whereBetween('t.created_at', [$from, $to])
+            ->tap(fn($q) => $this->withoutTestTrips($q))
             ->groupBy('r.id', 'r.ref_id', 'f.admin_commission', 'f.vat_tax')
             ->get(['r.id', 'r.ref_id', 'f.admin_commission', 'f.vat_tax', DB::raw('MIN(t.created_at) as at')]);
         $lines = [];
@@ -423,6 +436,17 @@ class RevenueShareService
             ];
         }
         return $lines;
+    }
+
+    /** Leaves out trips of test accounts (training, the closed test): customer or driver. */
+    protected function withoutTestTrips($query, bool $nullable = false): void
+    {
+        $test = TestAccounts::ids();
+        if (!$test) {
+            return;
+        }
+        $query->where(fn($w) => ($nullable ? $w->whereNull('r.customer_id')->orWhereNotIn('r.customer_id', $test) : $w->whereNotIn('r.customer_id', $test)))
+            ->where(fn($w) => $w->whereNull('r.driver_id')->orWhereNotIn('r.driver_id', $test));
     }
 
     /** Fapshi transaction ids for trips: the trip's own payment, else its deposit or upfront payment. */

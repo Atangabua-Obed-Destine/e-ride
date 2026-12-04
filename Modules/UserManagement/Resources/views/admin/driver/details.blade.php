@@ -15,6 +15,7 @@
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
                 <h2 class="fs-22 mb-0">{{ translate('driver') }} #{{ $driver->id }}</h2>
                 <div class="d-flex gap-2 align-items-center flex-wrap">
+                    @include('usermanagement::admin.partials.test-account', ['user' => $driver])
                     @can('user_delete')
                         <a
                             data-url="{{ route('admin.driver.delete', ['id' => $driver->id]) }}"

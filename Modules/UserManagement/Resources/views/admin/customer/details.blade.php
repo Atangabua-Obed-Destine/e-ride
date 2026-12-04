@@ -7,7 +7,10 @@
     <!-- Main Content -->
     <div class="main-content">
         <div class="container-fluid">
-            <h2 class="fs-22 mb-3">{{ translate('customer') }} # {{ $commonData['customer']->id }}</h2>
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                <h2 class="fs-22 mb-0">{{ translate('customer') }} # {{ $commonData['customer']->id }}</h2>
+                @include('usermanagement::admin.partials.test-account', ['user' => $commonData['customer']])
+            </div>
 
             <div class="row gy-4 mb-30">
                 <div class="col-lg-6">

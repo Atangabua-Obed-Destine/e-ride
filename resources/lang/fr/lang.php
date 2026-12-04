@@ -7848,4 +7848,12 @@
   'An issued revenue share statement is waiting for payment to the technology partner.' => 'Un relevé de partage des revenus émis attend le paiement au partenaire technologique.',
   'Revenue share lines flagged' => 'Lignes de partage des revenus signalées',
   'Lines E-Ride questioned on a revenue share statement: check them against Fapshi s records and answer.' => 'Lignes contestées par E-Ride sur un relevé de partage des revenus : vérifiez-les dans les relevés Fapshi et répondez.',
+  'Marked as a test account. Its trips and fees stay out of the earning reports and the revenue share.' => 'Marqué comme compte de test. Ses courses et frais restent hors des rapports de gains et du partage des revenus.',
+  'No longer a test account. Its trips and fees count again.' => 'Ce n\'est plus un compte de test. Ses courses et frais comptent de nouveau.',
+  'Test account' => 'Compte de test',
+  'Test accounts are for training and the closed test. Their trips and fees stay out of the earning reports and the revenue share.' => 'Les comptes de test servent à la formation et au test fermé. Leurs courses et frais restent hors des rapports de gains et du partage des revenus.',
+  'Make this a normal account again  Its trips and fees will count.' => 'Rendre ce compte normal ? Ses courses et frais compteront.',
+  'Mark as a test account  Its trips and fees will stay out of the earning reports and the revenue share.' => 'Marquer comme compte de test ? Ses courses et frais resteront hors des rapports de gains et du partage des revenus.',
+  'Not a test account' => 'Pas un compte de test',
+  'Mark as test account' => 'Marquer comme compte de test',
 );
