@@ -243,6 +243,10 @@ class BusinessPulse
             $c(fn() => \Modules\BusManagement\Entities\BusStatement::where('status', 'due')->count()));
         $add('store_statements', 'Store statements late', 'Food & Shops businesses paid into their own Fapshi that have not paid their weekly E-Ride statement on time.', 'admin.store.index', 'store', 'bi-receipt', 3,
             $c(fn() => \Modules\StoreManagement\Entities\StoreStatement::where('status', 'due')->where('due_at', '<', now())->count()));
+        $add('revenue_share_due', 'Revenue share to pay', 'An issued revenue share statement is waiting for payment to the technology partner.', 'admin.revenue-share.index', ['transaction_view', 'transaction_export'], 'bi-pie-chart', 3,
+            $c(fn() => \Modules\TransactionManagement\Entities\RevenueShareStatement::where('status', 'issued')->count()));
+        $add('revenue_share_flags', 'Revenue share lines flagged', 'Lines E-Ride questioned on a revenue share statement: check them against Fapshi\'s records and answer.', 'admin.revenue-share.index', ['transaction_view', 'transaction_export'], 'bi-flag', 3,
+            $c(fn() => \Modules\TransactionManagement\Entities\RevenueShareLine::where('flag', 'open')->count()));
 
         // Reports.
         $add('driver_reports', 'Driver reports to read', 'Customers reported something about a driver or a trip.', 'admin.driver-report.index', 'trip', 'bi-flag', 2,

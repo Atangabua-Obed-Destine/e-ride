@@ -149,6 +149,7 @@ class AdminNav
             ['key' => 'money', 'title' => 'Money', 'icon' => 'bi-cash-stack', 'items' => [
                 ['title' => 'Transactions', 'route' => 'admin.transaction.index', 'icon' => 'bi-arrow-left-right', 'gate' => ['transaction_view', 'transaction_export'], 'active' => ['admin/transaction*']],
                 ['title' => 'Earning reports', 'route' => 'admin.report.earning', 'icon' => 'bi-graph-up', 'gate' => ['transaction_view', 'transaction_export'], 'active' => ['admin/report*'], 'words' => 'revenue commission'],
+                ['title' => 'Revenue share', 'route' => 'admin.revenue-share.index', 'icon' => 'bi-pie-chart', 'gate' => ['transaction_view', 'transaction_export'], 'active' => ['admin/revenue-share*'], 'words' => 'technology partner statement split I-NNOVA'],
                 ['title' => 'Trip fares', 'route' => 'admin.fare.trip.index', 'icon' => 'bi-sign-intersection-y-fill', 'gate' => ['fare_view', 'fare_add'], 'active' => ['admin/fare/trip*'], 'words' => 'prices per km', 'setting' => true],
                 ['title' => 'Parcel fares', 'route' => 'admin.fare.parcel.index', 'icon' => 'bi-box', 'gate' => ['fare_view', 'fare_add'], 'active' => ['admin/fare/parcel*'], 'setting' => true],
                 ['title' => 'Surge pricing', 'route' => 'admin.fare.surge-pricing.index', 'icon' => 'bi-lightning-charge', 'gate' => ['fare_view', 'fare_add'], 'active' => ['admin/fare/surge-pricing*'], 'setting' => true],

@@ -36,5 +36,21 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
             Route::get('singleExpenseReportExport/{id}', 'singleExpenseReportExport')->name('singleExpenseReportExport');
         });
     });
+    // The technology partner's monthly share of E-Ride's earnings.
+    Route::group(['prefix' => 'revenue-share', 'as' => 'revenue-share.'], function () {
+        Route::controller(\Modules\TransactionManagement\Http\Controllers\Web\Admin\RevenueShareController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('settings', 'settings')->name('settings');
+            Route::post('generate', 'generate')->name('generate');
+            Route::get('{statement}', 'show')->name('show')->whereUuid('statement');
+            Route::get('{statement}/csv', 'csv')->name('csv')->whereUuid('statement');
+            Route::post('{statement}/issue', 'issue')->name('issue')->whereUuid('statement');
+            Route::post('{statement}/paid', 'paid')->name('paid')->whereUuid('statement');
+            Route::post('{statement}/adjustment', 'adjustment')->name('adjustment')->whereUuid('statement');
+            Route::post('lines/{line}/flag', 'flag')->name('flag')->whereUuid('line');
+            Route::post('lines/{line}/answer', 'answer')->name('answer')->whereUuid('line');
+            Route::post('lines/{line}/remove', 'removeAdjustment')->name('remove')->whereUuid('line');
+        });
+    });
 });
 

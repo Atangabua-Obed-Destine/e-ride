@@ -31,6 +31,7 @@ class TransactionManagementServiceProvider extends ServiceProvider
         $this->registerViews();
         $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/Migrations'));
         Transaction::observe(TransactionObserver::class);
+        $this->commands([\Modules\TransactionManagement\Console\RevenueShareTick::class]);
     }
 
     /**
