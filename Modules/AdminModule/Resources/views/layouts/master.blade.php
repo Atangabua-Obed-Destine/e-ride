@@ -54,7 +54,7 @@
 
     <!-- ======= MAIN STYLES ======= -->
     <link rel="stylesheet" href="{{ dynamicAsset('public/assets/admin-module/css/style.css') }}"/>
-    <link rel="stylesheet" href="{{ dynamicAsset('public/assets/admin-module/css/custom.css') }}?v=20261204b"/>
+    <link rel="stylesheet" href="{{ dynamicAsset('public/assets/admin-module/css/custom.css') }}?v=20261204c"/>
     <link rel="stylesheet" href="{{ dynamicAsset('public/assets/admin-module/css/version-three.css') }}"/>
     @include('adminmodule::layouts.css')
     {{-- The workspace: tabs, menus, "Go to…", status bar (desktop); the bottom bar (phones). --}}

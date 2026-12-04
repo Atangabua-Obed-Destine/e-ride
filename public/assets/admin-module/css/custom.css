@@ -1102,3 +1102,10 @@ body[theme="dark"] *::-webkit-scrollbar-thumb {
 .form-check.form-switch {
     padding-inline-start: 2.75rem;
 }
+
+/* Card switches next to text (Safety, Referral earning, Emergency numbers...): on a phone the row
+   squeezed the switch and its track was cut off at the card's edge. It keeps its size. */
+.d-flex > .switcher,
+.d-flex > label.switcher {
+    flex-shrink: 0;
+}
