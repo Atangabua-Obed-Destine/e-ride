@@ -281,10 +281,15 @@ class ConfigController extends Controller
         foreach ($methods as $method) {
             $additionalData = json_decode($method->additional_data, true);
             if ($method?->is_active == 1) {
+                // The Mobile Money fee: what Fapshi charges, added on top and paid by the
+                // customer (FapshiClient::surchargeFor), so the app can show it before paying.
+                $fapshi = $method->key_name === 'fapshi' ? new \Modules\Gateways\Services\FapshiClient() : null;
                 $data[] = [
                     'gateway' => $method->key_name,
                     'gateway_title' => $additionalData['gateway_title'],
-                    'gateway_image' => $additionalData['gateway_image']
+                    'gateway_image' => $additionalData['gateway_image'],
+                    'fee_percent' => $fapshi ? $fapshi->feePercent() : 0,
+                    'fee_fixed' => $fapshi ? $fapshi->feeFixed() : 0,
                 ];
             }
         }

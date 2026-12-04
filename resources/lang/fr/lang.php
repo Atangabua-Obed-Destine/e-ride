@@ -7741,4 +7741,7 @@
   '{count} people' => ':count personnes',
   'For someone else' => 'Pour quelqu\'un d\'autre',
   'Paid in the app' => 'Payée dans l\'application',
+  'Mobile Money fee paid by the customer (%)' => 'Frais Mobile Money payés par le client (%)',
+  'Mobile Money fee paid by the customer (fixed, FCFA)' => 'Frais Mobile Money payés par le client (fixe, FCFA)',
+  'Set it to exactly what Fapshi charges on each payment. It is added on top of rides, parcels, deposits and food and shop orders paid through E-Ride, and the app shows it on its own line before the customer pays. It never counts as fare, commission, VAT or driver earnings. Leave both at 0 to absorb the fee. Shops and bus agencies with their own Fapshi account pay their own fee. Payments are always whole francs, at least 100 FCFA.' => 'Indiquez exactement ce que Fapshi prélève sur chaque paiement. Ces frais s\'ajoutent aux courses, colis, acomptes et commandes de repas et de boutiques payés via E-Ride, et l\'application les affiche sur leur propre ligne avant que le client paie. Ils ne comptent jamais comme tarif, commission, TVA ou gains du chauffeur. Laissez les deux à 0 pour absorber les frais. Les boutiques et agences de bus qui ont leur propre compte Fapshi paient leurs propres frais. Les paiements sont toujours en francs entiers, d\'au moins 100 FCFA.',
 );

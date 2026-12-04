@@ -192,6 +192,9 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             'items_subtotal' => $subtotal,
             'delivery_fee' => $deliveryFee,
             'total' => round($subtotal + $deliveryFee, 2),
+            // Paid through E-Ride's Fapshi: the Mobile Money fee is added on top. A shop
+            // that takes its own payments pays its own Fapshi fee, so none is added.
+            'mobile_money_fee_applies' => !$store->takesOwnPayments(),
             'distance_km' => $delivery['distance_km'] ?? null,
             'duration_min' => $delivery['duration_min'] ?? null,
             'prep_minutes' => $store->default_prep_minutes,

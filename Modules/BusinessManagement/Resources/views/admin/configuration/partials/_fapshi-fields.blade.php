@@ -51,17 +51,17 @@
 
 <div class="row g-3 mb-30 mt-0">
     <div class="col-sm-6">
-        <label class="form-label" for="fapshi-fee-percent">{{ translate('Customer fee (%)') }}</label>
+        <label class="form-label" for="fapshi-fee-percent">{{ translate('Mobile Money fee paid by the customer (%)') }}</label>
         <input type="number" class="form-control" id="fapshi-fee-percent" name="fee_percent" min="0" max="20" step="0.01"
                value="{{ $values['fee_percent'] ?? 0 }}">
     </div>
     <div class="col-sm-6">
-        <label class="form-label" for="fapshi-fee-fixed">{{ translate('Customer fee (fixed, FCFA)') }}</label>
+        <label class="form-label" for="fapshi-fee-fixed">{{ translate('Mobile Money fee paid by the customer (fixed, FCFA)') }}</label>
         <input type="number" class="form-control" id="fapshi-fee-fixed" name="fee_fixed" min="0" max="1000" step="1"
                value="{{ $values['fee_fixed'] ?? 0 }}">
     </div>
     <div class="col-12 fs-12 text-muted mt-2">
-        {{ translate('Added on top of the fare and shown to the customer before they pay, to cover the Fapshi fee. Leave both at 0 to absorb the fee. Payments are always whole francs, at least 100 FCFA.') }}
+        {{ translate('Set it to exactly what Fapshi charges on each payment. It is added on top of rides, parcels, deposits and food and shop orders paid through E-Ride, and the app shows it on its own line before the customer pays. It never counts as fare, commission, VAT or driver earnings. Leave both at 0 to absorb the fee. Shops and bus agencies with their own Fapshi account pay their own fee. Payments are always whole francs, at least 100 FCFA.') }}
     </div>
 </div>
 

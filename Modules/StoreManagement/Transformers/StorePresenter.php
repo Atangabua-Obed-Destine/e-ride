@@ -139,6 +139,10 @@ class StorePresenter
             'refunded_amount' => $order->refunded_amount,
             // eride | shop: who holds the money. A shop-paid order is sent back by the shop to the customer's Mobile Money.
             'paid_to' => $order->paid_to ?? 'eride',
+            // Paying through E-Ride's Fapshi adds the Mobile Money fee on top. A shop with its own
+            // payments takes the order (and a later delivery fee, if paid there) with no fee added.
+            'mobile_money_fee_applies' => !(($order->store?->takesOwnPayments() ?? false)
+                && in_array($order->paid_to, [null, \Modules\StoreManagement\Entities\StoreOrder::PAID_TO_SHOP], true)),
             'shop_refund_sent' => $order->shop_refund_sent_at !== null,
             'drop_address' => $order->drop_address,
             'receiver_name' => $order->receiver_name,
