@@ -63,7 +63,7 @@ class SettingsCatalog
                     'about' => 'Who pays for a parcel, return fees, cancellation reasons.', 'when' => 'When delivery disputes repeat.'],
                 ['title' => 'Parcel refunds', 'route' => 'admin.business.setup.parcel-refund.index', 'icon' => 'bi-arrow-counterclockwise', 'gate' => 'business',
                     'about' => 'When a damaged or lost parcel is refunded, and the reasons.', 'when' => 'When the refund policy changes.'],
-                ['title' => 'Safety', 'route' => 'admin.business.setup.safety-precaution.index', 'icon' => 'bi-shield-check', 'gate' => 'business',
+                ['title' => 'Safety', 'route' => 'admin.business.setup.safety-precaution.index', 'params' => ['type' => SAFETY_ALERT], 'icon' => 'bi-shield-check', 'gate' => 'business',
                     'about' => 'SOS reasons, safety tips, emergency numbers.', 'when' => 'When emergency numbers or tips change.'],
                 ['title' => 'Emergency rides', 'route' => 'admin.health-ride.index', 'icon' => 'bi-heart-pulse', 'gate' => 'trip',
                     'about' => 'Urgent rides to hospitals, clinics and pharmacies.', 'when' => 'When the rules for urgent rides change.'],
@@ -107,7 +107,7 @@ class SettingsCatalog
                     'about' => 'Code attempts and blocks.', 'when' => 'When people are blocked too fast.'],
                 ['title' => 'Social sign-in', 'route' => 'admin.business.configuration.third-party.social-login.index', 'icon' => 'bi-google', 'gate' => 'business',
                     'about' => 'Google, Facebook and Apple sign-in.', 'when' => 'Rarely.'],
-                ['title' => 'Support replies', 'route' => 'admin.business.setup.chatting-setup.index', 'icon' => 'bi-chat-left-text', 'gate' => 'business',
+                ['title' => 'Support replies', 'route' => 'admin.business.setup.chatting-setup.index', 'params' => ['type' => SUPPORT], 'icon' => 'bi-chat-left-text', 'gate' => 'business',
                     'about' => 'Saved replies and questions for the support chat.', 'when' => 'When the same question comes back often.'],
             ]],
             ['key' => 'trust', 'title' => 'Trust and verification', 'about' => 'Who is who, and keeping people safe.', 'cards' => [

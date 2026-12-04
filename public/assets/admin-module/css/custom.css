@@ -1080,3 +1080,18 @@ body[theme="dark"] *::-webkit-scrollbar-thumb {
 @media (max-width: 479.98px) {
     .map-pac-controller #pac-input { width: 150px !important; }
 }
+
+/* Phones: the light/dark mode tab sat over the middle of every page and covered text. Smaller,
+   faint and low on the right edge, still there for whoever needs it. */
+@media only screen and (max-width: 767px) {
+    .settings-sidebar:not(.active) .settings-toggle-icon {
+        inline-size: 1.75rem;
+        block-size: 2.25rem;
+        inset-inline-start: -1.75rem;
+        inset-block-start: 82%;
+        opacity: .55;
+    }
+    .settings-sidebar:not(.active) .settings-toggle-icon i {
+        font-size: .95rem;
+    }
+}
