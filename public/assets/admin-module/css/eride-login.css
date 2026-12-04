@@ -307,3 +307,12 @@ body.eride-login .resource-loader { background: var(--er-ink); }
 /* phone-only lockup inside the form panel (the left panel is hidden below 576px) */
 body.eride-login .er-brand-sm .er-brand-name { font-size: 24px; }
 body.eride-login .er-brand-sm .er-brand-sub { font-size: 10px; margin-top: 4px; }
+
+/* Phones and small tablets: straight to the sign-in form. style.css hides .login-left below
+   576px, but the element's Bootstrap d-flex (display:flex !important) kept it showing, so the
+   banner filled the first screen and pushed the form below it. The form has its own logo. */
+@media only screen and (max-width: 767px) {
+    body.eride-login .login-left {
+        display: none !important;
+    }
+}

@@ -42,7 +42,7 @@
     <!-- ======= END MAIN STYLES ======= -->
     @include('landing-page.layouts.css')
     {{-- E-Ride sign-in redesign. Loaded last so it wins; every rule is scoped to body.eride-login --}}
-    <link rel="stylesheet" href="{{ dynamicAsset('public/assets/admin-module/css/eride-login.css') }}"/>
+    <link rel="stylesheet" href="{{ dynamicAsset('public/assets/admin-module/css/eride-login.css') }}?v=20261204"/>
 
 </head>
 
