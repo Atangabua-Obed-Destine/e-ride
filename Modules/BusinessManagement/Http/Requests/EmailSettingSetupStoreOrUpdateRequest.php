@@ -22,7 +22,7 @@ class EmailSettingSetupStoreOrUpdateRequest extends FormRequest
             'username' => 'required',
             'email_id' => 'required',
             'encryption' => 'required',
-            'password' => 'required',
+            'password' => 'nullable|string|max:255',
         ];
     }
 

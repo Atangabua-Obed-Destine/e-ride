@@ -94,7 +94,9 @@ class BusinessSettingService extends BaseService implements BusinessSettingServi
             }
 
         }
-        $absent_keys = ['email_verification', 'otp_verification'];
+        // Only a form that carries these switches may switch them off (none of today's forms does:
+        // resetting them on every Business information save switched them off without a word).
+        $absent_keys = array_key_exists('verification_switches', $data) ? ['email_verification', 'otp_verification'] : [];
         foreach ($absent_keys as $absent) {
             if (!array_key_exists($absent, $data)) {
                 $businessInfo = $this->businessSettingRepository
@@ -345,12 +347,6 @@ class BusinessSettingService extends BaseService implements BusinessSettingServi
     public function storeTripFareSetting(array $data)
     {
         if ($data['type'] == TRIP_SETTINGS) {
-            if (!array_key_exists('bidding_push_notification', $data)) {
-                $data['bidding_push_notification'] = 0;
-            }
-            if (!array_key_exists('trip_push_notification', $data)) {
-                $data['trip_push_notification'] = 0;
-            }
             if (!array_key_exists('enable_real_time_location_sharing', $data)) {
                 $data['enable_real_time_location_sharing'] = 0;
             } else {
@@ -399,7 +395,9 @@ class BusinessSettingService extends BaseService implements BusinessSettingServi
             }
             Cache::put($key, $value);
         }
-        $absent_keys = ['driver_otp_confirmation_for_trip', 'add_intermediate_points'];
+        // Only the Trips form carries these two switches. Saving another form (Fare & penalty) used to
+        // switch them off without a word.
+        $absent_keys = ($data['type'] ?? null) == TRIP_SETTINGS ? ['driver_otp_confirmation_for_trip', 'add_intermediate_points'] : [];
         foreach ($absent_keys as $absent) {
             if (!array_key_exists($absent, $data)) {
                 $businessInfo = $this->businessSettingRepository
@@ -830,6 +828,12 @@ class BusinessSettingService extends BaseService implements BusinessSettingServi
         $emailConfig = $this->businessSettingRepository->findOneBy(criteria: [
             'key_name' => EMAIL_CONFIG,
             'settings_type' => EMAIL_CONFIG]);
+        // The page never shows the saved password: left blank, it stays as it was.
+        if (blank($data['password'] ?? null)) {
+            $old = $emailConfig?->value;
+            $old = is_string($old) ? json_decode($old, true) : (array)$old;
+            $data['password'] = $old['password'] ?? '';
+        }
         if ($emailConfig) {
             $this->businessSettingRepository->update(id: $emailConfig->id, data: ['key_name' => EMAIL_CONFIG, 'settings_type' => EMAIL_CONFIG, 'value' => $data]);
         } else {

@@ -1095,3 +1095,10 @@ body[theme="dark"] *::-webkit-scrollbar-thumb {
         font-size: .95rem;
     }
 }
+
+/* Switches: style.css gives every .form-check room for a 1rem checkbox (padding 1.25rem, input
+   absolutely positioned), but a switch is 2em wide, so it covered the first letters of its label
+   ("mergency rides are on"). Room for the switch. */
+.form-check.form-switch {
+    padding-inline-start: 2.75rem;
+}

@@ -128,7 +128,7 @@
                                     <div class="form-group">
                                         <label class="title-color d-flex mb-2">{{translate('DB_PASSWORD')}}</label>
                                         <input type="text"
-                                               value="{{ env('APP_MODE') != 'demo' ? env('DB_PASSWORD') : '---' }}"
+                                               value="{{ filled(env('DB_PASSWORD')) ? '••••••••' : '' }}"
                                                name="db_password" class="form-control"
                                                placeholder="Ex : password" disabled tabindex="10">
                                     </div>

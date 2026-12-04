@@ -82,9 +82,10 @@
                             <div class="col-sm-6">
                                 <div class="mb-4">
                                     <label for="password" class="mb-2">{{translate('password')}}</label>
-                                    <input required type="text" name="password"
-                                           value="{{$setting['password'] ?? ''}}"
-                                           class="form-control" id="password" placeholder="Ex: 12345678" tabindex="8">
+                                    {{-- The saved password is never shown: blank keeps it. --}}
+                                    <input type="password" name="password" value="" autocomplete="new-password"
+                                           class="form-control" id="password" tabindex="8"
+                                           placeholder="{{ filled($setting['password'] ?? null) ? translate('Saved. Leave blank to keep it') : translate('The mail account password') }}">
                                 </div>
                             </div>
                             <div class="col-12 d-flex justify-content-end">
