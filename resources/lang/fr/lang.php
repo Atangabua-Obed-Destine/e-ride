@@ -7722,6 +7722,7 @@
   'Ride paid: go to the pickup' => 'Course payée : allez au point de départ',
   'The {fare} fare is paid in the app. Nothing to collect. You can set off now.' => 'Le prix de :fare est payé dans l\'application. Rien à encaisser. Vous pouvez partir.',
   'The {amount} fare was paid in the app before the ride. Nothing to collect.' => 'Le prix de :amount a été payé dans l\'application avant la course. Rien à encaisser.',
+  'The {amount} fare is covered by the deposit paid in the app. Nothing to collect.' => 'Le prix de :amount est couvert par l\'acompte payé dans l\'application. Rien à encaisser.',
   'The {amount} you paid is back in your E-Ride wallet. You can book again, or report the driver from the trip details.' => 'Les :amount que vous avez payés sont de retour dans votre portefeuille E-Ride. Vous pouvez réserver à nouveau, ou signaler le chauffeur depuis les détails de la course.',
   'No driver could take your ride, so it was cancelled. The {amount} you paid is back in your E-Ride wallet.' => 'Aucun chauffeur n\'a pu prendre votre course, elle a donc été annulée. Les :amount que vous avez payés sont de retour dans votre portefeuille E-Ride.',
   'Payment refunded' => 'Paiement remboursé',

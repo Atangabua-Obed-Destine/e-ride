@@ -973,15 +973,17 @@ class TripDepositService
     }
 
     /**
-     * A ride paid upfront whose fare is now worked out (completed, or cancelled during the
-     * ride): when what was paid covers it, the trip is settled at once, so nobody is asked to
-     * pay again and the driver sees it paid. Paid by Mobile Money, it is booked like a Mobile
+     * A ride paid upfront, or one whose booking deposit turned out to cover the whole fare (a
+     * short ride, a lower final fare), once the fare is worked out (completed, or cancelled
+     * during the ride): when what was paid covers it, the trip is settled at once, so nobody is
+     * asked to pay again and the driver sees it paid. What the deposit does not use goes back
+     * as applyOnPayment() returns any surplus. Paid by Mobile Money, it is booked like a Mobile
      * Money fare; from the wallet, like a wallet fare. E-Ride's booking fee is booked apart.
      * True when it settled the trip now. Safe to call more than once.
      */
     public function settleCovered(TripRequest $trip): bool
     {
-        if ($trip->payment_status == PAID || !$trip->pay_upfront) {
+        if ($trip->payment_status == PAID) {
             return false;
         }
         $settled = DB::transaction(function () use ($trip) {
@@ -990,7 +992,7 @@ class TripDepositService
                 return null;
             }
             $deposit = TripDeposit::where('trip_request_id', $locked->id)->lockForUpdate()->first();
-            if (!$deposit || !$deposit->isFull() || $deposit->status !== TripDeposit::PAID) {
+            if (!$deposit || $deposit->status !== TripDeposit::PAID) {
                 return null;
             }
             $credit = round($deposit->amount - $this->feePart($deposit), 2);
@@ -1025,9 +1027,11 @@ class TripDepositService
             }
         } catch (Throwable) {
         }
+        $full = (bool)TripDeposit::where('trip_request_id', $settled->id)->first()?->isFull();
         $this->push($settled->driver, $settled, 'payment_successful',
             'Ride paid in the app',
-            'The {amount} fare was paid in the app before the ride. Nothing to collect.',
+            $full ? 'The {amount} fare was paid in the app before the ride. Nothing to collect.'
+                : 'The {amount} fare is covered by the deposit paid in the app. Nothing to collect.',
             ['amount' => getCurrencyFormat($settled->paid_fare)]);
         return true;
     }

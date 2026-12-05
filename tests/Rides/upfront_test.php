@@ -177,6 +177,34 @@ try {
     $expected = round((2200 / (1 + $vat / 100) - 100) * (1 + $vat / 100), 2);
     check('a booking discount lowers the upfront price', abs($deposit->amount - ($expected + 300)) < 0.02, [$deposit->amount, $expected + 300]);
 
+    // ------------------------------- booking deposit (not upfront) that covers the whole fare
+    $setZone(['fare_mode' => 'estimate']);
+    $plainDeposit = function (TripRequest $trip, float $amount) use ($driver, $customer, $zoneId, $categoryId) {
+        $trip->update(['driver_id' => $driver->id, 'current_status' => ACCEPTED, 'otp' => '0000']);
+        $trip->tripStatus()->update([ACCEPTED => now()]);
+        return TripDeposit::forceCreate([
+            'trip_request_id' => $trip->id, 'customer_id' => $customer->id, 'driver_id' => $driver->id, 'zone_id' => $zoneId,
+            'vehicle_category_id' => $categoryId, 'amount' => $amount, 'kind' => 'deposit', 'booking_fee' => 0,
+            'status' => TripDeposit::PAID, 'payment_method' => 'fapshi', 'due_at' => now(), 'paid_at' => now()->subMinutes(10),
+        ]);
+    };
+    $trip = $book(400);
+    check('pay-after ride with a deposit: not upfront', !$trip->pay_upfront && $trip->fixed_fare);
+    $deposit = $plainDeposit($trip, 500);
+    $walletBefore = $wallet();
+    $trip = $complete($trip->fresh());
+    check('deposit covers the fare: settled at once, by Mobile Money', $trip->payment_status === PAID && $trip->payment_method === 'fapshi', [$trip->payment_status, $trip->payment_method, $trip->paid_fare]);
+    $deposit = $deposit->fresh();
+    check('deposit: the fare is taken, the rest goes back', $deposit->status === TripDeposit::APPLIED && abs($deposit->applied_amount - 400) < 0.01 && abs($deposit->refunded_amount - 100) < 0.01, $deposit->only(['status', 'applied_amount', 'refunded_amount']));
+    check('deposit: the 100 left over is back with the customer', abs($wallet() - $walletBefore - 100) < 0.01, $wallet() - $walletBefore);
+    check('deposit: no booking fee booked', $feeBooked($trip) == 0);
+
+    $trip = $book(2200);
+    $deposit = $plainDeposit($trip, 500);
+    $trip = $complete($trip->fresh());
+    check('deposit smaller than the fare: not settled, the customer pays the rest', $trip->payment_status !== PAID && $deposit->fresh()->status === TripDeposit::PAID, [$trip->payment_status, $deposit->fresh()->status]);
+    $setZone(['pay_timing' => 'upfront', 'upfront_booking_fee' => 300]);
+
     // ----------------------------------------------------------- late cancel, free cancel, driver cancel
     $trip = $book(2000);
     $deposit = $payMomo($accept($trip), 10);
