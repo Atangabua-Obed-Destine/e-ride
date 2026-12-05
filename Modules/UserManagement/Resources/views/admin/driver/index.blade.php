@@ -155,7 +155,7 @@
                                                                  style="--size: 20px">
                                                             <span class="d-flex align-items-center gap-1">
                                                                 <span class="text-nowrap">{{ $driver?->first_name }} {{ $driver?->last_name }}</span>
-                                                                @if($driver->driverDetails->is_verified)
+                                                                @if($driver->driverDetails?->is_verified)
                                                                     <span class="fs-14 lh-1" data-bs-toggle="tooltip" title="{{ translate('Verified') }}">
                                                                         <i class="bi bi-patch-check-fill text-success"></i>
                                                                     </span>
@@ -164,7 +164,7 @@
                                                                         <i class="bi bi-patch-exclamation-fill text-danger"></i>
                                                                     </span>
                                                                 @endif
-                                                                @if($driver->driverDetails->isCurrentlyPaused())
+                                                                @if($driver->driverDetails?->isCurrentlyPaused())
                                                                     <img width="14" src="{{ dynamicAsset('public/assets/admin-module/img/svg/on-hold.svg') }}" alt="" data-bs-toggle="tooltip" data-bs-placement="right" data-bs-title="{{ translate('paused') }}">
                                                                 @endif
                                                             </span>
@@ -187,12 +187,12 @@
                                                     </td>
                                                     @can('user_edit')
                                                         <td class="status">
-                                                            @php($statusLock = !$driver->is_active ? translate('Driver is suspended') : $driver->driverDetails->systemPauseMessage())
+                                                            @php($statusLock = !$driver->is_active ? translate('Driver is suspended') : $driver->driverDetails?->systemPauseMessage())
                                                             <label class="switcher {{ $statusLock ? 'opacity-50' : 'driver-status-toggle' }}"
                                                                    @if($statusLock) data-bs-toggle="tooltip" data-bs-title="{{ $statusLock }}"
-                                                                   @else role="button" data-id="{{ $driver->id }}" data-paused="{{ $driver->driverDetails->isCurrentlyPaused() ? 1 : 0 }}" @endif>
+                                                                   @else role="button" data-id="{{ $driver->id }}" data-paused="{{ $driver->driverDetails?->isCurrentlyPaused() ? 1 : 0 }}" @endif>
                                                                 <input class="switcher_input" type="checkbox" onclick="return false;"
-                                                                       {{ !$driver->driverDetails->isCurrentlyPaused() ? 'checked' : '' }}
+                                                                       {{ !$driver->driverDetails?->isCurrentlyPaused() ? 'checked' : '' }}
                                                                        {{ $statusLock ? 'disabled' : '' }}>
                                                                 <span class="switcher_control"></span>
                                                             </label>

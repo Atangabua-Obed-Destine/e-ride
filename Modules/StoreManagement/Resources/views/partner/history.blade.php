@@ -10,6 +10,7 @@
         @endif
     </div>
     @php($labels = [
+        'awaiting_confirmation' => translate('To confirm'), 'changes_proposed' => translate('Changes suggested'), 'awaiting_payment' => translate('Waiting for payment'),
         'placed' => translate('New'), 'accepted' => translate('Preparing'), 'rider_requested' => translate('Rider'), 'picked_up' => translate('On the way'),
         'delivered' => translate('Delivered'), 'rejected' => translate('Declined'), 'cancelled' => translate('Cancelled'), 'expired' => translate('Expired'), 'delivery_failed' => translate('Not delivered'),
     ])

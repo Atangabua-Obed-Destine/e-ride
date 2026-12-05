@@ -6,7 +6,7 @@
     $labels = [
         'orders' => [translate('Orders'), translate('See new orders, accept, prepare, hand over, call riders.')],
         'open_close' => [translate('Open and close'), translate('Open or close the store for the day.')],
-        'availability' => [translate('Today\'s menu'), translate('Mark dishes sold out today, or back.')],
+        'availability' => [translate('Menu of the day'), translate('Mark dishes sold out today, or back.')],
         'menu' => [translate('Menu'), translate('Edit dishes and sections, their photos and serving times (not prices).')],
         'settings' => [translate('Store settings'), translate('Hours, preparation time, delivery (not prices or payouts).')],
         'riders' => [translate('My riders'), translate('Choose the riders who deliver for you.')],

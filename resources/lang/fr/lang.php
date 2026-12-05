@@ -7856,4 +7856,8 @@
   'Mark as a test account  Its trips and fees will stay out of the earning reports and the revenue share.' => 'Marquer comme compte de test ? Ses courses et frais resteront hors des rapports de gains et du partage des revenus.',
   'Not a test account' => 'Pas un compte de test',
   'Mark as test account' => 'Marquer comme compte de test',
+  'To confirm' => 'À confirmer',
+  'Changes suggested' => 'Modifications proposées',
+  'Waiting for payment' => 'En attente du paiement',
+  'Menu of the day' => 'Menu du jour',
 );

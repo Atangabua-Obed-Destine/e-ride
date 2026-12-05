@@ -60,12 +60,12 @@
                                             </div>
                                         </div>
                                         <div class="fs-12 d-flex flex-wrap gap-3 mt-2">
-                                            <span>{{ translate('Trip') }}: <a href="{{ route('admin.trip.show', ['id' => $item->trip_request_id, 'page' => 'summary']) }}">#{{ $item->trip?->ref_id }}</a>
+                                            <span>{{ translate('Trip') }}: <a href="{{ $item->trip ? route('admin.trip.show', ['id' => $item->trip_request_id, 'page' => 'summary']) : '#' }}">#{{ $item->trip?->ref_id }}</a>
                                                 <span class="text-muted">{{ $item->trip?->created_at?->format('d M') }}, {{ \Illuminate\Support\Str::limit($item->trip?->coordinate?->destination_address, 40) }}</span></span>
                                         </div>
                                         <div class="fs-12 d-flex flex-wrap gap-3 mt-1">
                                             <span>{{ translate('Rider') }}: {{ trim($item->customer?->first_name . ' ' . $item->customer?->last_name) }} <a href="tel:{{ $item->customer?->phone }}">{{ $item->customer?->phone }}</a></span>
-                                            <span>{{ translate('Driver') }}: <a href="{{ route('admin.driver.show', ['id' => $item->driver_id]) }}">{{ trim($item->driver?->first_name . ' ' . $item->driver?->last_name) }}</a> <a href="tel:{{ $item->driver?->phone }}">{{ $item->driver?->phone }}</a></span>
+                                            <span>{{ translate('Driver') }}: <a href="{{ $item->driver_id ? route('admin.driver.show', ['id' => $item->driver_id]) : '#' }}">{{ trim($item->driver?->first_name . ' ' . $item->driver?->last_name) }}</a> <a href="tel:{{ $item->driver?->phone }}">{{ $item->driver?->phone }}</a></span>
                                         </div>
                                         <div class="fs-11 text-muted mt-2">
                                             {{ translate('Reported') }} {{ $item->created_at->format('d M H:i') }}
