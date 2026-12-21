@@ -94,7 +94,7 @@ class ZamaService
             // Same search as the Market: best matches first, newest among equals.
             $search = FeedService::search($q);
             $search->constrain($query, ['title', 'description', 'tags_search'], ['shop' => ['name']]);
-            $ranked = $search->rank($query->latest()->take(\App\Lib\SmartSearch::CANDIDATES)->get(), fn(MarketItem $i) => FeedService::fields($i));
+            $ranked = FeedService::onlyItems($search, $search->rank($query->latest()->take(\App\Lib\SmartSearch::CANDIDATES)->get(), fn(MarketItem $i) => FeedService::fields($i)));
             return ['total' => $ranked->count(), 'items' => $ranked->slice($offset, $limit)->values()];
         }
         $total = (clone $query)->count();

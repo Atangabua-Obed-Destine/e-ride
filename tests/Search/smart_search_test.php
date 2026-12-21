@@ -30,7 +30,7 @@ $titles = [
     "Men's sneakers, white and red", "Ladies' handbag, brown leather", 'Knotless braids at home', 'Phone screen repair, all brands',
     'Wax print fabric, 6 yards', 'Toghu shirt, hand embroidered', 'Books', 'Jollof rice', 'Rice, 5 kg', 'Poulet DG', 'Grilled chicken',
     'Bar soap', 'Vegetable oil, 1 L', 'Powdered milk, 400 g', 'Sugar, 1 kg', 'Bread, loaf', 'Baby diapers, pack', 'Instant coffee, 50 g',
-    'Tomato paste, tin', 'Eru and fufu', 'Beans and puff-puff', 'Washing powder, 1 kg', 'Painkillers', 'Kaba dress, Ankara', 'Smart watch',
+    'Toilet paper, 4 rolls', 'Paracetamol 500 mg', 'Tomato paste, tin', 'Eru and fufu', 'Beans and puff-puff', 'Washing powder, 1 kg', 'Painkillers', 'Kaba dress, Ankara', 'Smart watch',
 ];
 $texts = fn() => $titles;
 $find = function (string $q) use ($titles, $texts): array {
@@ -72,6 +72,12 @@ check('"homme" is not fixed into "pomme"', !in_array('pomme', SmartSearch::parse
 check('"sac femme" finds the ladies\' handbag', $first('sac femme') === "Ladies' handbag, brown leather", $find('sac femme'));
 check('"riz" puts rice products first, not "Poulet DG"', in_array($first('riz'), ['Rice, 5 kg', 'Jollof rice'], true), $find('riz'));
 check('"pain" ranks bread above "Painkillers"', $first('pain') === 'Bread, loaf', $find('pain'));
+
+check('"huile" does not find toilet paper ("oil" inside "toilet")', !in_array('Toilet paper, 4 rolls', $find('huile'), true), $find('huile'));
+check('"hair" finds the braids', in_array('Knotless braids at home', $find('hair'), true), $find('hair'));
+$desc = SmartSearch::parse('bread', 'test', $texts);
+check('a translation does not count in a description ("bread" vs "for pain")', $desc->match(['Paracetamol' => 3, 'for pain and fever' => 1])['found'] === 0);
+check('but the word itself does ("pain" in a description)', SmartSearch::parse('pain')->match(['Paracetamol' => 3, 'for pain and fever' => 1])['found'] === 1);
 
 echo "-- ranking and fallbacks\n";
 $r = $find('rice');

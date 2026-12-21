@@ -85,7 +85,7 @@ class FeedService
         $query->orderByDesc('market_items.created_at');
         if ($search) {
             // The best matches first; nearest and newest among equals (the order above).
-            $ranked = $search->rank($query->take(SmartSearch::CANDIDATES)->get(), fn(MarketItem $i) => self::fields($i));
+            $ranked = self::onlyItems($search, $search->rank($query->take(SmartSearch::CANDIDATES)->get(), fn(MarketItem $i) => self::fields($i)));
             return ['total' => $ranked->count(), 'items' => $ranked->slice($offset, $limit)->values()];
         }
         $items = $query->skip($offset)->take($limit)->get();
@@ -98,6 +98,22 @@ class FeedService
         return SmartSearch::parse($q, 'market', fn() => MarketItem::whereIn('status', MarketItem::PUBLIC)
             ->get(['title', 'tags'])->flatMap(fn($i) => array_merge([$i->title], (array)$i->tags))
             ->merge(MarketShop::where('status', MarketShop::LIVE)->pluck('name')));
+    }
+
+    /**
+     * A shop's name finds its items only when the search is that shop ("Mbah's Fabrics"),
+     * not when one word of it is ("shoes" must not bring the shop's fabric).
+     */
+    public static function onlyItems(SmartSearch $search, Collection $ranked): Collection
+    {
+        return $ranked->filter(function (MarketItem $i) use ($search) {
+            $own = $search->match([(string)$i->title => 3, implode(' ', (array)$i->tags) => 2, (string)$i->description => 1]);
+            if ($own['found'] > 0) {
+                return true;
+            }
+            $shop = $search->match([(string)$i->shop?->name => 3]);
+            return $shop['found'] === $shop['of'];
+        })->values();
     }
 
     /** What a search looks at in an item, and how much each counts. */

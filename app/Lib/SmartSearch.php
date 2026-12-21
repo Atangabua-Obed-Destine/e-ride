@@ -67,9 +67,9 @@ final class SmartSearch
         ['watch', 'montre'], ['necklace', 'collier', 'chain', 'chaine'], ['earring', 'boucle d oreille'],
         ['jewelry', 'jewellery', 'bijou'], ['hat', 'chapeau', 'cap', 'casquette'], ['fabric', 'tissu', 'pagne', 'wax', 'cloth'],
         ['clothe', 'clothing', 'vetement', 'habit'], ['toghu', 'atoghu'], ['suit', 'costume'], ['uniform', 'uniforme'],
-        ['tailor', 'couturier', 'couturiere', 'couture', 'tailleur', 'sewing'], ['braid', 'tresse', 'natte', 'knotless'],
-        ['wig', 'perruque'], ['weave', 'meche', 'attachment'],
-        ['hairdresser', 'coiffeur', 'coiffeuse', 'coiffure', 'barber', 'barbier', 'hair salon'], ['hair', 'cheveu', 'cheveux'],
+        ['tailor', 'couturier', 'couturiere', 'couture', 'tailleur', 'sewing'], ['braid', 'tresse', 'natte', 'knotless', 'hair'],
+        ['wig', 'perruque', 'hair'], ['weave', 'meche', 'attachment', 'hair'],
+        ['hairdresser', 'coiffeur', 'coiffeuse', 'coiffure', 'barber', 'barbier', 'hair salon', 'hair'], ['hair', 'cheveu', 'cheveux'],
         ['makeup', 'maquillage'], ['perfume', 'parfum'], ['cream', 'creme', 'lotion', 'pomade', 'pommade'],
         ['nail', 'ongle', 'manicure', 'pedicure'],
         // Electronics and home
@@ -233,6 +233,11 @@ final class SmartSearch
             $best = 0.0;
             foreach ($g['alts'] as $alt => $altWeight) {
                 foreach ($prepared as [$joined, $stems, $tokens, $weight]) {
+                    // Another word for it (a translation, a typo fixed) counts in a title or tags, not in
+                    // a long description: "pain" for bread must not find paracetamol "for pain".
+                    if ($altWeight < 1 && $weight < 1.5) {
+                        continue;
+                    }
                     $fit = self::fit($alt, $joined, $stems, $tokens);
                     if ($fit > 0) {
                         $best = max($best, $fit * $altWeight * $weight);
@@ -326,7 +331,7 @@ final class SmartSearch
 
     /**
      * How well one form sits in a text: 1 a whole word, 0.75 the start of a word (still typing:
-     * "sneak"), 0.5 inside a long word ("bag" in "handbag"). A word of the word list in another
+     * "sneak"), 0.5 inside a word, for 4 letters or more ("phone" in "smartphone"). A word of the word list in another
      * language (0.85) beats a word that only starts the same ("pain": bread before painkillers).
      */
     private static function fit(string $alt, string $joined, array $stems, array $tokens): float
@@ -342,7 +347,7 @@ final class SmartSearch
             }
             if ($len >= 3 && str_starts_with($t, $alt)) {
                 $best = max($best, 0.75);
-            } elseif ($len >= 3 && str_contains($t, $alt)) {
+            } elseif ($len >= 4 && str_contains($t, $alt)) {
                 $best = max($best, 0.5);
             }
         }
