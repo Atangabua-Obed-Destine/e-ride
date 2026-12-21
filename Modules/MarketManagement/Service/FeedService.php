@@ -107,9 +107,15 @@ class FeedService
      */
     public static function ranked(SmartSearch $search, Collection $candidates): Collection
     {
-        $shopHits = $candidates->filter(function (MarketItem $i) use ($search) {
-            $m = $search->match([(string)$i->shop?->name => 3], true);
-            return $m['found'] === $m['of'];
+        $words = $search->words();
+        $shopHits = $candidates->filter(function (MarketItem $i) use ($search, $words) {
+            $name = (string)$i->shop?->name;
+            $m = $search->match([$name => 3], true);
+            if ($m['found'] !== $m['of']) {
+                return false;
+            }
+            // One word is the shop only if it is how the name starts ("mbah", not "shoes").
+            return count($words) > 1 || str_starts_with(SmartSearch::stem(SmartSearch::tokens($name)[0] ?? ''), $words[0]);
         });
         $own = $search->rank($candidates, fn(MarketItem $i) => self::fields($i));
         return $shopHits->concat($own->reject(fn(MarketItem $i) => $shopHits->contains('id', $i->id)))->values();
