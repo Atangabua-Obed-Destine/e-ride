@@ -91,9 +91,11 @@ class ZamaService
             $query->where('category', $filters['category']);
         }
         if (($q = trim((string)($filters['q'] ?? ''))) !== '') {
-            $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $q) . '%';
-            $query->where(fn($w) => $w->where('title', 'like', $like)->orWhere('description', 'like', $like)->orWhere('tags_search', 'like', $like)
-                ->orWhereHas('shop', fn($s) => $s->where('name', 'like', $like)));
+            // Same search as the Market: best matches first, newest among equals.
+            $search = FeedService::search($q);
+            $search->constrain($query, ['title', 'description', 'tags_search'], ['shop' => ['name']]);
+            $ranked = $search->rank($query->latest()->take(\App\Lib\SmartSearch::CANDIDATES)->get(), fn(MarketItem $i) => FeedService::fields($i));
+            return ['total' => $ranked->count(), 'items' => $ranked->slice($offset, $limit)->values()];
         }
         $total = (clone $query)->count();
         return ['total' => $total, 'items' => $query->latest()->skip($offset)->take($limit)->get()];

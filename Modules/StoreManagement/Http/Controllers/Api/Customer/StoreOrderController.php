@@ -70,28 +70,31 @@ class StoreOrderController extends Controller
         $lat = $request->filled('latitude') ? (float)$request->query('latitude') : null;
         $lng = $request->filled('longitude') ? (float)$request->query('longitude') : null;
         $zoneId = $request->header('zoneId');
-        $words = array_values(array_filter(preg_split('/\s+/u', mb_strtolower(trim($data['q']))), fn($w) => mb_strlen($w) >= 2));
+        // Any word order, English or French ("savon" finds soap), plurals, one typo forgiven.
+        $search = \App\Lib\SmartSearch::parse($data['q'], 'food', fn() => \Modules\StoreManagement\Entities\StoreItem::pluck('name')
+            ->merge(Store::where('is_active', 1)->pluck('name')));
+        if ($search->isEmpty()) {
+            return response()->json(responseFormatter(DEFAULT_200, ['results' => []]));
+        }
         $results = Store::where('is_active', 1)->whereNull('parent_id')->with(['branches', 'categories', 'items'])->get()
-            ->map(function (Store $brand) use ($words, $lat, $lng, $zoneId) {
+            ->map(function (Store $brand) use ($search, $lat, $lng, $zoneId) {
                 $kitchens = $brand->kitchens(true)->filter(fn(Store $k) => $k->zone_id && (!$zoneId || $k->zone_id === $zoneId));
                 if ($kitchens->isEmpty()) {
                     return null;
                 }
-                $hits = $brand->items->filter(function ($it) use ($words) {
-                    $text = mb_strtolower($it->name . ' ' . $it->description);
-                    foreach ($words as $w) {
-                        if (!str_contains($text, $w)) {
-                            return false;
-                        }
-                    }
-                    return true;
-                });
-                $nameHit = collect($words)->every(fn($w) => str_contains(mb_strtolower($brand->name . ' ' . $brand->description), $w));
+                $sections = $brand->categories->keyBy('id');
+                // Products matching every word, best first (or, if none does, at least half of the words).
+                $hits = $search->rank($brand->items, fn($it) => [
+                    (string)$it->name => 3,
+                    (string)$sections->get($it->store_menu_category_id)?->name => 1,
+                    (string)$it->description => 1,
+                ]);
+                $m = $search->match([(string)$brand->name => 3, (string)$brand->description => 1]);
+                $nameHit = $m['found'] === $m['of'];
                 if ($hits->isEmpty() && !$nameHit) {
                     return null;
                 }
                 $pick = StoreBranches::pick($brand, $lat, $lng, null, $zoneId);
-                $sections = $brand->categories->keyBy('id');
                 return [
                     'store' => StorePresenter::store($pick['kitchen'], $lat, $lng) + ['id' => $brand->id],
                     'name_match' => $nameHit,

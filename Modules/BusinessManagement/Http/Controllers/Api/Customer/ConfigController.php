@@ -323,9 +323,15 @@ class ConfigController extends Controller
         $url = 'https://places.googleapis.com/v1/places:autocomplete';
         $data = [
             'input' => $request->input('search_text'),
-            // Optionally, you can add more parameters here
-            // 'components' => 'country:IN', // Example: Restrict results to a specific country
+            // Places in Cameroon only, named in the app's language.
+            'includedRegionCodes' => ['cm'],
+            'languageCode' => $request->header('X-Localization') === 'fr' ? 'fr' : 'en',
         ];
+        // One search = one Google session (the letters typed, then the place chosen), which
+        // Google bills as one: the app sends the same token with each letter and with the details.
+        if (self::sessionToken($request)) {
+            $data['sessionToken'] = self::sessionToken($request);
+        }
 
         // API Headers
         $headers = [
@@ -356,6 +362,13 @@ class ConfigController extends Controller
         return response()->json(responseFormatter(DEFAULT_200, $result), 200);
     }
 
+    /** The app's Google session token for one search (letters it may hold: letters, digits, - and _). */
+    private static function sessionToken(Request $request): ?string
+    {
+        $t = (string)$request->input('session_token', '');
+        return preg_match('/^[A-Za-z0-9_-]{8,64}$/', $t) ? $t : null;
+    }
+
     public function placeApiDetails(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
@@ -374,13 +387,18 @@ class ConfigController extends Controller
                 : response()->json(responseFormatter(DEFAULT_404), 404);
         }
         $mapApiKey = businessConfig(GOOGLE_MAP_API)?->value['map_api_key_server'] ?? null;
-        // API Headers
+        // Only what the apps use (where the place is, its name and address): Google bills
+        // details by the fields asked for, and '*' is the dearest kind.
         $headers = [
             'Content-Type' => 'application/json',
             'X-Goog-Api-Key' => $mapApiKey,
-            'X-Goog-FieldMask' => '*'
+            'X-Goog-FieldMask' => 'id,location,formattedAddress,shortFormattedAddress'
         ];
-        $response = Http::withHeaders($headers)->get('https://places.googleapis.com/v1/places/' . $request['placeid']);
+        $query = ['languageCode' => $request->header('X-Localization') === 'fr' ? 'fr' : 'en'];
+        if (self::sessionToken($request)) {
+            $query['sessionToken'] = self::sessionToken($request);
+        }
+        $response = Http::withHeaders($headers)->get('https://places.googleapis.com/v1/places/' . rawurlencode((string)$request['placeid']), $query);
 
         return response()->json(responseFormatter(DEFAULT_200, $response->json()), 200);
     }

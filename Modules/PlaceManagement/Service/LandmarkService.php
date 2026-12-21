@@ -62,11 +62,25 @@ class LandmarkService
     {
         $like = '%' . addcslashes($text, '%_\\') . '%';
         $starts = addcslashes($text, '%_\\') . '%';
-        return Landmark::where('is_active', 1)
+        $found = Landmark::where('is_active', 1)
             ->where(fn($q) => $q->where('name', 'like', $like)->orWhere('aliases', 'like', $like)->orWhere('area', 'like', $like))
             ->orderByRaw('CASE WHEN name LIKE ? THEN 0 WHEN aliases LIKE ? THEN 1 ELSE 2 END', [$starts, $like])
             ->orderByDesc('uses')->orderBy('name')
             ->limit($limit)->get();
+        if ($found->count() >= $limit) {
+            return $found;
+        }
+        // Not typed exactly as saved: any word order and a typo forgiven ("chemist city", "nkwen markt").
+        $smart = \App\Lib\SmartSearch::parse($text, 'landmarks', fn() => Landmark::where('is_active', 1)->get(['name', 'aliases', 'area'])
+            ->flatMap(fn(Landmark $l) => [$l->name, (string)$l->aliases, (string)$l->area]));
+        if ($smart->isEmpty()) {
+            return $found;
+        }
+        $more = $smart->rank(
+            $smart->constrain(Landmark::where('is_active', 1), ['name', 'aliases', 'area'])->orderByDesc('uses')->orderBy('name')->limit(200)->get(),
+            fn(Landmark $l) => [(string)$l->name => 3, (string)$l->aliases => 2.5, (string)$l->area => 1]
+        );
+        return $found->concat($more->reject(fn($l) => $found->contains('id', $l->id)))->take($limit)->values();
     }
 
     /** The details call for a landmark or saved place, in Google's place-details shape. Null if not one of ours. */

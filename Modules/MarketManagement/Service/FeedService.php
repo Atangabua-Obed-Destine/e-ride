@@ -2,6 +2,7 @@
 
 namespace Modules\MarketManagement\Service;
 
+use App\Lib\SmartSearch;
 use Illuminate\Support\Collection;
 use Modules\MarketManagement\Entities\MarketBlock;
 use Modules\MarketManagement\Entities\MarketFollow;
@@ -62,13 +63,13 @@ class FeedService
             // Everywhere else: no zama copies (the same thing ten times at ten prices), no "resellers only".
             $query->listed();
         }
+        // Search: any word order, English, French or Pidgin, plurals, one typo forgiven (SmartSearch).
+        $search = null;
         if (($q = trim((string)($filters['q'] ?? ''))) !== '') {
-            $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $q) . '%';
-            $query->where(fn($w) => $w->where('market_items.title', 'like', $like)->orWhere('market_items.description', 'like', $like)
-                ->orWhere('market_items.tags_search', 'like', $like)
-                ->orWhereHas('shop', fn($s) => $s->where('name', 'like', $like)));
+            $search = self::search($q);
+            $search->constrain($query, ['market_items.title', 'market_items.description', 'market_items.tags_search'], ['shop' => ['name']]);
         }
-        $total = (clone $query)->count();
+        $total = $search ? 0 : (clone $query)->count();
         // Shops that let orders expire again and again go after the others for a week.
         $query->join('market_shops as rank_shop', 'rank_shop.id', '=', 'market_items.shop_id')
             ->select('market_items.*')
@@ -81,8 +82,33 @@ class FeedService
                 ->orderByRaw('POW(near.pickup_lat - ?, 2) + POW((near.pickup_lng - ?) * COS(RADIANS(?)), 2)',
                     [(float)$filters['lat'], (float)$filters['lng'], (float)$filters['lat']]);
         }
-        $items = $query->orderByDesc('market_items.created_at')->skip($offset)->take($limit)->get();
+        $query->orderByDesc('market_items.created_at');
+        if ($search) {
+            // The best matches first; nearest and newest among equals (the order above).
+            $ranked = $search->rank($query->take(SmartSearch::CANDIDATES)->get(), fn(MarketItem $i) => self::fields($i));
+            return ['total' => $ranked->count(), 'items' => $ranked->slice($offset, $limit)->values()];
+        }
+        $items = $query->skip($offset)->take($limit)->get();
         return ['total' => $total, 'items' => $items];
+    }
+
+    /** A Market search, with the words of live posts to forgive typos. */
+    public static function search(string $q): SmartSearch
+    {
+        return SmartSearch::parse($q, 'market', fn() => MarketItem::whereIn('status', MarketItem::PUBLIC)
+            ->get(['title', 'tags'])->flatMap(fn($i) => array_merge([$i->title], (array)$i->tags))
+            ->merge(MarketShop::where('status', MarketShop::LIVE)->pluck('name')));
+    }
+
+    /** What a search looks at in an item, and how much each counts. */
+    public static function fields(MarketItem $i): array
+    {
+        return [
+            (string)$i->title => 3,
+            implode(' ', (array)$i->tags) => 2,
+            (string)$i->shop?->name => 1.5,
+            (string)$i->description => 1,
+        ];
     }
 
     /** The followed shops for the strip on the Market screen. */

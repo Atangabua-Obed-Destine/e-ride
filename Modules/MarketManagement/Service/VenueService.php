@@ -44,6 +44,10 @@ class VenueService
             ->when($block, fn($q) => $q->where('shed_block', $block))
             ->when($building, fn($q) => $q->where('shed_building', $building));
         $words = $this->terms($query);
+        if ($words) {
+            // The other forms of the words too: French or English, singular, a typo fixed (SmartSearch).
+            $words = array_values(array_unique(array_merge($words, array_slice(FeedService::search($query)->forms(), 0, 24))));
+        }
         $matches = [];
         if ($words) {
             $itemHits = MarketItem::whereIn('shop_id', (clone $base)->pluck('id'))->whereIn('status', MarketItem::PUBLIC)->listed()

@@ -264,9 +264,18 @@ class JobService
         }
         $q = trim((string)($filters['q'] ?? ''));
         if ($q !== '') {
-            $like = '%' . str_replace(['%', '_'], ['\%', '\_'], $q) . '%';
-            $query->where(fn($w) => $w->where('title', 'like', $like)->orWhere('description', 'like', $like)->orWhere('area_label', 'like', $like)
-                ->orWhereHas('employer', fn($e) => $e->where('name', 'like', $like)));
+            // Any word order, English, French or Pidgin ("chauffeur" finds "driver"), one typo forgiven.
+            $search = \App\Lib\SmartSearch::parse($q, 'jobs', fn() => JobPost::where('status', JobPost::LIVE)->get(['title', 'area_label'])
+                ->flatMap(fn($j) => [$j->title, $j->area_label]));
+            $search->constrain($query, ['title', 'description', 'area_label'], ['employer' => ['name']]);
+            $ranked = $search->rank($query->orderByDesc('live_at')->take(\App\Lib\SmartSearch::CANDIDATES)->get(), fn(JobPost $j) => [
+                (string)$j->title => 3,
+                (string)$j->employer?->name => 1.5,
+                (string)$j->area_label => 1.5,
+                (string)$j->description => 1,
+            ]);
+            $page = max(1, $page);
+            return new LengthAwarePaginator($ranked->slice(($page - 1) * 20, 20)->values(), $ranked->count(), 20, $page, ['pageName' => 'page']);
         }
         return $query->orderByDesc('live_at')->paginate(20, ['*'], 'page', max(1, $page));
     }

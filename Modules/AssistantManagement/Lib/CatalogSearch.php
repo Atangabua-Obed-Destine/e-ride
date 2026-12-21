@@ -85,7 +85,26 @@ class CatalogSearch
                 $out[] = $other;
             }
         }
-        return array_slice($out, 0, 7);
+        // The search boxes' word list and typo fixes too: "jolof" finds "jollof", "savon" finds soap.
+        if ($out) {
+            try {
+                $smart = \App\Lib\SmartSearch::parse(implode(' ', array_slice($out, 0, 5)), 'assistant', fn() => collect()
+                    ->merge(\Modules\MarketManagement\Entities\MarketItem::where('status', 'live')->pluck('title'))
+                    ->merge(\Modules\StoreManagement\Entities\StoreItem::pluck('name')));
+                foreach ($smart->forms() as $f) {
+                    if (count($out) >= 9) {
+                        break;
+                    }
+                    // Short other forms ("man" for "homme") would match too much (place names...).
+                    if (!in_array($f, $out, true) && mb_strlen($f) >= 4) {
+                        $out[] = $f;
+                    }
+                }
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+        return array_slice($out, 0, 9);
     }
 
     /**
