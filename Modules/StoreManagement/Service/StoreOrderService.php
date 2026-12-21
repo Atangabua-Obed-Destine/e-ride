@@ -387,6 +387,44 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             $input['drop_longitude'] = $store->longitude;
         }
 
+        // A retry after the phone lost the network (the first order did arrive)
+        // must not send the restaurant a second one: one order at a time per
+        // customer, and the same basket placed again within two minutes is the
+        // order already sent.
+        $lock = 'eride:store-order:' . $customer->id;
+        $got = DB::selectOne('SELECT GET_LOCK(?, 15) AS l', [$lock]);
+        try {
+            if ($same = $this->justPlaced($customer, $store, $way, $quote)) {
+                return $same->fresh(['items', 'store']);
+            }
+            return $this->createOrder($customer, $store, $input, $quote, $way, $arriveAt, $room);
+        } finally {
+            if ((int)($got->l ?? 0) === 1) {
+                DB::selectOne('SELECT RELEASE_LOCK(?) AS l', [$lock]);
+            }
+        }
+    }
+
+    /** The same basket from the same customer, sent to this store in the last two minutes. */
+    private function justPlaced(User $customer, Store $store, string $way, array $quote): ?StoreOrder
+    {
+        $fingerprint = fn(iterable $lines) => collect($lines)
+            ->map(fn($l) => ($l['store_item_id'] ?? '') . '|' . ($l['name'] ?? '') . '|' . (int)($l['quantity'] ?? 0))
+            ->sort()->values()->implode(';');
+        $wanted = $fingerprint($quote['items']);
+        return StoreOrder::where('customer_id', $customer->id)
+            ->where('store_id', $store->id)
+            ->where('fulfilment', $way)
+            ->where('status', StoreOrder::AWAITING_CONFIRMATION)
+            ->where('placed_at', '>=', now()->subMinutes(2))
+            ->with('items')
+            ->latest('placed_at')
+            ->get()
+            ->first(fn(StoreOrder $o) => $fingerprint($o->items->map(fn($i) => $i->only(['store_item_id', 'name', 'quantity']))) === $wanted);
+    }
+
+    private function createOrder(User $customer, Store $store, array $input, array $quote, string $way, ?Carbon $arriveAt, ?array $room): StoreOrder
+    {
         $order = DB::transaction(function () use ($customer, $store, $input, $quote, $way, $arriveAt, $room) {
             $order = StoreOrder::create([
                 'customer_id' => $customer->id,

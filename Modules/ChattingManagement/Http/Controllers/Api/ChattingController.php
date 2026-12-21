@@ -105,6 +105,15 @@ class ChattingController extends Controller
             return response()->json(responseFormatter(constant: VOICE_MESSAGE_DISABLED_403), 403);
         }
 
+        // The same text sent again within seconds (a retry after the phone lost the
+        // network, the first one did arrive): shown once, not twice.
+        if (!$request->has('files') && !$request->has('voice_message') && filled($request['message'])
+            && \Modules\ChattingManagement\Entities\ChannelConversation::where('channel_id', $request['channel_id'])
+                ->where('user_id', auth()->id())->where('message', $request['message'])
+                ->where('created_at', '>=', now()->subSeconds(10))->exists()) {
+            return response()->json(responseFormatter(DEFAULT_STORE_200), 200);
+        }
+
         $this->channelConversationService->sendRideMessage($trip, auth()->user(), [
             'channel_id' => $request['channel_id'],
             'message' => $request['message'],

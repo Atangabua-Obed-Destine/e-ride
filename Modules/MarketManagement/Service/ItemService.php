@@ -33,6 +33,16 @@ class ItemService
         if (!$shop->isLive()) {
             $this->fail('shop', translate('This shop is closed.'));
         }
+        // The same post sent again within a minute (a retry after the phone lost the
+        // network while the photos were uploading; the first one did arrive): that
+        // item, not a second identical listing.
+        $title = trim(preg_replace('/\s+/', ' ', (string)($data['title'] ?? '')));
+        if ($title !== '' && ($same = $shop->items()->where('title', mb_substr($title, 0, 191))
+                ->where('created_at', '>=', now()->subMinute())
+                ->whereNotIn('status', [MarketItem::REMOVED])->latest()->first())
+            && (float)$same->price === (float)($data['price'] ?? 0)) {
+            return $same;
+        }
         $settings = MarketSettings::all();
         if ($shop->isPrivate()) {
             $forSale = $shop->items()->whereIn('status', [MarketItem::LIVE, MarketItem::HIDDEN, MarketItem::BLOCKED])->count();

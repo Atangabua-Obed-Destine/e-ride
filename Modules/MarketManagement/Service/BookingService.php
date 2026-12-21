@@ -160,9 +160,20 @@ class BookingService
         $shop = $item->shop;
         $conversation = $this->conversation($client, $item);
         $settings = MarketSettings::all();
-        $booking = DB::transaction(function () use ($client, $item, $data, $start, $location, $extras, $shop, $conversation, $settings) {
+        $again = false;
+        $booking = DB::transaction(function () use ($client, $item, $data, $start, $location, $extras, $shop, $conversation, $settings, &$again) {
             // One booking at a time per free slot: lock the shop's day while checking.
             MarketShop::whereKey($shop->id)->lockForUpdate()->first();
+            // The same request sent again (a retry after the phone lost the network):
+            // the client's own booking holds the slot, so it is the answer, not
+            // "this time was just taken".
+            $mine = MarketBooking::where('client_id', $client->id)->where('item_id', $item->id)
+                ->where('kind', MarketBooking::KIND_BOOKING)->where('starts_at', $start)
+                ->whereIn('status', [MarketBooking::REQUESTED, MarketBooking::CONFIRMED])->first();
+            if ($mine) {
+                $again = true;
+                return $mine;
+            }
             $this->assertFree($item, $start, null, translate('This time was just taken. Choose another time.'));
             $auto = (bool)$shop->service_auto_confirm;
             return MarketBooking::create([
@@ -180,6 +191,9 @@ class BookingService
             ]);
         });
         $booking->load(['item', 'shop.owner', 'client']);
+        if ($again) {
+            return $booking;
+        }
         if ($booking->status === MarketBooking::CONFIRMED) {
             $this->note($booking, $client, 'confirmed');
             MarketPush::send($booking->shop->owner, 'market_booking_confirmed', 'New booking: {service}', '{client}, {when}. It is confirmed: free times book at once.',

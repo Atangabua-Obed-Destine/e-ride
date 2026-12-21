@@ -37,6 +37,45 @@ class MarketOrderService
      */
     public function place(User $buyer, MarketShop $shop, array $lines, array $input): MarketOrder
     {
+        // A retry after the phone lost the network (the first order did reach the
+        // seller) must not send a second one: one order at a time per buyer, and
+        // the same cart sent to this shop within two minutes is that order.
+        $lock = 'eride:market-order:' . $buyer->id;
+        $got = DB::selectOne('SELECT GET_LOCK(?, 15) AS l', [$lock]);
+        try {
+            if ($same = $this->justPlaced($buyer, $shop, $lines)) {
+                return $same->fresh(['lines', 'shop']);
+            }
+            return $this->placeNow($buyer, $shop, $lines, $input);
+        } finally {
+            if ((int)($got->l ?? 0) === 1) {
+                DB::selectOne('SELECT RELEASE_LOCK(?) AS l', [$lock]);
+            }
+        }
+    }
+
+    /** The same cart from the same buyer, sent to this shop in the last two minutes. */
+    private function justPlaced(User $buyer, MarketShop $shop, array $lines): ?MarketOrder
+    {
+        $wanted = $this->mergeLines($lines);
+        if ($wanted === []) {
+            return null;
+        }
+        $ids = MarketItem::where('shop_id', $shop->id)->whereIn('code', array_unique(array_column($wanted, 'item')))->pluck('id', 'code');
+        $key = fn($id, $colour, $size, $qty) => $id . '|' . mb_strtolower(trim((string)$colour)) . '|' . mb_strtolower(trim((string)$size)) . '|' . (int)$qty;
+        $want = collect($wanted)->map(fn($l) => $key($ids[$l['item']] ?? '?', $l['colour'], $l['size'], $l['qty']))->sort()->values()->implode(';');
+        return MarketOrder::where('buyer_id', $buyer->id)
+            ->where('shop_id', $shop->id)
+            ->where('status', MarketOrder::REQUESTED)
+            ->where('created_at', '>=', now()->subMinutes(2))
+            ->with('lines')
+            ->latest()
+            ->get()
+            ->first(fn(MarketOrder $o) => $o->lines->map(fn($r) => $key($r->item_id, $r->colour, $r->size, $r->qty))->sort()->values()->implode(';') === $want);
+    }
+
+    private function placeNow(User $buyer, MarketShop $shop, array $lines, array $input): MarketOrder
+    {
         $settings = MarketSettings::all();
         if (!$shop->acceptsOrders()) {
             $this->fail('shop', translate('This shop is not taking orders right now. You can still chat with the seller.'));

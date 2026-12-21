@@ -25,6 +25,43 @@ trait Payment
             throw new InvalidArgumentException('Additional data should be in a valid array');
         }
 
+        // Mobile Money: a second Pay tap for the same thing (often a retry after the
+        // phone lost the network) used to open a brand-new payment, so a customer
+        // who had already approved the first prompt could be charged twice. Reuse
+        // the open one instead: its checkout first checks whether it was paid
+        // already, then hands back the same link.
+        if ($paymentInfo->getPaymentMethod() === 'fapshi' && $paymentInfo->getHook() && $paymentInfo->getAttributeId()) {
+            $lock = 'eride:paylink:' . md5($paymentInfo->getHook() . ':' . $paymentInfo->getAttributeId());
+            $got = \Illuminate\Support\Facades\DB::selectOne('SELECT GET_LOCK(?, 10) AS l', [$lock]);
+            try {
+                $open = PaymentRequest::where('payment_method', 'fapshi')
+                    ->where('hook', $paymentInfo->getHook())
+                    ->where('attribute_id', $paymentInfo->getAttributeId())
+                    ->where('payer_id', $paymentInfo->getPayerId())
+                    ->where('payment_amount', $paymentInfo->getPaymentAmount())
+                    ->where('is_paid', 0)
+                    ->where('created_at', '>', now()->subHours(\Modules\Gateways\Services\FapshiClient::LINK_LIFETIME_HOURS - 1))
+                    ->latest()
+                    ->first();
+                if ($open) {
+                    $open->additional_data = json_encode($paymentInfo->getAdditionalData());
+                    $open->external_redirect_link = $paymentInfo->getExternalRedirectLink();
+                    $open->save();
+                    return url("payment/fapshi/pay/?payment_id={$open->id}");
+                }
+                return $this->newPaymentLink($payer, $paymentInfo, $receiver);
+            } finally {
+                if ((int)($got->l ?? 0) === 1) {
+                    \Illuminate\Support\Facades\DB::selectOne('SELECT RELEASE_LOCK(?) AS l', [$lock]);
+                }
+            }
+        }
+
+        return $this->newPaymentLink($payer, $paymentInfo, $receiver);
+    }
+
+    private function newPaymentLink(object $payer, object $paymentInfo, Object $receiver)
+    {
         $payment = new PaymentRequest();
         $payment->payment_amount = $paymentInfo->getPaymentAmount();
         $payment->hook = $paymentInfo->getHook();

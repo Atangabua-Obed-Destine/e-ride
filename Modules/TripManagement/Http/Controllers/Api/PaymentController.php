@@ -239,7 +239,15 @@ class PaymentController extends Controller
      */
     protected function payWithDepositOnly($trip, float $tips)
     {
-        DB::transaction(function () use (&$trip, $tips) {
+        $already = false;
+        DB::transaction(function () use (&$trip, $tips, &$already) {
+            // The payment page loaded twice at once (a reload, a double tap): the
+            // second one finds it paid and does not move the money again.
+            $fresh = DB::table('trip_requests')->where('id', $trip->id)->lockForUpdate()->first(['payment_status']);
+            if (($fresh->payment_status ?? null) == PAID) {
+                $already = true;
+                return;
+            }
             $trip = $this->tripRequestservice->update(id: $trip->id, data: [
                 'payment_method' => 'wallet',
                 'paid_fare' => $trip->paid_fare + $tips,
@@ -249,6 +257,9 @@ class PaymentController extends Controller
             app(TripDepositService::class)->applyOnPayment($trip, 'wallet');
             $this->walletTransaction($trip);
         });
+        if ($already) {
+            return redirect()->route('payment-success');
+        }
         if (checkReverbConnection()) {
             try {
                 DriverPaymentReceivedEvent::broadcast($trip);

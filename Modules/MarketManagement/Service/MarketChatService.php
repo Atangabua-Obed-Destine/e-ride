@@ -101,6 +101,13 @@ class MarketChatService
             default:
                 $this->fail('type', translate('Unknown message type.'));
         }
+        // The same text sent again within seconds (a retry after the phone lost the
+        // network, the first one did arrive): the message already sent, not a second.
+        if ($data['type'] === 'text' && ($same = MarketMessage::where('conversation_id', $conversation->id)
+                ->where('sender_id', $sender->id)->where('type', 'text')->where('body', $data['body'])
+                ->where('created_at', '>=', now()->subSeconds(10))->latest()->first())) {
+            return $same;
+        }
         $message = DB::transaction(function () use ($data, $conversation, $role) {
             $message = MarketMessage::create($data);
             $preview = match ($data['type']) {

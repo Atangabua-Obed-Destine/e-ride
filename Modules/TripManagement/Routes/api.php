@@ -51,7 +51,7 @@ Route::group(['prefix' => 'customer', 'middleware' => ['auth:api', 'maintenance_
         Route::post('{tripId}/share', [TripShareController::class, 'share'])->middleware('throttle:30,1,trip-share');
         Route::delete('{tripId}/share', [TripShareController::class, 'stop'])->middleware('throttle:10,1,trip-share-stop');
         Route::get('payment', [PaymentController::class, 'payment'])->middleware('trip.lock');
-        Route::get('digital-payment', [PaymentController::class, 'digitalPayment'])->withoutMiddleware('auth:api');
+        Route::get('digital-payment', [PaymentController::class, 'digitalPayment'])->withoutMiddleware('auth:api')->middleware('trip.lock');
 
         // Booking deposit, paid after a driver accepts.
         Route::get('deposit/{tripId}', [TripDepositController::class, 'show']);

@@ -397,8 +397,8 @@ class TripRequestController extends Controller
     /**
      * A booking this customer made in the last 90 seconds for the same thing:
      * same type, same pickup and drop-off (within about 30 m), same vehicle
-     * category for a ride, same time for a scheduled ride, and still waiting
-     * for a driver.
+     * category for a ride, same time for a scheduled ride, and still live
+     * (waiting for a driver or already taken by one).
      */
     private function recentDuplicateBooking($request): ?\Modules\TripManagement\Entities\TripRequest
     {
@@ -411,8 +411,9 @@ class TripRequestController extends Controller
         $candidates = \Modules\TripManagement\Entities\TripRequest::with(['driver.lastLocations', 'time', 'coordinate', 'fee', 'parcelRefund'])
             ->where('customer_id', auth('api')->id())
             ->where('type', $request->type)
-            ->where('current_status', PENDING)
-            ->whereNull('driver_id')
+            // Also when a driver took it in the meantime: the retry is still the
+            // same booking, not a second parcel or ride sent out to drivers.
+            ->whereIn('current_status', [PENDING, ACCEPTED, OUT_FOR_PICKUP, ONGOING])
             ->where('created_at', '>', now()->subSeconds(90))
             ->when($request->type == RIDE_REQUEST, fn($q) => $q->where('vehicle_category_id', $request->vehicle_category_id))
             ->latest()->limit(5)->get();
