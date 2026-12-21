@@ -79,6 +79,9 @@ $desc = SmartSearch::parse('bread', 'test', $texts);
 check('a translation does not count in a description ("bread" vs "for pain")', $desc->match(['Paracetamol' => 3, 'for pain and fever' => 1])['found'] === 0);
 check('but the word itself does ("pain" in a description)', SmartSearch::parse('pain')->match(['Paracetamol' => 3, 'for pain and fever' => 1])['found'] === 1);
 
+check('exact: a shop called "... & Shoes" is not what "sneakers" means', SmartSearch::parse('sneakers', 'test', $texts)->match(["Mbah's Fabrics & Shoes" => 3], true)['found'] === 0);
+check('exact: "mbah fabrics" is that shop', SmartSearch::parse('mbah fabrics')->match(["Mbah's Fabrics & Shoes" => 3], true)['found'] === 2);
+
 echo "-- ranking and fallbacks\n";
 $r = $find('rice');
 check('"rice": both rice products, the whole word first', count($r) === 2, $r);

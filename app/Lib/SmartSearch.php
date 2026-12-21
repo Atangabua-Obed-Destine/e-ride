@@ -214,9 +214,10 @@ final class SmartSearch
      * (text weight x how close the form is x how well it sits in the text).
      *
      * @param array<string, float> $fields text => weight (title 3, tags 2, description 1...)
+     * @param bool $exact only the words as typed (and their plural), no translation or typo fix
      * @return array{found:int, of:int, score:float}
      */
-    public function match(array $fields): array
+    public function match(array $fields, bool $exact = false): array
     {
         $prepared = [];
         foreach ($fields as $text => $weight) {
@@ -232,6 +233,9 @@ final class SmartSearch
         foreach ($this->groups as $g) {
             $best = 0.0;
             foreach ($g['alts'] as $alt => $altWeight) {
+                if ($exact && $altWeight < 1) {
+                    continue;
+                }
                 foreach ($prepared as [$joined, $stems, $tokens, $weight]) {
                     // Another word for it (a translation, a typo fixed) counts in a title or tags, not in
                     // a long description: "pain" for bread must not find paracetamol "for pain".
