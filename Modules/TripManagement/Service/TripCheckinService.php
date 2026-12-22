@@ -263,13 +263,7 @@ class TripCheckinService
         if ($lat === null || $lng === null) {
             return 'N/A';
         }
-        try {
-            $key = businessConfig(GOOGLE_MAP_API)?->value['map_api_key_server'] ?? null;
-            $r = Http::timeout(8)->get(MAP_API_BASE_URI . '/geocode/json?latlng=' . $lat . ',' . $lng . '&key=' . $key);
-            return json_decode($r->body())->results[0]->formatted_address ?? "{$lat}, {$lng}";
-        } catch (Throwable) {
-            return "{$lat}, {$lng}";
-        }
+        return addressAt($lat, $lng);
     }
 
     protected function safely(callable $step): void

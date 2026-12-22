@@ -349,8 +349,17 @@ class ConfigController extends Controller
             return response()->json(responseFormatter(DEFAULT_400, null, null, null, errorProcessor($validator)), 400);
         }
         $mapApiKey = businessConfig(GOOGLE_MAP_API)?->value['map_api_key_server'] ?? null;
-        $response = Http::get(MAP_API_BASE_URI . '/geocode/json?latlng=' . $request->lat . ',' . $request->lng . '&key=' . $mapApiKey);
-        return response()->json(responseFormatter(DEFAULT_200, $response->json()), 200);
+        $result = null;
+        try {
+            $result = Http::timeout(10)->get(MAP_API_BASE_URI . '/geocode/json?latlng=' . $request->lat . ',' . $request->lng . '&key=' . $mapApiKey)->json();
+        } catch (\Throwable) {
+        }
+        // Google refused or found nothing (billing, quota, outage): the nearest landmark instead.
+        if (!is_array($result) || ($result['status'] ?? null) !== 'OK' || empty($result['results'])) {
+            $result = app(\Modules\PlaceManagement\Service\LandmarkService::class)
+                ->addressNear((float)$request->lat, (float)$request->lng, $request->header('X-Localization') === 'fr' ? 'fr' : 'en');
+        }
+        return response()->json(responseFormatter(DEFAULT_200, $result), 200);
     }
 
     public function getRoutes(Request $request)

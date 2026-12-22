@@ -944,6 +944,7 @@ if (!function_exists('getRoutes')) {
             $durationInTrafficSec = $route['duration_in_traffic_sec'];
 
             return [
+                'estimated' => !empty($route['estimated']),
                 'distance' => (double)number_format($distance, 2),
                 'distance_text' => number_format($distance, 2) . ' km',
                 'duration' => number_format((($durationSec / 60) / $divisor), 2) . ' min',
@@ -960,7 +961,16 @@ if (!function_exists('getRoutes')) {
 
         $driveRoute = $fetchRoute('DRIVE');
         if (isset($driveRoute['error'])) {
-            return $driveRoute;
+            // Google refused (billing, quota, its own outage): an estimate instead of no
+            // route at all, so fares, delivery fees and bookings keep working.
+            $estimate = estimatedRoute($originCoordinates, $destinationCoordinates, $intermediateCoordinates);
+            if ($estimate === null) {
+                return $driveRoute;
+            }
+            if (Cache::add('google_routes_down_logged', 1, 600)) {
+                \Illuminate\Support\Facades\Log::warning('Google routes failed, estimated routes used (logged once per 10 minutes)', ['status' => $driveRoute['status'] ?? null, 'error' => $driveRoute['error']]);
+            }
+            $driveRoute = $estimate;
         }
         $driveEntry = $buildEntry($driveRoute, 'DRIVE', 1);
 
@@ -969,6 +979,70 @@ if (!function_exists('getRoutes')) {
         $bikeEntry = $buildEntry($driveRoute, 'TWO_WHEELER', $convert_to_bike);
 
         return [$bikeEntry, $driveEntry];
+    }
+}
+if (!function_exists('estimatedRoute')) {
+    /**
+     * A road route guessed without Google, in getRoutes()'s raw shape: the straight
+     * line through the stops, times 1.36 (the median of 130 real Bamenda trips, road
+     * distance against straight line), at 21 km/h (their median estimated speed).
+     * The polyline is the straight line. Null when a point is missing.
+     */
+    function estimatedRoute(array $origin, array $destination, array $intermediate = []): ?array
+    {
+        $points = [$origin];
+        foreach ($intermediate as $wp) {
+            if (is_array($wp) && isset($wp[0], $wp[1]) && is_numeric($wp[0]) && is_numeric($wp[1])) {
+                $points[] = $wp;
+            }
+        }
+        $points[] = $destination;
+        foreach ($points as $p) {
+            if (!isset($p[0], $p[1]) || !is_numeric($p[0]) || !is_numeric($p[1])) {
+                return null;
+            }
+        }
+        $km = 0.0;
+        for ($i = 1; $i < count($points); $i++) {
+            $km += distanceCalculator([
+                'from_latitude' => $points[$i - 1][0], 'from_longitude' => $points[$i - 1][1],
+                'to_latitude' => $points[$i][0], 'to_longitude' => $points[$i][1],
+            ]);
+        }
+        $km *= 1.36;
+        $seconds = (int)round($km / 21 * 3600);
+        return [
+            'distance_m' => (int)round($km * 1000),
+            'duration_sec' => $seconds,
+            'duration_in_traffic_sec' => $seconds,
+            'encoded_polyline' => encodePolyline(array_map(fn ($p) => [(float)$p[0], (float)$p[1]], $points)),
+            'estimated' => true,
+        ];
+    }
+}
+if (!function_exists('addressAt')) {
+    /**
+     * A readable address for a point: Google's, or when Google refuses or is slow
+     * (8 s), the nearest landmark ("Near Hospital Roundabout, Nkwen"). Never throws.
+     */
+    function addressAt($lat, $lng): string
+    {
+        if (!is_numeric($lat) || !is_numeric($lng)) {
+            return 'N/A';
+        }
+        try {
+            $key = businessConfig(GOOGLE_MAP_API)?->value['map_api_key_server'] ?? null;
+            $found = Http::timeout(8)->get(MAP_API_BASE_URI . '/geocode/json?latlng=' . $lat . ',' . $lng . '&key=' . $key)->json('results.0.formatted_address');
+            if (is_string($found) && $found !== '') {
+                return $found;
+            }
+        } catch (\Throwable) {
+        }
+        try {
+            return app(\Modules\PlaceManagement\Service\LandmarkService::class)->addressNear((float)$lat, (float)$lng)['results'][0]['formatted_address'];
+        } catch (\Throwable) {
+            return round((float)$lat, 5) . ', ' . round((float)$lng, 5);
+        }
     }
 }
 if (!function_exists('liveTripRoutes')) {
@@ -999,8 +1073,9 @@ if (!function_exists('liveTripRoutes')) {
         }
 
         $fresh = getRoutes($origin, $destination, $intermediate, $drivingMode);
+        // An estimate (Google down) is kept 2 minutes only, then Google is asked again.
         if (!isset($fresh['error']) && isset($fresh[0]['encoded_polyline'])) {
-            Cache::put($key, ['routes' => $fresh], now()->addHours(6));
+            Cache::put($key, ['routes' => $fresh], empty($fresh[0]['estimated']) ? now()->addHours(6) : now()->addMinutes(2));
         }
         return $fresh;
     }

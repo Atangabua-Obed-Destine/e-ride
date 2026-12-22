@@ -178,6 +178,47 @@ class LandmarkService
         });
     }
 
+    /**
+     * An address for a point without Google (Google refused: billing, quota, outage),
+     * in Google's geocode shape so both apps read it as usual: "Near <landmark>" for
+     * the closest landmark within 2 km, else the zone's name, else the coordinates.
+     */
+    public function addressNear(float $lat, float $lng, string $lang = 'en'): array
+    {
+        $near = null;
+        try {
+            $near = Landmark::where('is_active', 1)
+                ->whereBetween('latitude', [$lat - 0.02, $lat + 0.02])
+                ->whereBetween('longitude', [$lng - 0.02, $lng + 0.02])
+                ->get()
+                ->map(fn (Landmark $l) => [$l, distanceCalculator(['from_latitude' => $lat, 'from_longitude' => $lng, 'to_latitude' => $l->latitude, 'to_longitude' => $l->longitude])])
+                ->filter(fn ($pair) => $pair[1] <= 2.0)
+                ->sortBy(fn ($pair) => $pair[1])
+                ->first();
+        } catch (\Throwable) {
+        }
+        if ($near) {
+            $text = ($lang === 'fr' ? 'Près de ' : 'Near ') . $near[0]->fullName() . ', Cameroon';
+        } else {
+            $zone = null;
+            try {
+                $zone = Zone::whereContains('coordinates', new Point($lat, $lng))->where('is_active', 1)->value('name');
+            } catch (\Throwable) {
+            }
+            $text = $zone ? $zone . ', Cameroon' : round($lat, 5) . ', ' . round($lng, 5);
+        }
+        return [
+            'results' => [[
+                'formatted_address' => $text,
+                'geometry' => ['location' => ['lat' => $lat, 'lng' => $lng]],
+                'address_components' => [],
+                'types' => ['estimated'],
+            ]],
+            'status' => 'OK',
+            'estimated' => true,
+        ];
+    }
+
     public function zoneAt(float $lat, float $lng): ?string
     {
         try {
