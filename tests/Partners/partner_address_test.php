@@ -57,8 +57,21 @@ function setBase(string $base): void
 
 DB::beginTransaction();
 try {
+    // A branch of a head office and an agency on its own; made here (rolled back) when the data has none.
     $agency = BusAgency::where('status', BusAgency::LIVE)->whereNotNull('company_id')->first();
-    $other = BusAgency::where('status', BusAgency::LIVE)->whereNull('company_id')->first();
+    $other = BusAgency::where('status', BusAgency::LIVE)->whereNull('company_id')->when($agency, fn($q) => $q->where('id', '!=', $agency->id))->first();
+    $copy = function (BusAgency $from, array $set): BusAgency {
+        $new = $from->replicate();
+        $new->forceFill($set + ['slug' => 'addr-test-' . Illuminate\Support\Str::lower(Illuminate\Support\Str::random(6)),
+            'webhook_code' => Illuminate\Support\Str::lower(Illuminate\Support\Str::random(16)), 'google_place_id' => null, 'status' => BusAgency::LIVE])->save();
+        return $new;
+    };
+    if (!$agency) {
+        $company = BusCompany::create(['name' => 'Addr Test Company', 'slug' => 'addr-test-company-' . Illuminate\Support\Str::lower(Illuminate\Support\Str::random(5)),
+            'status' => BusCompany::ACTIVE, 'webhook_code' => Illuminate\Support\Str::lower(Illuminate\Support\Str::random(16))]);
+        $agency = $copy($other, ['company_id' => $company->id, 'name' => 'Addr Test Branch']);
+    }
+    $other ??= $copy($agency, ['company_id' => null, 'name' => 'Addr Test Solo']);
     $company = BusCompany::find($agency->company_id);
     check('local data: a branch agency, an agency on its own, a company', $agency && $other && $company);
 
