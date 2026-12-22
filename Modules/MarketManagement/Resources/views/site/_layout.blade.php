@@ -59,7 +59,7 @@ img{max-width:100%}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{background:#EEF1F0;border-radius:6px;padding:4px 9px;font-size:12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
-@media(max-width:640px){.nav{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -6px}.nav::-webkit-scrollbar{display:none}.nav a,.nav button{white-space:nowrap}}
+@media(max-width:640px){.logo{flex:1 1 100%}.nav{width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -6px}.nav::-webkit-scrollbar{display:none}.nav a,.nav button{white-space:nowrap}}
 @media(max-width:520px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.logo b{font-size:16px}.nav a,.nav button{padding:6px 8px;font-size:13px}}
 .card{background:#fff;border:1px solid #E3E7E6;border-radius:6px;overflow:hidden;text-decoration:none;display:flex;flex-direction:column}
 .card:hover{border-color:#B9C2C0}
