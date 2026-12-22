@@ -1,0 +1,74 @@
+#!/bin/bash
+# E-Ride partner addresses: one Let's Encrypt certificate ("eride-partners") listing every
+# {name}.eride.innovakickstarter.com (posinnova's posinnova-domain-certs, for E-Ride's names).
+#
+# Installed as /usr/local/sbin/eride-partner-certs, run by root every 10 minutes from
+# /etc/cron.d/eride-partner-certs. It touches only E-Ride's things: the certificate eride-partners,
+# the nginx site eride-partners-ssl (deploy/eride-partners-ssl.nginx), /var/lib/eride-partner-certs and
+# /var/www/eride/storage/app/partner_names_covered.txt (the app links an address once it is listed there).
+#
+# - Names come from `artisan partner-addresses:hosts` (nothing when addresses are off in the admin).
+# - Nothing to do when the list did not change. Certbot's own timer renews the certificate.
+# - nginx is reloaded only after `nginx -t` passes. After a failure it waits an hour.
+# - A certificate holds at most 100 names: past that, this needs a second certificate.
+set -u
+APP=/var/www/eride
+STATE=/var/lib/eride-partner-certs
+CERT=/etc/letsencrypt/live/eride-partners/fullchain.pem
+SITE=/etc/nginx/sites-available/eride-partners-ssl
+COVERED=$APP/storage/app/partner_names_covered.txt
+
+mkdir -p "$STATE"
+exec 9>"$STATE/lock"
+flock -n 9 || exit 0
+log() { echo "$(date -u '+%F %T') $*" >> "$STATE/log"; }
+
+if [ -f "$STATE/failed" ] && [ $(( $(date +%s) - $(stat -c %Y "$STATE/failed") )) -lt 3600 ]; then
+    exit 0
+fi
+
+names=$(cd "$APP" && sudo -u www-data HOME=/tmp php8.2 artisan partner-addresses:hosts 2>/dev/null \
+    | grep -E '^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.eride\.innovakickstarter\.com$' | sort -u | head -100)
+[ -z "$names" ] && exit 0
+
+reload_nginx() {
+    if nginx -t -q 2>>"$STATE/log"; then
+        systemctl reload nginx && return 0
+    fi
+    return 1
+}
+
+if [ ! -f "$CERT" ] || [ "$names" != "$(cat "$STATE/names" 2>/dev/null)" ]; then
+    args=()
+    for n in $names; do args+=(-d "$n"); done
+    if certbot certonly --webroot -w "$APP/public" --cert-name eride-partners "${args[@]}" \
+        --non-interactive --agree-tos --expand --quiet \
+        --deploy-hook 'nginx -t -q && systemctl reload nginx' >>"$STATE/log" 2>&1; then
+        echo "$names" > "$STATE/names"
+        rm -f "$STATE/failed"
+        log "certificate covers $(echo "$names" | wc -l) names"
+    else
+        touch "$STATE/failed"
+        log "certbot failed (see above); next try in an hour"
+        exit 1
+    fi
+    # The https site, once there is a certificate.
+    if [ -f "$SITE" ] && [ ! -e /etc/nginx/sites-enabled/eride-partners-ssl ]; then
+        ln -s "$SITE" /etc/nginx/sites-enabled/eride-partners-ssl
+        if ! reload_nginx; then
+            rm -f /etc/nginx/sites-enabled/eride-partners-ssl
+            log "nginx test failed with eride-partners-ssl: disabled it again"
+            touch "$STATE/failed"
+            exit 1
+        fi
+        log "https site enabled"
+    else
+        reload_nginx || log "nginx reload failed"
+    fi
+fi
+
+# Tell the app which names work over https.
+if [ -e /etc/nginx/sites-enabled/eride-partners-ssl ] && [ "$names" != "$(cat "$COVERED" 2>/dev/null)" ]; then
+    echo "$names" > "$COVERED.tmp" && chown www-data:www-data "$COVERED.tmp" && mv "$COVERED.tmp" "$COVERED"
+fi
+exit 0

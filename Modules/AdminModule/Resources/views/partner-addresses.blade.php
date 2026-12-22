@@ -72,6 +72,9 @@
                                     <td>
                                         @if($base !== '')
                                             <a href="https://{{ $a->slug }}.{{ $base }}/login" target="_blank" rel="noopener">{{ $a->slug }}.{{ $base }}</a>
+                                            @unless(\App\Lib\PartnerAddresses::covered($a))
+                                                <div class="fs-12 text-muted">{{ translate('Opens in a few minutes, once its certificate is ready.') }}</div>
+                                            @endunless
                                         @else
                                             <span class="text-muted">{{ $a->slug }}</span>
                                         @endif

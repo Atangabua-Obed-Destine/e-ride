@@ -28,7 +28,7 @@
         $target = null;
         if (!$onHost && isset($kind, $owner) && $owner && \App\Lib\PartnerAddresses::on()) {
             $address = \App\Lib\PartnerAddresses::for($kind, $owner);
-            $target = $address ? \App\Lib\PartnerAddresses::url($address, 'login?install=1') : null;
+            $target = $address && \App\Lib\PartnerAddresses::covered($address) ? \App\Lib\PartnerAddresses::url($address, 'login?install=1') : null;
             $targetHost = $address ? \App\Lib\PartnerAddresses::hostOf($address) : null;
         }
         $style ??= 'icon';

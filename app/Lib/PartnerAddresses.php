@@ -106,6 +106,21 @@ class PartnerAddresses
     }
 
     /**
+     * Whether the server's certificate already covers this address (the certificate script writes
+     * the names it covers, as posinnova's domains_covered.txt). No list yet = not managed here: true.
+     */
+    public static function covered(PartnerAddress $address): bool
+    {
+        static $names = null;
+        $file = storage_path('app/partner_names_covered.txt');
+        if (!is_file($file)) {
+            return true;
+        }
+        $names ??= array_flip(array_filter(array_map('trim', (array)@file($file))));
+        return isset($names[self::hostOf($address)]);
+    }
+
+    /**
      * The partner whose address this host is. null: not a partner address (E-Ride's own, or
      * addresses off). false: a name under the base that no partner has (or whose partner is gone).
      */

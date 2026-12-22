@@ -7896,4 +7896,5 @@
   'Use 3 to 40 small letters, numbers and single dashes, not at the start or end.' => 'Utilisez 3 à 40 lettres minuscules, chiffres et tirets simples, pas au début ni à la fin.',
   'Write a domain name, like eride.innovakickstarter.com.' => 'Écrivez un nom de domaine, comme eride.innovakickstarter.com.',
   'Your own address: :host. Open it to install your app.' => 'Votre propre adresse : :host. Ouvrez-la pour installer votre application.',
+  'Opens in a few minutes, once its certificate is ready.' => 'S’ouvre dans quelques minutes, quand son certificat est prêt.',
 );

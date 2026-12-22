@@ -1,0 +1,16 @@
+# E-Ride partner addresses, port 80: {name}.eride.innovakickstarter.com (App\Lib\PartnerAddresses).
+# Installed as /etc/nginx/sites-available/eride-partners (enabled). Serves the Let's Encrypt
+# challenge for the certificate script (deploy/eride-partner-certs) and sends the rest to https.
+server {
+    listen 80;
+    server_name *.eride.innovakickstarter.com;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/eride/public;
+        default_type text/plain;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
