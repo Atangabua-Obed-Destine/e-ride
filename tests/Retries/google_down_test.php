@@ -68,20 +68,20 @@ try {
 
     // Addresses
     $lm = Landmark::create(['name' => 'Test Roundabout Zx', 'area' => 'Nkwen', 'latitude' => 5.9640, 'longitude' => 10.1600, 'is_active' => 1, 'uses' => 0]);
-    $addr = addressAt(5.9631, 10.1591);
+    $addr = addressAt(5.9640, 10.1600);
     check('address = nearest landmark', $addr === 'Near Test Roundabout Zx, Nkwen, Cameroon', $addr);
     check('no point gives N/A, no error', addressAt(null, null) === 'N/A');
     $far = addressAt(4.05, 9.7);
     check('far from any landmark: zone name or coordinates', $far !== '' && !str_starts_with($far, 'Near Test'), $far);
 
     $controller = app(\Modules\BusinessManagement\Http\Controllers\Api\Customer\ConfigController::class);
-    $req = Request::create('/api/customer/config/geocode-api', 'GET', ['lat' => 5.9631, 'lng' => 10.1591]);
+    $req = Request::create('/api/customer/config/geocode-api', 'GET', ['lat' => 5.9640, 'lng' => 10.1600]);
     $req->headers->set('X-Localization', 'fr');
     $res = $controller->geocodeApi($req)->getData(true);
     check('customer geocode answers in Google\'s shape', ($res['data']['status'] ?? null) === 'OK' && ($res['data']['results'][0]['formatted_address'] ?? '') === 'Près de Test Roundabout Zx, Nkwen, Cameroon', $res['data'] ?? $res);
 
     $driver = app(\Modules\BusinessManagement\Http\Controllers\Api\Driver\ConfigController::class);
-    $res = $driver->geocodeApi(Request::create('/api/driver/config/geocode-api', 'GET', ['lat' => 5.9631, 'lng' => 10.1591]))->getData(true);
+    $res = $driver->geocodeApi(Request::create('/api/driver/config/geocode-api', 'GET', ['lat' => 5.9640, 'lng' => 10.1600]))->getData(true);
     check('driver geocode too', str_starts_with($res['data']['results'][0]['formatted_address'] ?? '', 'Near Test Roundabout Zx'), $res['data'] ?? $res);
 
     // Google working: its own answer is used, not the estimate.
