@@ -34,7 +34,7 @@
         <div class="price" style="font-size:24px">{{ $price }}</div>
         @if($auction)
             <div class="muted">{{ $auction->bid_count == 1 ? $t['one_bid'] : str_replace(':n', $auction->bid_count, $t['bids']) }}
-                · {{ $auction->isLive() ? str_replace(':time', $auction->ends_at?->timezone(config('app.timezone'))->format('d/m H:i'), $t['ends']) : $t['auction_ended'] }}</div>
+                · {{ $auction->isLive() ? str_replace(':time', $auction->ends_at?->timezone(date_default_timezone_get())->format('d/m H:i'), $t['ends']) : $t['auction_ended'] }}</div>
         @elseif($item->negotiable && $item->price !== null)<div class="muted">{{ $t['negotiable'] }}</div>@endif
     </div>
     @if($service)

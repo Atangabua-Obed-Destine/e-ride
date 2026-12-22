@@ -118,7 +118,7 @@ class SiteChatController extends SiteBase
                 'text' => $text,
                 'photo' => $m->type === 'photo' ? $m->photoUrl() : null,
                 'order' => $m->type === 'order' ? ($codes[$m->meta['order_id'] ?? ''] ?? null) : null,
-                'time' => $m->created_at?->timezone(config('app.timezone'))->format('d/m H:i'),
+                'time' => $m->created_at?->timezone(date_default_timezone_get())->format('d/m H:i'),
             ];
         })->values()->all();
     }

@@ -4,7 +4,7 @@
 
 @section('body')
 @php
-    $tz = config('app.timezone');
+    $tz = date_default_timezone_get();
     $s = $order->status;
     $answered = $order->answered_at !== null || in_array($s, ['changes', 'confirmed', 'ready', 'on_the_way', 'completed'], true);
     $total = $order->confirmed_total ?? $order->requested_total;

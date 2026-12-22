@@ -12,7 +12,7 @@
             <a href="{{ $link('orders/' . $o->code) }}" class="row">
                 <span style="min-width:0">
                     <b>{{ str_replace(':code', $o->code, $t['order']) }}</b>
-                    <span class="muted" style="display:block">{{ $o->created_at->timezone(config('app.timezone'))->format('d/m/Y H:i') }} · {{ $o->lines->first()?->title }}{{ $o->lines->count() > 1 ? ' +' . ($o->lines->count() - 1) : '' }}</span>
+                    <span class="muted" style="display:block">{{ $o->created_at->timezone(date_default_timezone_get())->format('d/m/Y H:i') }} · {{ $o->lines->first()?->title }}{{ $o->lines->count() > 1 ? ' +' . ($o->lines->count() - 1) : '' }}</span>
                 </span>
                 <span style="text-align:right">
                     <span class="st st-{{ $o->status }}">{{ str_replace(':shop', $shop->name, $t['st_' . $o->status] ?? $o->status) }}</span>
