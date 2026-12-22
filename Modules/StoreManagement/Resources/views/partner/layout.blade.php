@@ -53,6 +53,7 @@
             .p-toast { bottom: 24px; }
         }
     </style>
+    @include('partner-auth.app', ['part' => 'head'])
     @stack('head')
 </head>
 <body>
@@ -65,6 +66,7 @@
     <button type="button" class="p-open {{ $partnerStore->is_open ? 'is-open' : 'is-closed' }}" data-open-toggle data-url="{{ route('partner.store.open') }}" data-open="{{ $partnerStore->is_open ? 1 : 0 }}" aria-pressed="{{ $partnerStore->is_open ? 'true' : 'false' }}">
         <i class="bi bi-circle-fill"></i><span data-open-label>{{ $partnerStore->is_open ? translate('Open') : translate('Closed') }}</span>
     </button>
+    @include('partner-auth.app', ['kind' => 'store', 'owner' => $partnerStore])
     <form action="{{ route('partner.logout') }}" method="POST" class="m-0">
         @csrf
         <button type="submit" class="btn btn-sm text-white-50 px-1" title="{{ translate('Sign_out') }}" aria-label="{{ translate('Sign_out') }}"><i class="bi bi-box-arrow-right fs-5"></i></button>

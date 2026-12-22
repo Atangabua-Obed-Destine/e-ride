@@ -27,6 +27,10 @@ Route::get('/sender', function () {
     return event(new App\Events\NewMessage("hello"));
 });
 
+// A partner's own app (on its address {slug}.{base}, App\Lib\PartnerAddresses): manifest and icon. Elsewhere 404.
+Route::get('app.webmanifest', [\App\Http\Controllers\PartnerAppController::class, 'manifest'])->name('partner-app.manifest');
+Route::get('app-icon/{size}.png', [\App\Http\Controllers\PartnerAppController::class, 'icon'])->where('size', '192|512')->name('partner-app.icon');
+
 Route::controller(LandingPageController::class)->group(function () {
     Route::get('/', 'index')->name('index');
     Route::get('/get-app', 'getApp')->name('get-app');

@@ -2,6 +2,7 @@
 
 namespace Modules\BusManagement\Http\Controllers\Web\Partner;
 
+use App\Lib\PartnerAddresses;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -42,6 +43,10 @@ class AuthController extends Controller
         if (!$staff) {
             Auth::logout();
             return $fail(translate('This account is not linked to a bus agency open on E-Ride. Contact E-Ride.'));
+        }
+        if ($refused = PartnerAddresses::refuseSignIn($request)) {
+            Auth::logout();
+            return $fail($refused);
         }
         $request->session()->regenerate();
         return redirect()->intended(route(BusPartner::home($staff->role)));

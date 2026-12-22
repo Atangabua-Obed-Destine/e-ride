@@ -2,6 +2,7 @@
 
 namespace Modules\BusManagement\Http\Controllers\Web\Company;
 
+use App\Lib\PartnerAddresses;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -51,6 +52,10 @@ class CompanyAuthController extends Controller
         if (!$this->staffOf(auth()->id())) {
             Auth::logout();
             return $fail(translate('This account is not a head office login of a bus company. Branch staff sign in at the agency portal.'));
+        }
+        if ($refused = PartnerAddresses::refuseSignIn($request)) {
+            Auth::logout();
+            return $fail($refused);
         }
         $request->session()->regenerate();
         return redirect()->intended(route('bus-company.overview'));

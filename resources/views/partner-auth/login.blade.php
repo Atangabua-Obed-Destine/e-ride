@@ -17,8 +17,15 @@
             'icon' => '<path d="M4 20V5l8-2v17"/><path d="M12 9h8v11"/><path d="M7 8h2M7 12h2M7 16h2M15 13h2M15 16h2"/><path d="M2 20h20"/>'],
     ];
     $me = $portals[$portal] ?? $portals['store'];
-    $others = array_filter($portals, fn($p, $k) => $k !== $portal && \Illuminate\Support\Facades\Route::has($p['route']), ARRAY_FILTER_USE_BOTH);
+    // On a partner's own address ({slug}.{base}): its name, logo and colour, and only the portals it serves.
+    $hp = $hostPartner ?? null;
+    $others = array_filter($portals, fn($p, $k) => $k !== $portal && \Illuminate\Support\Facades\Route::has($p['route'])
+        && (!$hp || in_array($k, \App\Lib\PartnerAddresses::portals($hp['kind']), true)), ARRAY_FILTER_USE_BOTH);
+    if ($hp && $hp['kind'] === 'company' && isset($others['bus'])) {
+        $others['bus']['label'] = translate('Branch staff');
+    }
     $field ??= 'login';
+    $mainUrl = \App\Lib\PartnerAddresses::mainUrl();
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -26,9 +33,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="robots" content="noindex">
-    <meta name="theme-color" content="#141417">
-    <title>{{ translate('Sign in') }} · {{ $heading }}</title>
-    <link rel="icon" href="{{ dynamicAsset('public/assets/admin-module/img/favicon.png') }}">
+    <meta name="theme-color" content="{{ $hp['color'] ?? '#141417' }}">
+    <title>{{ translate('Sign in') }} · {{ $hp['name'] ?? $heading }}</title>
+    <link rel="icon" href="{{ $hp ? url('app-icon/192.png') : dynamicAsset('public/assets/admin-module/img/favicon.png') }}">
+    @include('partner-auth.app', ['part' => 'head'])
     <style>
         :root { --red: #e02020; --red-dark: #b91818; --ink: #17191c; --muted: #5d6670; --line: #dfe3e6; --bg: #f4f5f6; --panel: #141417; }
         * { box-sizing: border-box; }
@@ -100,23 +108,52 @@
             .m-others a { font-size: 13px; font-weight: 600; text-decoration: none; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; color: #2c3238; }
         }
         @media (min-width: 992px) { .m-others { display: none; } }
+        .p-logo { width: 46px; height: 46px; border-radius: 6px; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; flex: none; color: #17191c; font-weight: 800; font-size: 17px; }
+        .p-logo img { width: 100%; height: 100%; object-fit: contain; }
+        .mobile-brand .p-logo { width: 36px; height: 36px; font-size: 14px; }
+        .p-name b { display: block; font-size: 17px; line-height: 1.2; letter-spacing: 0; }
+        .p-name small { display: block; font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; opacity: .75; font-weight: 600; }
     </style>
+    @if($hp)
+        <style>
+            :root { --panel: {{ $hp['color'] }}; }
+            .brand, .mobile-brand, .brand .logo, .mobile-brand .logo, .brand h2, .features li { color: {{ $hp['ink'] }}; }
+            .brand p, .others h3, .brand .portal-tag, .mobile-brand .portal-tag { color: inherit; opacity: .8; }
+            .features .tick { background: transparent; border-color: currentColor; opacity: .9; }
+            .features .tick svg { stroke: currentColor; }
+            .others { border-top-color: currentColor; border-top-color: color-mix(in srgb, currentColor 25%, transparent); }
+            .others a { color: inherit; border-color: color-mix(in srgb, currentColor 35%, transparent); }
+            .others a:hover, .others a:focus-visible { color: inherit; border-color: currentColor; }
+        </style>
+    @endif
 </head>
 <body>
 @php
     $logo = '<svg width="34" height="34" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="currentColor" stroke-width="5"/><path d="M34 15H21a7 7 0 0 0-7 7v4a7 7 0 0 0 7 7h13" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M20 24h11" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>';
     $icon = fn($paths, $size = 22) => '<svg width="' . $size . '" height="' . $size . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $paths . '</svg>';
 @endphp
+@php
+    $partnerMark = $hp ? '<span class="p-logo">' . ($hp['logo'] ? '<img src="' . e($hp['logo']) . '" alt="">' : e($hp['initials'])) . '</span>'
+        . '<span class="p-name"><b>' . e($hp['name']) . '</b><small>' . e(translate('Staff sign-in')) . '</small></span>' : null;
+@endphp
 <header class="mobile-brand">
-    <a class="logo" href="{{ url('/') }}">{!! $logo !!}<span><b>E-RIDE</b><small>{{ translate('Partner portal') }}</small></span></a>
-    <span class="portal-tag">{{ $me['label'] }}</span>
+    @if($hp)
+        <span class="logo">{!! $partnerMark !!}</span>
+    @else
+        <a class="logo" href="{{ url('/') }}">{!! $logo !!}<span><b>E-RIDE</b><small>{{ translate('Partner portal') }}</small></span></a>
+        <span class="portal-tag">{{ $me['label'] }}</span>
+    @endif
 </header>
 <div class="shell">
     <aside class="brand">
-        <a class="logo" href="{{ url('/') }}">{!! $logo !!}<span><b>E-RIDE</b><small>{{ translate('Partner portal') }}</small></span></a>
+        @if($hp)
+            <span class="logo">{!! $partnerMark !!}</span>
+        @else
+            <a class="logo" href="{{ url('/') }}">{!! $logo !!}<span><b>E-RIDE</b><small>{{ translate('Partner portal') }}</small></span></a>
+        @endif
         <div class="brand-main">
             <div class="portal-tag">{!! $icon($me['icon'], 16) !!} {{ $me['label'] }}</div>
-            <h2>{{ $heading }}</h2>
+            <h2>{{ $hp['name'] ?? $heading }}</h2>
             <p>{{ $sub }}</p>
             <ul class="features">
                 @foreach($features as $f)
@@ -126,7 +163,7 @@
         </div>
         @if($others)
             <div class="others">
-                <h3>{{ translate('Other partner portals') }}</h3>
+                <h3>{{ $hp ? translate('Other sign-ins here') : translate('Other partner portals') }}</h3>
                 <nav aria-label="{{ translate('Other partner portals') }}">
                     @foreach($others as $p)<a href="{{ route($p['route']) }}">{!! $icon($p['icon'], 15) !!}{{ $p['label'] }}</a>@endforeach
                 </nav>
@@ -138,7 +175,7 @@
         <div class="card">
             <div class="card-head">
                 <div class="card-icon">{!! $icon($me['icon']) !!}</div>
-                <div><h1>{{ translate('Sign in') }}</h1><p class="for">{{ $heading }}</p></div>
+                <div><h1>{{ translate('Sign in') }}</h1><p class="for">{{ $hp ? translate(':name staff', ['name' => $hp['name']]) : $heading }}</p></div>
             </div>
             @if ($errors->any())
                 <div class="err" role="alert"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><span>{{ $errors->first() }}</span></div>
@@ -164,15 +201,20 @@
                 </div>
                 <button type="submit" class="btn" id="signinBtn">{{ translate('Sign in') }}</button>
             </form>
+            @include('partner-auth.app', ['style' => 'wide'])
             <div class="help"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>{{ $help }}</span></div>
         </div>
         @if($others)
             <div class="m-others">
-                <h3>{{ translate('Other partner portals') }}</h3>
+                <h3>{{ $hp ? translate('Other sign-ins here') : translate('Other partner portals') }}</h3>
                 <nav>@foreach($others as $p)<a href="{{ route($p['route']) }}">{{ $p['label'] }}</a>@endforeach</nav>
             </div>
         @endif
-        <p class="foot"><a href="{{ url('/') }}">{{ translate('E-Ride website') }}</a> · {{ translate('Only for E-Ride partners and their staff.') }}</p>
+        @if($hp)
+            <p class="foot">{{ translate('Only for the staff of :name.', ['name' => $hp['name']]) }} · <a href="{{ $mainUrl }}/">{{ translate('Runs on E-Ride') }}</a></p>
+        @else
+            <p class="foot"><a href="{{ url('/') }}">{{ translate('E-Ride website') }}</a> · {{ translate('Only for E-Ride partners and their staff.') }}</p>
+        @endif
     </main>
 </div>
 <script>

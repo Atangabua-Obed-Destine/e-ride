@@ -65,6 +65,10 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
     Route::get('share-looks', [\Modules\AdminModule\Http\Controllers\Web\Admin\ShareLookController::class, 'index'])->name('share-looks.index')->middleware('can:place_view');
     Route::post('share-looks', [\Modules\AdminModule\Http\Controllers\Web\Admin\ShareLookController::class, 'save'])->name('share-looks.save')->middleware('can:place_edit');
     Route::post('share-looks/{look}/take-down', [\Modules\AdminModule\Http\Controllers\Web\Admin\ShareLookController::class, 'takeDown'])->name('share-looks.take-down')->whereUuid('look')->middleware('can:place_edit');
+    // Partner addresses: each partner's own address ({slug}.{base}) and the base itself.
+    Route::get('partner-addresses', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'index'])->name('partner-addresses.index')->middleware('can:business_view');
+    Route::post('partner-addresses', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'save'])->name('partner-addresses.save')->middleware('can:business_edit');
+    Route::post('partner-addresses/{address}', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'rename'])->name('partner-addresses.rename')->whereNumber('address')->middleware('can:business_edit');
     Route::controller(SettingController::class)->group(function () {
         Route::get('settings', 'index')->name('settings');
         Route::post('update-profile/{id}', 'update')->name('update-profile');

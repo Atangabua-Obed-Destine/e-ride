@@ -2,6 +2,7 @@
 
 namespace Modules\StoreManagement\Http\Controllers\Web\Partner;
 
+use App\Lib\PartnerAddresses;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -37,6 +38,10 @@ class AuthController extends Controller
                 ->withErrors(['email' => translate('Wrong email or password, or this partner account is switched off.')]);
         }
 
+        if ($refused = PartnerAddresses::refuseSignIn($request)) {
+            Auth::logout();
+            return back()->withInput($request->only('email'))->withErrors(['email' => $refused]);
+        }
         $request->session()->regenerate();
         return redirect()->intended(route('partner.orders'));
     }

@@ -46,6 +46,7 @@
     @include('layouts.partials.desktop', ['part' => 'head'])
     {{-- busToast, busPost, busDesk: in the head, for the scripts of the page itself. --}}
     @include('busmanagement::partner._portal_js')
+    @include('partner-auth.app', ['part' => 'head'])
     @stack('head')
 </head>
 <body>
@@ -62,6 +63,7 @@
             <span class="b-pill {{ $statusLabel[1] }} ms-auto">{{ $statusLabel[0] }}</span>
             @include('layouts.partials.desktop', ['part' => 'go', 'piClass' => 'text-white-50'])
             <span class="d-none d-md-inline small text-white-50">{{ auth()->user()->first_name }} · {{ translate(ucfirst($busStaff->role)) }}</span>
+            @include('partner-auth.app', ['kind' => 'bus', 'owner' => $busAgency])
             <form action="{{ route('bus-partner.logout') }}" method="POST" class="m-0">
                 @csrf
                 <button type="submit" class="btn btn-sm text-white-50 px-1" title="{{ translate('Sign_out') }}" aria-label="{{ translate('Sign_out') }}"><i class="bi bi-box-arrow-right fs-5"></i></button>

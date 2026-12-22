@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="robots" content="noindex">
+    <title>No connection</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+            font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #17191c; background: #f4f5f6; }
+        .card { width: 100%; max-width: 380px; background: #fff; border: 1px solid #dfe3e6; border-radius: 6px; padding: 28px 24px; text-align: center; }
+        h1 { font-size: 20px; margin: 14px 0 6px; }
+        p { color: #5d6670; margin: 0 0 4px; }
+        .fr { margin-top: 10px; }
+        button { margin-top: 20px; width: 100%; height: 46px; border: 0; border-radius: 6px; background: #e02020; color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+    </style>
+</head>
+<body>
+<main class="card">
+    <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#5d6670" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><path d="M12 19h.01"/><path d="M3 3l18 18"/></svg>
+    <h1>No connection</h1>
+    <p>This device is offline. Try again when the network is back.</p>
+    <p class="fr" lang="fr">Pas de connexion. Réessayez quand le réseau revient.</p>
+    <button type="button" onclick="location.reload()">Try again · Réessayer</button>
+</main>
+<script>window.addEventListener('online', function () { location.reload(); });</script>
+</body>
+</html>

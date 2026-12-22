@@ -40,6 +40,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->use([
 //            TrustHosts::class,
             TrustProxies::class,
+            // A partner's own address ({slug}.{base}): before routing, so "/login" and other portals are handled there.
+            \App\Http\Middleware\PartnerHost::class,
             HandleCors::class,
             PreventRequestsDuringMaintenance::class,
             ValidatePostSize::class,

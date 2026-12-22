@@ -2,6 +2,7 @@
 
 namespace Modules\HotelManagement\Http\Controllers\Web\Partner;
 
+use App\Lib\PartnerAddresses;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -39,6 +40,10 @@ class AuthController extends Controller
         if (!$this->staffOf(auth()->id())) {
             Auth::logout();
             return $fail(translate('This account is not linked to a hotel on E-Ride. Contact E-Ride.'));
+        }
+        if ($refused = PartnerAddresses::refuseSignIn($request)) {
+            Auth::logout();
+            return $fail($refused);
         }
         $request->session()->regenerate();
         return redirect()->intended(route('hotel-partner.rooms'));

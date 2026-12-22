@@ -95,6 +95,7 @@ class AdminNav
             ['key' => 'travel', 'title' => 'Travel & stays', 'icon' => 'bi-bus-front', 'items' => [
                 ['title' => 'Bus agencies', 'route' => 'admin.bus.index', 'icon' => 'bi-bus-front', 'gate' => 'place', 'active' => ['admin/bus*'], 'words' => 'tickets travel commission statements'],
                 ['title' => 'Hotel partners', 'route' => 'admin.hotel.index', 'icon' => 'bi-building', 'gate' => 'place', 'active' => ['admin/hotel-partners*'], 'words' => 'rooms guest houses'],
+                ['title' => 'Partner addresses', 'route' => 'admin.partner-addresses.index', 'icon' => 'bi-globe2', 'gate' => 'business', 'active' => ['admin/partner-addresses*'], 'words' => 'domain subdomain website portal app pwa install sign in login link', 'setting' => true],
                 ['title' => 'Homes & spaces', 'icon' => 'bi-house-door', 'gate' => 'place', 'active' => ['admin/homes*'], 'words' => 'rent houses apartments', 'children' => [
                     ['title' => 'Listings', 'route' => 'admin.listing.index', 'active' => ['admin/homes']],
                     ['title' => 'Visits', 'route' => 'admin.listing.visits', 'active' => ['admin/homes/visits*']],

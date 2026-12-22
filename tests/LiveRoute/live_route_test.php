@@ -84,10 +84,10 @@ Illuminate\Support\Carbon::setTestNow($now->copy()->addMinutes(2));
 liveTripRoutes($trip, 'pickup', [5.9700, 10.1560], $dest, [], ['DRIVE']);
 check('after 30 s off the route: Google again', count($calls) === 5);
 
-// 6. Google fails: the error comes back and nothing is stored.
+// 6. Google fails: an estimated route comes back (2026-12-22, getRoutes' fallback), never an error.
 $googleDown = true;
 $r = liveTripRoutes('fail-' . uniqid(), 'pickup', [5.9600, 10.1500], $dest, [], ['DRIVE']);
-check('Google error passes through', isset($r['error']));
+check('Google down: an estimated route, not an error', !isset($r['error']) && !empty($r[0]['estimated']), $r);
 
 echo "\n$pass passed, $fail failed\n";
 exit($fail ? 1 : 0);

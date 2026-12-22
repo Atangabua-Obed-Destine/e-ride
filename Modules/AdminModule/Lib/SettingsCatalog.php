@@ -87,6 +87,8 @@ class SettingsCatalog
                     'about' => 'Bus tickets on or off, E-Ride commission, payment and refund timings, WhatsApp. Settings are on the page.', 'when' => 'When agencies or commission rates change.', 'status' => 'bus'],
                 ['title' => 'Hotels', 'route' => 'admin.hotel.index', 'icon' => 'bi-building', 'gate' => 'place',
                     'about' => 'Hotels on or off, nights and rooms a guest can ask for. Settings are on the page.', 'when' => 'Rarely.', 'status' => 'hotels'],
+                ['title' => 'Partner addresses', 'route' => 'admin.partner-addresses.index', 'icon' => 'bi-globe2', 'gate' => 'business',
+                    'about' => 'Each partner gets its own address, with its own sign-in page and an app to install.', 'when' => 'Once, then when a partner wants another name.', 'status' => 'partner_addresses'],
                 ['title' => 'Homes & spaces', 'route' => 'admin.listing.settings', 'icon' => 'bi-house-door', 'gate' => 'place',
                     'about' => 'Reservation fee, answer and payment windows, neighbourhoods.', 'when' => 'When reservations need other rules.'],
                 ['title' => 'Explore', 'route' => 'admin.place-setting.edit', 'icon' => 'bi-compass', 'gate' => 'place_edit',
@@ -187,6 +189,7 @@ class SettingsCatalog
                 'market' => \Modules\MarketManagement\Lib\MarketSettings::enabled() ? ['on', 'Market on'] : ['off', 'Market off'],
                 'bus' => self::flag('bus_settings', ['bus_enabled', 'enabled', 'bus_status']),
                 'hotels' => self::flag('hotel_settings', ['hotel_enabled', 'enabled', 'hotels_enabled']),
+                'partner_addresses' => \App\Lib\PartnerAddresses::on() ? ['on', \App\Lib\PartnerAddresses::base()] : ['off', 'Off'],
                 'assistant' => DB::table('business_settings')->where('key_name', 'like', 'assistant%')->exists() ? ['on', 'Set'] : null,
                 default => null,
             };

@@ -71,6 +71,7 @@
         .chip-opt input:checked + label { border-color: var(--red); background: #fdecec; color: #b91c1c; }
         .chip-opt input:focus-visible + label { outline: 2px solid var(--ink); outline-offset: 1px; }
     </style>
+    @include('partner-auth.app', ['part' => 'head'])
     @stack('head')
 </head>
 <body>
@@ -82,6 +83,7 @@
             <span class="h-pill {{ $statusLabel[1] }} ms-auto">{{ $statusLabel[0] }}</span>
             <button type="button" class="btn btn-sm text-white-50 px-1" id="ringBtn" aria-pressed="false" title="{{ translate('Ring for new messages') }}" aria-label="{{ translate('Ring for new messages') }}"><i class="bi bi-bell-slash fs-5"></i></button>
             <span class="d-none d-md-inline small text-white-50">{{ auth()->user()->first_name }} · {{ $isManager ? translate('Manager') : translate('Reception') }}</span>
+            @include('partner-auth.app', ['kind' => 'hotel', 'owner' => $hotel])
             <form action="{{ route('hotel-partner.logout') }}" method="POST" class="m-0">
                 @csrf
                 <button type="submit" class="btn btn-sm text-white-50 px-1" title="{{ translate('Sign_out') }}" aria-label="{{ translate('Sign_out') }}"><i class="bi bi-box-arrow-right fs-5"></i></button>

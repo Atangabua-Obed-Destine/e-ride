@@ -46,6 +46,7 @@
     @include('layouts.partials.desktop', ['part' => 'head'])
     {{-- busToast, busPost, busDesk: in the head, for the scripts of the page itself. --}}
     @include('busmanagement::partner._portal_js')
+    @include('partner-auth.app', ['part' => 'head'])
     @stack('head')
 </head>
 <body>
@@ -61,6 +62,7 @@
             <div class="b-name text-truncate">{{ $busCompany->name }}<small>{{ translate('Head office') }} · {{ translate(key: '{n} branch(es)', replace: ['n' => $busBranches->count()]) }}</small></div>
             <span class="d-none d-md-inline small text-white-50 ms-md-auto">{{ auth()->user()->first_name }} · {{ BusCompanyStaff::roleLabel($busCompanyStaff->role) }}</span>
             @include('layouts.partials.desktop', ['part' => 'go', 'piClass' => 'text-white-50 ms-auto ms-md-0'])
+            @include('partner-auth.app', ['kind' => 'company', 'owner' => $busCompany])
             <form action="{{ route('bus-company.logout') }}" method="POST" class="m-0">
                 @csrf
                 <button type="submit" class="btn btn-sm text-white-50 px-1" title="{{ translate('Sign_out') }}" aria-label="{{ translate('Sign_out') }}"><i class="bi bi-box-arrow-right fs-5"></i></button>
