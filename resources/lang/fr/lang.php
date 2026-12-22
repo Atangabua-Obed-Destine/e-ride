@@ -7937,4 +7937,5 @@
   'Your own domain is for E-Ride Verified shops.' => 'Le domaine propre est réservé aux boutiques E-Ride Vérifiées.',
   'Your own domain is for live shops.' => 'Le domaine propre est réservé aux boutiques en ligne.',
   'Your shop has a website once it is live and not a private seller.' => 'Votre boutique a un site une fois en ligne, si ce n’est pas un vendeur particulier.',
+  'This domain is too long for E-Ride. Use one of up to :max characters.' => 'Ce domaine est trop long pour E-Ride. Utilisez-en un de :max caractères au plus.',
 );

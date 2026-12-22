@@ -140,8 +140,10 @@ try {
     check('clean: an IP is not a domain', CustomDomains::clean('203.0.113.5') === '');
     check("E-Ride's own names are refused", CustomDomains::problem('innovakickstarter.com') !== null
         && CustomDomains::problem('posinnova.innovakickstarter.com') !== null && CustomDomains::problem('eride.innovakickstarter.com') !== null);
-    check('a deeper name under the partner addresses is allowed', CustomDomains::problem('shop.' . $slug . '.eride.test') === null);
+    check('a deeper name under the partner addresses is allowed', CustomDomains::problem('shop.' . substr($slug, 0, 12) . '.eride.test') === null);
     check('a bought domain is fine', CustomDomains::problem($domain) === null);
+    check('a domain too long for the server is refused', CustomDomains::problem(str_repeat('a', 40) . '.cm') !== null
+        && CustomDomains::problem(str_repeat('a', 39) . '.cm') === null);
 
     // ---- who may have one ----------------------------------------------------------------
     $r = api('show', $seller);

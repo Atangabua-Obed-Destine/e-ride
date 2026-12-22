@@ -33,6 +33,8 @@ class CustomDomains
     public const ATTRIBUTE = 'partner_domain';
     /** Hosts the server already serves for other sites: never a partner's. */
     private const OWN_ROOT = 'innovakickstarter.com';
+    /** Longest domain the server takes (its www. name must fit nginx's name table too). */
+    public const MAX_LENGTH = 42;
 
     // ---- settings ----------------------------------------------------------------------------
 
@@ -74,6 +76,10 @@ class CustomDomains
     {
         if ($domain === '') {
             return translate('Type a domain name like myshop.cm, without https:// or www.');
+        }
+        // The server's nginx holds names up to 46 characters (server_names_hash_bucket_size 64), www. included.
+        if (strlen($domain) > self::MAX_LENGTH) {
+            return translate('This domain is too long for E-Ride. Use one of up to :max characters.', ['max' => self::MAX_LENGTH]);
         }
         $base = PartnerAddresses::base();
         $main = (string)parse_url(PartnerAddresses::mainUrl(), PHP_URL_HOST);
