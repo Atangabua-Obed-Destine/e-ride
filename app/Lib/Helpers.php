@@ -2038,3 +2038,10 @@ if (!function_exists('formatDurationLabel')) {
 }
 
 
+if (!function_exists('marketDomainPaid')) {
+    /** Payment hook: E-Ride's Fapshi confirmed a shop's own-domain fee (App\Lib\CustomDomains). */
+    function marketDomainPaid($data): void
+    {
+        \App\Lib\CustomDomains::onGatewayPaid($data);
+    }
+}

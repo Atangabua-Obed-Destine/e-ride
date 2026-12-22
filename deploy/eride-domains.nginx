@@ -1,0 +1,3 @@
+# Partners' own domains (App\Lib\CustomDomains). Installed as /etc/nginx/sites-available/eride-domains
+# (enabled). deploy/eride-domain-certs writes one file per domain in /etc/nginx/eride-domains/.
+include /etc/nginx/eride-domains/*.conf;

@@ -1,0 +1,150 @@
+#!/bin/bash
+# E-Ride partners' own domains (App\Lib\CustomDomains): one Let's Encrypt certificate and one nginx
+# file per domain (mamafons.cm and, when it points here too, www.mamafons.cm).
+#
+# Installed as /usr/local/sbin/eride-domain-certs, run by root every 10 minutes from
+# /etc/cron.d/eride-domain-certs. It touches only E-Ride's things: certificates named eride-dom-*,
+# /etc/nginx/eride-domains/ (included by the site eride-domains), /var/lib/eride-domain-certs and
+# /var/www/eride/storage/app/custom_domains_covered.txt (the app uses a domain once it is listed).
+#
+# - Domains come from `artisan partner-addresses:domains` ("domain www free-address"): paid, verified
+#   shops whose domain points here. If the command fails, nothing changes.
+# - Before its certificate, a domain's http answers only the Let's Encrypt check and sends visitors to
+#   the shop's free address. With it: https on the domain.
+# - A domain that failed waits 6 hours before the next try (Let's Encrypt limits failures).
+# - A domain no longer listed loses its nginx file at once; its certificate is deleted after 30 days.
+# - nginx is reloaded only after `nginx -t` passes; a file that breaks the test is taken out again.
+set -u
+APP=/var/www/eride
+STATE=/var/lib/eride-domain-certs
+CONF=/etc/nginx/eride-domains
+COVERED=$APP/storage/app/custom_domains_covered.txt
+NAME_RE='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$'
+
+mkdir -p "$STATE/failed" "$STATE/gone" "$CONF"
+exec 9>"$STATE/lock"
+flock -n 9 || exit 0
+log() { echo "$(date -u '+%F %T') $*" >> "$STATE/log"; }
+
+list=$(cd "$APP" && sudo -u www-data HOME=/tmp php8.2 artisan partner-addresses:domains 2>>"$STATE/log") || {
+    log "artisan failed: nothing changed"; exit 1; }
+
+reload_nginx() {
+    nginx -t -q 2>>"$STATE/log" && systemctl reload nginx
+}
+
+http_only() { # domain www free
+    local names="$1"; [ "$2" = 1 ] && names="$names www.$1"
+    cat > "$CONF/$1.conf.new" <<CONF
+# $1: waiting for its certificate (written by eride-domain-certs).
+server {
+    listen 80;
+    server_name $names;
+    location ^~ /.well-known/acme-challenge/ { root $APP/public; default_type text/plain; }
+    location / { return 302 https://$3\$request_uri; }
+}
+CONF
+}
+
+with_https() { # domain www
+    local names="$1"; [ "$2" = 1 ] && names="$names www.$1"
+    cat > "$CONF/$1.conf.new" <<CONF
+# $1: a partner's own domain (written by eride-domain-certs).
+server {
+    listen 80;
+    server_name $names;
+    location ^~ /.well-known/acme-challenge/ { root $APP/public; default_type text/plain; }
+    location / { return 301 https://$1\$request_uri; }
+}
+server {
+    listen 443 ssl;
+    server_name $names;
+    ssl_certificate /etc/letsencrypt/live/eride-dom-$1/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/eride-dom-$1/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+    include /etc/nginx/snippets/eride-site.conf;
+}
+CONF
+}
+
+# Puts a .new file in place; takes it back out (keeping the old one) if nginx refuses it.
+install_conf() { # domain
+    local d="$1" old="$CONF/$1.conf" keep=""
+    if [ -f "$old" ] && cmp -s "$old" "$old.new"; then rm -f "$old.new"; return 0; fi
+    [ -f "$old" ] && { cp "$old" "$STATE/$d.conf.bak"; keep=1; }
+    mv "$old.new" "$old"
+    if reload_nginx; then rm -f "$STATE/$d.conf.bak"; return 0; fi
+    if [ -n "$keep" ]; then mv "$STATE/$d.conf.bak" "$old"; else rm -f "$old"; fi
+    reload_nginx
+    log "$d: nginx refused its file, taken out"
+    return 1
+}
+
+wanted=""
+while read -r domain www free; do
+    [ -z "${domain:-}" ] && continue
+    if ! echo "$domain" | grep -Eq "$NAME_RE" || ! echo "$free" | grep -Eq "$NAME_RE"; then
+        log "skipped a malformed line: $domain"; continue
+    fi
+    [ "$www" = 1 ] || www=0
+    wanted="$wanted $domain"
+    rm -f "$STATE/gone/$domain"
+    names="$domain"; [ "$www" = 1 ] && names="$domain www.$domain"
+    cert=/etc/letsencrypt/live/eride-dom-$domain/fullchain.pem
+
+    if [ ! -f "$cert" ] || [ "$names" != "$(cat "$STATE/$domain.names" 2>/dev/null)" ]; then
+        f="$STATE/failed/$domain"
+        if [ -f "$f" ] && [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt 21600 ]; then
+            continue
+        fi
+        # The http file first, so Let's Encrypt can reach the check on this domain.
+        if [ ! -f "$cert" ]; then
+            http_only "$domain" "$www" "$free"
+            install_conf "$domain" || { touch "$f"; continue; }
+        fi
+        args=(-d "$domain"); [ "$www" = 1 ] && args+=(-d "www.$domain")
+        if certbot certonly --webroot -w "$APP/public" --cert-name "eride-dom-$domain" "${args[@]}" \
+            --non-interactive --agree-tos --expand --quiet \
+            --deploy-hook 'nginx -t -q && systemctl reload nginx' >>"$STATE/log" 2>&1; then
+            echo "$names" > "$STATE/$domain.names"
+            rm -f "$f"
+            log "$domain: certificate for $names"
+        else
+            touch "$f"
+            log "$domain: certbot failed (see above); next try in 6 hours"
+            [ -f "$cert" ] || continue
+        fi
+    fi
+    # The names the certificate really holds (a failed expand keeps the old ones).
+    grep -q "www\." "$STATE/$domain.names" 2>/dev/null && cw=1 || cw=0
+    with_https "$domain" "$cw"
+    install_conf "$domain" || touch "$STATE/failed/$domain"
+done <<< "$list"
+
+# Domains no longer listed: their file goes now, their certificate after 30 days.
+for file in "$CONF"/*.conf; do
+    [ -e "$file" ] || continue
+    d=$(basename "$file" .conf)
+    case " $wanted " in *" $d "*) continue ;; esac
+    rm -f "$file"
+    touch "$STATE/gone/$d"
+    reload_nginx || log "nginx reload failed after removing $d"
+    log "$d: no longer served"
+done
+for mark in "$STATE"/gone/*; do
+    [ -e "$mark" ] || continue
+    d=$(basename "$mark")
+    if [ $(( $(date +%s) - $(stat -c %Y "$mark") )) -gt 2592000 ]; then
+        certbot delete --cert-name "eride-dom-$d" --non-interactive >>"$STATE/log" 2>&1
+        rm -f "$mark" "$STATE/$d.names" "$STATE/failed/$d"
+        log "$d: certificate deleted"
+    fi
+done
+
+# Tell the app which domains work over https.
+covered=$(grep -l 'listen 443' "$CONF"/*.conf 2>/dev/null | xargs -r -n1 basename | sed 's/\.conf$//' | sort)
+if [ "$covered" != "$(cat "$COVERED" 2>/dev/null)" ]; then
+    printf '%s\n' "$covered" | sed '/^$/d' > "$COVERED.tmp" && chown www-data:www-data "$COVERED.tmp" && mv "$COVERED.tmp" "$COVERED"
+fi
+exit 0

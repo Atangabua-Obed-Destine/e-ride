@@ -69,6 +69,9 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
     Route::get('partner-addresses', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'index'])->name('partner-addresses.index')->middleware('can:business_view');
     Route::post('partner-addresses', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'save'])->name('partner-addresses.save')->middleware('can:business_edit');
     Route::post('partner-addresses/{address}', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'rename'])->name('partner-addresses.rename')->whereNumber('address')->middleware('can:business_edit');
+    Route::post('partner-addresses/domains', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'saveDomains'])->name('partner-addresses.domains')->middleware('can:business_edit');
+    Route::post('partner-addresses/domains/set', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'setDomain'])->name('partner-addresses.domain-set')->middleware('can:business_edit');
+    Route::post('partner-addresses/{address}/domain', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'domain'])->name('partner-addresses.domain')->whereNumber('address')->middleware('can:business_edit');
     Route::controller(SettingController::class)->group(function () {
         Route::get('settings', 'index')->name('settings');
         Route::post('update-profile/{id}', 'update')->name('update-profile');

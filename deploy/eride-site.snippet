@@ -1,0 +1,39 @@
+# E-Ride's app over https, shared by partners' own domains (deploy/eride-domain-certs writes one
+# server block per domain that includes this). Installed as /etc/nginx/snippets/eride-site.conf.
+# Same as eride-partners-ssl: E-Ride's own PHP pool, no realtime proxy.
+root /var/www/eride/public;
+
+add_header X-Frame-Options "SAMEORIGIN";
+add_header X-Content-Type-Options "nosniff";
+client_max_body_size 64M;
+
+index index.php;
+charset utf-8;
+
+location / {
+    try_files $uri $uri/ /index.php?$query_string;
+}
+
+location = /favicon.ico { access_log off; log_not_found off; }
+location = /robots.txt  { access_log off; try_files /nonexistent-robots /index.php?$query_string; }
+
+location = /partner-sw.js {
+    add_header Cache-Control "no-cache";
+    add_header X-Frame-Options "SAMEORIGIN";
+    add_header X-Content-Type-Options "nosniff";
+}
+
+location ^~ /.well-known/acme-challenge/ {
+    root /var/www/eride/public;
+    default_type text/plain;
+}
+
+error_page 404 /index.php;
+
+location ~ \.php$ {
+    fastcgi_pass unix:/run/php/eride-fpm.sock;
+    fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+    include fastcgi_params;
+}
+
+location ~ /\.(?!well-known).* { deny all; }

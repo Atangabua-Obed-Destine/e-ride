@@ -88,7 +88,7 @@ class SettingsCatalog
                 ['title' => 'Hotels', 'route' => 'admin.hotel.index', 'icon' => 'bi-building', 'gate' => 'place',
                     'about' => 'Hotels on or off, nights and rooms a guest can ask for. Settings are on the page.', 'when' => 'Rarely.', 'status' => 'hotels'],
                 ['title' => 'Partner addresses', 'route' => 'admin.partner-addresses.index', 'icon' => 'bi-globe2', 'gate' => 'business',
-                    'about' => 'Each partner gets its own address, with its own sign-in page and an app to install.', 'when' => 'Once, then when a partner wants another name.', 'status' => 'partner_addresses'],
+                    'about' => 'Each partner gets its own address, with its own sign-in page and an app to install. Verified Market shops can use their own domain (fee and period here).', 'when' => 'Once, then when a partner wants another name or a shop its own domain.', 'status' => 'partner_addresses'],
                 ['title' => 'Homes & spaces', 'route' => 'admin.listing.settings', 'icon' => 'bi-house-door', 'gate' => 'place',
                     'about' => 'Reservation fee, answer and payment windows, neighbourhoods.', 'when' => 'When reservations need other rules.'],
                 ['title' => 'Explore', 'route' => 'admin.place-setting.edit', 'icon' => 'bi-compass', 'gate' => 'place_edit',

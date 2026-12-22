@@ -2,6 +2,7 @@
 
 namespace Modules\MarketManagement\Lib;
 
+use App\Lib\CustomDomains;
 use App\Lib\PartnerAddresses;
 use App\Models\PartnerAddress;
 use Illuminate\Http\Request;
@@ -25,14 +26,17 @@ class MarketSite
     public const PREFIX = '_site';
     public const GUARD = 'site_web';
 
-    /** The shop's website address (its address must be covered by the certificate), or null. */
+    /** The shop's website address: its own domain when that works, else its free address (once the certificate covers it), or null. */
     public static function url(MarketShop $shop, string $path = '/'): ?string
     {
         $address = self::addressOf($shop);
-        if (!$address || !PartnerAddresses::covered($address)) {
+        if (!$address) {
             return null;
         }
-        return PartnerAddresses::url($address, $path);
+        if ($address->custom_domain && CustomDomains::active($address, $shop)) {
+            return CustomDomains::url($address, $path);
+        }
+        return PartnerAddresses::covered($address) ? PartnerAddresses::url($address, $path) : null;
     }
 
     /** The shop's address, made the first time it is needed; null for private sellers or when addresses are off. */

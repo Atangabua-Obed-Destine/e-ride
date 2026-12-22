@@ -10,6 +10,7 @@ use Modules\MarketManagement\Http\Controllers\Api\MarketSellerController;
 use Modules\MarketManagement\Http\Controllers\Api\MarketVenueController;
 use Modules\MarketManagement\Http\Controllers\Api\MarketZamaController;
 use Modules\MarketManagement\Http\Controllers\Api\MarketTeamController;
+use Modules\MarketManagement\Http\Controllers\Api\MarketWebsiteController;
 
 /*
 | E-Ride Market, customer app. Shops and items are found by their public slug / code.
@@ -37,6 +38,8 @@ Route::group(['prefix' => 'customer/market', 'middleware' => ['auth:api', 'maint
         Route::get('shops/{slug}', [MarketController::class, 'shop'])->where('slug', '[a-z0-9-]+');
         Route::get('items/{code}', [MarketController::class, 'item'])->where('code', '[a-z0-9]+');
         Route::get('shop', [MarketSellerController::class, 'myShop']);
+        // The shop's website and its own domain (owner only).
+        Route::get('shop/website', [MarketWebsiteController::class, 'show']);
         Route::get('chats', [MarketChatController::class, 'inbox']);
         Route::get('chats/{id}/messages', [MarketChatController::class, 'messages']);
         Route::get('orders', [MarketOrderController::class, 'index']);
@@ -98,6 +101,9 @@ Route::group(['prefix' => 'customer/market', 'middleware' => ['auth:api', 'maint
         Route::post('shop/look/design', [MarketSellerController::class, 'saveLookDesign']);
         Route::post('shop/look/design/remove', [MarketSellerController::class, 'removeLookDesign']);
         Route::post('shop/verification', [MarketSellerController::class, 'requestVerification']);
+        Route::post('shop/website/domain', [MarketWebsiteController::class, 'domain']);
+        Route::post('shop/website/check', [MarketWebsiteController::class, 'check']);
+        Route::post('shop/website/pay', [MarketWebsiteController::class, 'pay']);
         Route::post('items', [MarketSellerController::class, 'storeItem']);
         Route::post('items/{code}/update', [MarketSellerController::class, 'updateItem']);
         Route::post('items/{code}/sold-out', [MarketSellerController::class, 'soldOut']);

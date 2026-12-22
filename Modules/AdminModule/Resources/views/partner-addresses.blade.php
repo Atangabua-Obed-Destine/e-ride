@@ -49,6 +49,107 @@
                 </div>
             </form>
 
+            @if($base !== '')
+                @php
+                    $statusNames = [
+                        'not_allowed' => [translate('Not verified or not live'), 'secondary'],
+                        'pay' => [translate('Waiting for payment'), 'warning'],
+                        'dns' => [translate('Domain not pointing here'), 'warning'],
+                        'certificate' => [translate('Certificate on its way'), 'info'],
+                        'active' => [translate('Working'), 'success'],
+                    ];
+                @endphp
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h5 class="mb-1">{{ translate('Own domains for Market shops') }}</h5>
+                        <p class="text-muted fs-12 mb-3">{{ translate('An E-Ride Verified shop can open its website on a domain it bought (myshop.cm). It points the domain to :ip (A records for the domain and www), pays the fee in the app, and the certificate comes within about 10 minutes. Until then, and if it stops paying, visitors go to its free address.', ['ip' => $serverIp]) }}</p>
+                        <form action="{{ route('admin.partner-addresses.domains') }}" method="POST" class="row g-2 align-items-end mb-3">@csrf
+                            <div class="col-md-3">
+                                <div class="form-check form-switch mb-2">
+                                    <input class="form-check-input" type="checkbox" role="switch" id="domainsOn" name="on" value="1" @checked($domains['on'])>
+                                    <label class="form-check-label" for="domainsOn">{{ translate('Shops can use their own domain') }}</label>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="domainFee">{{ translate('Fee (FCFA, 0 = free)') }}</label>
+                                <input id="domainFee" name="fee" type="number" min="0" step="500" class="form-control" value="{{ old('fee', $domains['fee']) }}">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="domainMonths">{{ translate('One payment covers (months)') }}</label>
+                                <input id="domainMonths" name="months" type="number" min="1" max="36" class="form-control" value="{{ old('months', $domains['months']) }}">
+                            </div>
+                            <div class="col-md-2"><button type="submit" class="btn btn-primary w-100">{{ translate('Save') }}</button></div>
+                        </form>
+
+                        <form action="{{ route('admin.partner-addresses.domain-set') }}" method="POST" class="row g-2 align-items-end mb-3">@csrf
+                            <div class="col-md-5">
+                                <label class="form-label" for="domainShop">{{ translate('Set a shop\'s domain for it') }}</label>
+                                <select id="domainShop" name="shop" class="form-select">
+                                    @foreach($marketShops as $id => $name)
+                                        <option value="{{ $id }}" @selected(old('shop') == $id)>{{ $name }}</option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label" for="domainName">{{ translate('Domain') }}</label>
+                                <input id="domainName" name="domain" class="form-control" placeholder="myshop.cm" value="{{ old('domain') }}" autocomplete="off" spellcheck="false">
+                            </div>
+                            <div class="col-md-2"><button type="submit" class="btn btn-outline-primary w-100">{{ translate('Save') }}</button></div>
+                        </form>
+
+                        @if($domainRows->isNotEmpty())
+                            <div class="table-responsive">
+                                <table class="table align-middle mb-0">
+                                    <thead><tr><th>{{ translate('Shop') }}</th><th>{{ translate('Domain') }}</th><th>{{ translate('Status') }}</th><th>{{ translate('Paid until') }}</th><th class="text-end">{{ translate('Actions') }}</th></tr></thead>
+                                    <tbody>
+                                    @foreach($domainRows as $d)
+                                        @php($a = $d['address'])
+                                        <tr>
+                                            <td class="fw-semibold">{{ $d['name'] }}</td>
+                                            <td>
+                                                @if($d['status'] === 'active')
+                                                    <a href="https://{{ $a->custom_domain }}/" target="_blank" rel="noopener">{{ $a->custom_domain }}</a>
+                                                @else
+                                                    {{ $a->custom_domain }}
+                                                @endif
+                                                @if($a->domain_checked_at)
+                                                    <div class="fs-12 text-muted">{{ translate('Checked :time', ['time' => $a->domain_checked_at->diffForHumans()]) }}</div>
+                                                @endif
+                                            </td>
+                                            <td><span class="badge bg-{{ $statusNames[$d['status']][1] ?? 'secondary' }}">{{ $statusNames[$d['status']][0] ?? $d['status'] }}</span></td>
+                                            <td>
+                                                @if($a->domain_free)
+                                                    {{ translate('Free (given by E-Ride)') }}
+                                                @elseif($a->domain_paid_until)
+                                                    {{ $a->domain_paid_until->format('d M Y') }}
+                                                @else
+                                                    <span class="text-muted">{{ translate('Not paid') }}</span>
+                                                @endif
+                                            </td>
+                                            <td class="text-end text-nowrap">
+                                                <form action="{{ route('admin.partner-addresses.domain', $a->id) }}" method="POST" class="d-inline">@csrf
+                                                    <button name="action" value="check" class="btn btn-sm btn-outline-secondary">{{ translate('Check DNS') }}</button>
+                                                    @if($a->domain_free)
+                                                        <button name="action" value="unfree" class="btn btn-sm btn-outline-secondary">{{ translate('Make it paid') }}</button>
+                                                    @else
+                                                        <button name="action" value="free" class="btn btn-sm btn-outline-primary">{{ translate('Give it free') }}</button>
+                                                    @endif
+                                                    <button name="action" value="remove" class="btn btn-sm btn-outline-danger"
+                                                            onclick="return confirm(@json(translate('The domain stops opening the shop. Its free address keeps working.')))">{{ translate('Remove') }}</button>
+                                                </form>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @else
+                            <div class="text-muted fs-12">{{ translate('No shop has its own domain yet.') }}</div>
+                        @endif
+                    </div>
+                </div>
+            @endif
+
             <div class="card">
                 <div class="card-body">
                     <form class="d-flex flex-wrap gap-2 mb-3" method="GET">
