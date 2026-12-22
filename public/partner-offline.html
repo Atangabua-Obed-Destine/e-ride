@@ -24,6 +24,21 @@
     <p class="fr" lang="fr">Pas de connexion. Réessayez quand le réseau revient.</p>
     <button type="button" onclick="location.reload()">Try again · Réessayer</button>
 </main>
-<script>window.addEventListener('online', function () { location.reload(); });</script>
+<script>
+    // Back by itself: every few seconds (and when the phone says it is online), ask the server; reload once it answers.
+    (function () {
+        var busy = false;
+        function check() {
+            if (busy || document.hidden) return;
+            busy = true;
+            fetch('/partner-sw.js?ping=' + Date.now(), {cache: 'no-store'})
+                .then(function (r) { if (r.ok) location.reload(); })
+                .catch(function () {})
+                .then(function () { busy = false; });
+        }
+        window.addEventListener('online', check);
+        setInterval(check, 4000);
+    })();
+</script>
 </body>
 </html>
