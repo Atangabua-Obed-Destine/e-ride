@@ -1,9 +1,10 @@
 @php
     $band = $look['color'] ?? '#141417';
     $bandInk = $look['ink'] ?? '#FFFFFF';
-    $title = trim($__env->yieldContent('title'));
+    // Sections given inline are escaped already: back to plain text, escaped once below.
+    $title = html_entity_decode(trim($__env->yieldContent('title')), ENT_QUOTES | ENT_HTML5);
     $fullTitle = $title !== '' && $title !== $shop->name ? $title . ' · ' . $shop->name : $shop->name;
-    $description = trim($__env->yieldContent('description')) ?: trim(($shop->about ?: '') . ($shop->area_label ? ' · ' . $shop->area_label : ''));
+    $description = html_entity_decode(trim($__env->yieldContent('description')), ENT_QUOTES | ENT_HTML5) ?: trim(($shop->about ?: '') . ($shop->area_label ? ' · ' . $shop->area_label : ''));
 @endphp
 <!doctype html>
 <html lang="{{ $t['lang'] }}">

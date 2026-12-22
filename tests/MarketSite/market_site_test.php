@@ -136,6 +136,7 @@ try {
         && str_contains($b, 'Wax fabric 6 yards') && str_contains($b, 'Old handbag'));
     check('home: resellers-only item not shown', !str_contains($b, 'Resellers only cloth'));
     check('home: links are clean (no /_site)', !str_contains($b, '/_site') && str_contains($b, $site . '/i/' . $shoes->code), substr_count($b, '/_site'));
+    check('home: title is the shop name once', str_contains($b, '<title>Site Test Fabrics</title>'), substr($b, strpos($b, '<title>'), 80));
     check('home: canonical is the website', str_contains($b, '<link rel="canonical" href="' . $site . '/">'));
     check('home: the seller phone is nowhere', !str_contains($b, substr($sellerPhone, 4)));
     check('home: other shop items not shown', !str_contains($b, 'Foreign item'));
