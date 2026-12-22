@@ -301,7 +301,9 @@ class PartnerAddresses
             'bus' => in_array($owner->status, [BusAgency::LIVE, BusAgency::PAUSED], true) ? route('bus.web.agency', $owner->slug) : null,
             default => null,
         };
-        $words = array_values(array_filter(preg_split('/\s+/', trim(preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $name))) ?: []));
+        // Each word once: "Vatican · Vatican Sonac Street" → VS, not VV.
+        $words = array_values(array_unique(array_filter(preg_split('/\s+/', trim(preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $name))) ?: []),
+            SORT_REGULAR));
         $first = $words[0] ?? 'ER';
         $initials = Str::upper(isset($words[1]) ? Str::substr($first, 0, 1) . Str::substr($words[1], 0, 1) : Str::substr($first, 0, 2));
         return [

@@ -73,6 +73,7 @@
                 })();
             </script>
             <style>
+                [data-pi-install][hidden] { display: none !important; }
                 .pi-install-wide { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin-top: 12px; border: 1px solid #cfd5da; border-radius: 6px; background: #fff; color: #17191c; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; }
                 .pi-install-wide:hover { border-color: #17191c; }
                 .pi-install-ask { animation: pi-install-pulse 1.2s ease-in-out 3; }
