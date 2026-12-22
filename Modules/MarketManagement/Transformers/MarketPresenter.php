@@ -40,6 +40,9 @@ class MarketPresenter
             'link' => MarketLinks::shop($shop),
             // The shop's own website (its address); only to the owner, null until the address works.
             'website' => $mine ? \Modules\MarketManagement\Lib\MarketSite::url($shop) : null,
+            // Own domains offered (Admin > Partner addresses): where the shop's stands (none, pay, dns, certificate, active, not_allowed); null when not offered.
+            'website_domain' => $mine && \App\Lib\CustomDomains::settings()['on'] && ($address = \Modules\MarketManagement\Lib\MarketSite::addressOf($shop))
+                ? \App\Lib\CustomDomains::status($address) : null,
             'items_count' => $shop->items_count ?? $shop->items()->whereIn('status', MarketItem::PUBLIC)->where('zama_only', false)->count(),
             'mine' => $mine,
             // shop | private (a person selling things they own)

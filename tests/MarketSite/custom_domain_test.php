@@ -219,6 +219,7 @@ try {
     $r = api('show', $seller);
     check('active: website is the domain', ($r['data']['own_domain']['status'] ?? '') === 'active' && ($r['data']['website'] ?? '') === 'https://' . $domain . '/'
         && ($r['data']['own_domain']['url'] ?? '') === 'https://' . $domain . '/', $r['data'] ?? null);
+    check("the app's shop card knows the domain works", (\Modules\MarketManagement\Transformers\MarketPresenter::shop($shop->fresh(), $seller->id, true)['website_domain'] ?? '') === 'active');
     check("the app's shop card gets the domain", (\Modules\MarketManagement\Transformers\MarketPresenter::shop($shop->fresh(), $seller->id, true)['website'] ?? '') === 'https://' . $domain . '/');
     $r = hit('GET', 'https://' . $domain . '/');
     $b = body($r);
@@ -276,6 +277,7 @@ try {
     \Illuminate\Support\Facades\Artisan::call('partner-addresses:domains');
     check('feature off: server list empty', trim(\Illuminate\Support\Facades\Artisan::output()) === '');
     check('feature off: domain not active', !CustomDomains::active($address->fresh()));
+    check('feature off: the shop card shows no domain section', \Modules\MarketManagement\Transformers\MarketPresenter::shop($shop->fresh(), $seller->id, true)['website_domain'] === null);
     setting('custom_domain_status', CustomDomains::TYPE, '1');
     $keepIp();
 
