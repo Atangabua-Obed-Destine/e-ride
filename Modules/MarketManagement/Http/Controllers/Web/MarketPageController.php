@@ -161,6 +161,12 @@ class MarketPageController extends Controller
     /** The page's words, English or French from the browser. */
     protected function words(Request $request): array
     {
+        return self::wordsFor($request);
+    }
+
+    /** The Market pages' words, English or French from the browser (also the shop websites'). */
+    public static function wordsFor(Request $request): array
+    {
         $fr = str_starts_with(strtolower((string)$request->getPreferredLanguage(['en', 'fr'])), 'fr');
         $en = [
             'lang' => 'en',

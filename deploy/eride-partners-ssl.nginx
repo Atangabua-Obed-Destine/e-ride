@@ -25,7 +25,8 @@ server {
     }
 
     location = /favicon.ico { access_log off; log_not_found off; }
-    location = /robots.txt  { access_log off; log_not_found off; }
+    # A Market shop's website answers its own robots.txt (with its sitemap); other addresses send it to E-Ride's.
+    location = /robots.txt  { access_log off; try_files /nonexistent-robots /index.php?$query_string; }
 
     # The partner app's service worker must not be cached for long, so updates reach phones.
     location = /partner-sw.js {

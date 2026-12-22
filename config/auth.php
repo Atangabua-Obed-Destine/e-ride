@@ -51,6 +51,11 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+        // Customers signed in on a Market shop's website (its own address, Modules\MarketManagement\Lib\MarketSite).
+        'site_web' => [
+            'driver' => 'session',
+            'provider' => 'users',
+        ],
     ],
 
     /*

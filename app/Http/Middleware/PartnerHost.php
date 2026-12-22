@@ -35,6 +35,11 @@ class PartnerHost
         $request->attributes->set('partnerBrand', $brand);
         view()->share('hostPartner', $brand);
 
+        // A Market shop's address is its website: every path is one of its pages.
+        if ($address->kind === 'market') {
+            return $next(\Modules\MarketManagement\Lib\MarketSite::rewrite($request, $address, $owner));
+        }
+
         $path = trim($request->path(), '/');
         $query = $request->getQueryString();
         if ($path === '') {

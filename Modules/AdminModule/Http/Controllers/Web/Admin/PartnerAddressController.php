@@ -75,6 +75,7 @@ class PartnerAddressController extends Controller
             'bus' => BusAgency::with('company')->where('status', '!=', BusAgency::CHECKING)->get()->mapWithKeys(fn($a) => [$a->id => $a->displayName()])->all(),
             'company' => BusCompany::pluck('name', 'id')->all(),
             'hotel' => Hotel::pluck('name', 'id')->all(),
+            'market' => \Modules\MarketManagement\Entities\MarketShop::pluck('name', 'id')->all(),
         ];
     }
 

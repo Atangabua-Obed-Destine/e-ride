@@ -38,6 +38,8 @@ class MarketPresenter
             'live' => $shop->isLive(),
             'since' => $shop->created_at?->toDateString(),
             'link' => MarketLinks::shop($shop),
+            // The shop's own website (its address); only to the owner, null until the address works.
+            'website' => $mine ? \Modules\MarketManagement\Lib\MarketSite::url($shop) : null,
             'items_count' => $shop->items_count ?? $shop->items()->whereIn('status', MarketItem::PUBLIC)->where('zama_only', false)->count(),
             'mine' => $mine,
             // shop | private (a person selling things they own)

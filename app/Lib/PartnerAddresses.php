@@ -15,6 +15,8 @@ use Modules\BusManagement\Entities\BusCompanyStaff;
 use Modules\BusManagement\Entities\BusStaff;
 use Modules\HotelManagement\Entities\Hotel;
 use Modules\HotelManagement\Entities\HotelStaff;
+use Modules\MarketManagement\Entities\MarketShop;
+use Modules\MarketManagement\Lib\MarketSettings;
 use Modules\StoreManagement\Entities\Store;
 use Modules\StoreManagement\Lib\StoreTeam;
 use Throwable;
@@ -28,12 +30,13 @@ use Throwable;
  * The base is an admin setting (Admin > Partner addresses); empty switches addresses off. It needs
  * the DNS record *.{base} pointing to the server, and a certificate that covers the names.
  * Kinds: store (a Food & Shops brand; its branches sign in there too), bus (a bus agency or
- * branch), company (a bus head office; its branches' staff sign in there too), hotel.
+ * branch), company (a bus head office; its branches' staff sign in there too), hotel, market (an E-Ride
+ * Market shop: its address is the shop's own website, Modules\MarketManagement\Lib\MarketSite).
  */
 class PartnerAddresses
 {
     public const TYPE = 'partner_address_settings';
-    public const KINDS = ['store', 'bus', 'company', 'hotel'];
+    public const KINDS = ['store', 'bus', 'company', 'hotel', 'market'];
 
     /** Names never given to a partner: E-Ride's own, and common service names. */
     public const RESERVED = ['www', 'api', 'admin', 'app', 'apps', 'mail', 'email', 'smtp', 'imap', 'pop', 'ftp', 'ns1', 'ns2',
@@ -46,7 +49,7 @@ class PartnerAddresses
     public const LOGIN = ['store' => 'partner.login', 'bus' => 'bus-partner.login', 'company' => 'bus-company.login', 'hotel' => 'hotel-partner.login'];
 
     /** The portals a kind's address serves: a head office's address also signs in its branches' staff. */
-    private const PORTALS = ['store' => ['store'], 'bus' => ['bus'], 'company' => ['company', 'bus'], 'hotel' => ['hotel']];
+    private const PORTALS = ['store' => ['store'], 'bus' => ['bus'], 'company' => ['company', 'bus'], 'hotel' => ['hotel'], 'market' => []];
 
     /** Which portal a path belongs to, most specific first ('partner' alone is Food & Shops). */
     private const PORTAL_PATHS = ['hotel' => 'partner/hotel', 'company' => 'partner/bus-company', 'bus' => 'partner/bus-agency', 'store' => 'partner'];
@@ -196,13 +199,17 @@ class PartnerAddresses
         if (Schema::hasTable('hotels')) {
             $out['hotel'] = Hotel::query();
         }
+        if (Schema::hasTable('market_shops')) {
+            // Shops get a website; a person selling their own things does not.
+            $out['market'] = MarketShop::where('kind', '!=', MarketShop::KIND_PRIVATE)->where('status', MarketShop::LIVE);
+        }
         return $out;
     }
 
     /** The name the partner would like: its own slug where it has one, else from its name. */
     private static function wanted(string $kind, Model $owner): string
     {
-        $from = in_array($kind, ['store', 'bus', 'company'], true) && $owner->slug ? $owner->slug : $owner->name;
+        $from = in_array($kind, ['store', 'bus', 'company', 'market'], true) && $owner->slug ? $owner->slug : $owner->name;
         return self::slugify((string)$from) ?: $kind;
     }
 
@@ -216,7 +223,7 @@ class PartnerAddresses
     /** $wanted if free, else $wanted-bus / -hotel / -shop, then -2, -3… */
     private static function freeSlug(string $wanted, string $kind): string
     {
-        $suffix = ['store' => 'shop', 'bus' => 'bus', 'company' => 'travel', 'hotel' => 'hotel'][$kind];
+        $suffix = ['store' => 'shop', 'bus' => 'bus', 'company' => 'travel', 'hotel' => 'hotel', 'market' => 'market'][$kind];
         $tries = [$wanted, $wanted . '-' . $suffix];
         for ($i = 2; $i < 50; $i++) {
             $tries[] = $wanted . '-' . $i;
@@ -272,6 +279,8 @@ class PartnerAddresses
                 'bus' => BusAgency::where('status', '!=', BusAgency::CHECKING)->find($address->owner_id),
                 'company' => BusCompany::find($address->owner_id),
                 'hotel' => Hotel::find($address->owner_id),
+                'market' => MarketSettings::enabled()
+                    ? MarketShop::where('kind', '!=', MarketShop::KIND_PRIVATE)->where('status', MarketShop::LIVE)->find($address->owner_id) : null,
                 default => null,
             };
         } catch (Throwable) {
@@ -293,12 +302,14 @@ class PartnerAddresses
         $look = match ($address->kind) {
             'store' => ShareLooks::page('store', $owner->getKey()),
             'bus' => ShareLooks::page('bus', $owner->getKey()),
+            'market' => ShareLooks::page('market', $owner->getKey()),
             default => null,
         };
         $color = $look['color'] ?? self::DEFAULT_COLOR;
         $home = match ($address->kind) {
             'store' => \Modules\StoreManagement\Lib\StoreSettings::enabled() ? route('store.page', $owner->slug) : null,
             'bus' => in_array($owner->status, [BusAgency::LIVE, BusAgency::PAUSED], true) ? route('bus.web.agency', $owner->slug) : null,
+            'market' => self::url($address, '/'),
             default => null,
         };
         // Each word once: "Vatican · Vatican Sonac Street" → VS, not VV.
@@ -316,7 +327,8 @@ class PartnerAddresses
             'initials' => $initials,
             'color' => $color,
             'ink' => ShareLooks::ink($color),
-            'login' => route(self::LOGIN[$address->kind]),
+            // A shop's website signs in its customers, not staff.
+            'login' => isset(self::LOGIN[$address->kind]) ? route(self::LOGIN[$address->kind]) : self::url($address, 'signin'),
             'home' => $home,
         ];
     }
@@ -346,6 +358,7 @@ class PartnerAddresses
             'store' => $owner->logo ? 'store/logo/' . $owner->logo : null,
             'bus' => $owner->logo ? 'bus/logo/' . $owner->logo : ($owner->company_id && $owner->company?->logo ? 'bus/logo/' . $owner->company->logo : null),
             'company' => $owner->logo ? 'bus/logo/' . $owner->logo : null,
+            'market' => $owner->logo ? MarketShop::LOGO_DIR . $owner->logo : null,
             default => null,
         };
         if (!$file || !is_file($path = storage_path('app/public/' . $file))) {
@@ -395,6 +408,7 @@ class PartnerAddresses
             'company' => BusCompanyStaff::where('user_id', $id)->where('active', true)->where('company_id', $address->owner_id)->exists()
                 || BusStaff::where('user_id', $id)->where('active', true)->whereHas('agency', fn($q) => $q->where('company_id', $address->owner_id))->exists(),
             'hotel' => HotelStaff::where('user_id', $id)->where('active', true)->where('hotel_id', $address->owner_id)->exists(),
+            'market' => MarketShop::whereKey($address->owner_id)->where('user_id', $id)->exists(),
             default => false,
         };
     }

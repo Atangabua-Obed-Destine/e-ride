@@ -7531,6 +7531,7 @@
   'Guests ask for a room in the app: answer them by chat or call' => 'Les clients demandent une chambre dans l\'application : répondez par chat ou par appel',
   'Head office books, and the whole company statements' => 'Les livres du siège, et les états de toute la société',
   'Hotels and guest houses' => 'Hôtels et auberges',
+  'Market shops (website)' => 'Boutiques du Market (site web)',
   'Keep me signed in on this device' => 'Rester connecté sur cet appareil',
   'Lost your password: your manager can set a new one in Staff. Managers: ask the E-Ride team.' => 'Mot de passe perdu : votre gérant peut en définir un nouveau dans Personnel. Gérants : demandez à l\'équipe E-Ride.',
   'Only for E-Ride partners and their staff.' => 'Réservé aux partenaires E-Ride et à leur personnel.',

@@ -9,6 +9,7 @@
             'bus' => translate('Bus agencies'),
             'company' => translate('Bus companies (head office)'),
             'hotel' => translate('Hotels and guest houses'),
+            'market' => translate('Market shops (website)'),
         ];
     @endphp
     <div class="main-content">
@@ -71,7 +72,7 @@
                                     <td class="text-muted">{{ $kindNames[$a->kind] ?? $a->kind }}</td>
                                     <td>
                                         @if($base !== '')
-                                            <a href="https://{{ $a->slug }}.{{ $base }}/login" target="_blank" rel="noopener">{{ $a->slug }}.{{ $base }}</a>
+                                            <a href="https://{{ $a->slug }}.{{ $base }}/{{ $a->kind === 'market' ? '' : 'login' }}" target="_blank" rel="noopener">{{ $a->slug }}.{{ $base }}</a>
                                             @unless(\App\Lib\PartnerAddresses::covered($a))
                                                 <div class="fs-12 text-muted">{{ translate('Opens in a few minutes, once its certificate is ready.') }}</div>
                                             @endunless
