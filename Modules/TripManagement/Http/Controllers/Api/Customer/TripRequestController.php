@@ -46,6 +46,9 @@ use Modules\UserManagement\Service\Interfaces\DriverDetailServiceInterface;
 use Modules\UserManagement\Service\Interfaces\UserServiceInterface;
 use Modules\UserManagement\Transformers\LastLocationResource;
 use Modules\ZoneManagement\Service\Interfaces\ZoneServiceInterface;
+use Modules\TripManagement\Lib\SearchSettings;
+use Modules\TripManagement\Service\DemandGaps;
+use Modules\ZoneManagement\Lib\Cities;
 
 class TripRequestController extends Controller
 {
@@ -149,6 +152,8 @@ class TripRequestController extends Controller
         $service = $request->type == PARCEL ? 'parcel' : (app(\Modules\TripManagement\Service\MoveTripService::class)->isMoveCategory($request->vehicle_category_id) ? 'move' : 'ride');
         $area = RideArea::trip($pickup_point->latitude, $pickup_point->longitude, $destination_point->latitude, $destination_point->longitude, auth('api')->user(), $service);
         if (isset($area['problem'])) {
+            // Kept: where people want E-Ride and do not find it.
+            \App\Lib\AfterAnswer::run(fn() => DemandGaps::refused($area['problem']->getData(true), $pickup_point->latitude, $pickup_point->longitude, $service, (string)auth('api')->id()));
             return $area['problem'];
         }
         $zone = $this->zoneService->findOne($area['zone']['id']);
@@ -330,7 +335,11 @@ class TripRequestController extends Controller
             }
             DB::commit();
 
-            $search_radius = $final->is_health_ride ? app(\Modules\TripManagement\Service\HealthRideService::class)->radiusKm() : ((double)get_cache('search_radius') ?? 5);
+            $search_radius = $final->is_health_ride ? app(\Modules\TripManagement\Service\HealthRideService::class)->radiusKm() : SearchSettings::maxKm($final->zone_id);
+            if ($request->trip_request_id) {
+                // A better price: everybody is asked again, from the nearest.
+                app(\Modules\TripManagement\Service\DriverSearch::class)->again($final);
+            }
             if ($final->is_health_ride) {
                 try {
                     \Modules\AdminModule\Entities\AdminNotification::create(['model' => 'trip_request', 'model_id' => $final->id, 'message' => 'Emergency ride requested, trip #' . $final->ref_id]);
@@ -409,11 +418,12 @@ class TripRequestController extends Controller
             ]), 403);
         }
         $parcel = $request->type == PARCEL;
-        $request->merge(collect($quote)->except(['distance', 'minutes'])->all());
+        $request->merge(collect($quote)->except(['distance', 'minutes', 'guessed'])->all());
         $request->merge([
             'estimated_fare' => $quote['estimated_fare'],
             'estimated_distance' => $quote['distance'],
             'estimated_time' => $quote['minutes'],
+            'route_estimated' => $quote['guessed'],
             'return_fee' => $parcel ? ($extra ? $quote['extra_return_fee'] : $quote['return_fee']) : 0,
             'cancellation_fee' => $parcel ? ($extra ? $quote['extra_cancellation_fee'] : $quote['cancellation_fee']) : 0,
         ]);
@@ -550,6 +560,8 @@ class TripRequestController extends Controller
         $area = RideArea::trip((float)$pickupCoordinates[0], (float)$pickupCoordinates[1], (float)$destinationCoordinates[0], (float)$destinationCoordinates[1], $user,
             $request->type == PARCEL ? 'parcel' : ($request->input('service') === 'move' ? 'move' : 'ride'));
         if (isset($area['problem'])) {
+            // Kept: where people want E-Ride and do not find it.
+            \App\Lib\AfterAnswer::run(fn() => DemandGaps::refused($area['problem']->getData(true), (float)$pickupCoordinates[0], (float)$pickupCoordinates[1], $request->type == PARCEL ? 'parcel' : 'ride', (string)auth('api')->id()));
             return $area['problem'];
         }
         $zone = $this->zoneService->findOne($area['zone']['id']);
@@ -649,7 +661,7 @@ class TripRequestController extends Controller
         }
 
         if (!($request->type == 'ride_request' && $request->input('service') === 'move')) {
-            FareQuote::keep((string)$user->id, $request, $estimatedFare);
+            FareQuote::keep((string)$user->id, $request, $estimatedFare, (bool)($getRoutes[0]['estimated'] ?? false));
         }
 
         $recentAddressData = [
@@ -760,21 +772,21 @@ class TripRequestController extends Controller
     }
 
 
+    /** Cars on the map around a point: the nearest ones heard of within the hour (else the others), never more than 40. */
     public function driversNearMe(Request $request): JsonResponse
     {
-        if (is_null($request->header('zoneId'))) {
-
-            return response()->json(responseFormatter(ZONE_404));
+        if (!is_numeric($request->latitude) || !is_numeric($request->longitude)) {
+            return response()->json(responseFormatter(constant: DEFAULT_200, content: []));
         }
-
-        $driverList = $this->tripRequestService->allNearestDrivers(
+        $zone = Cities::zoneAt($request->latitude, $request->longitude);
+        $drivers = $this->tripRequestService->allNearestDrivers(
             latitude: $request->latitude,
             longitude: $request->longitude,
-            zoneId: $request->header('zoneId'),
-            radius: (float)(get_cache('search_radius') ?? 5)
+            zoneId: $zone['id'] ?? null,
+            radius: SearchSettings::maxKm($zone['id'] ?? null)
         );
-        $lastLocationDriver = LastLocationResource::collection($driverList);
-        return response()->json(responseFormatter(constant: DEFAULT_200, content: $lastLocationDriver));
+        $lately = $drivers->filter(fn($d) => $d->updated_at?->gt(now()->subMinutes(SearchSettings::RECENT_MINUTES)));
+        return response()->json(responseFormatter(constant: DEFAULT_200, content: LastLocationResource::collection(($lately->isNotEmpty() ? $lately : $drivers)->take(40)->values())));
     }
 
     public function finalFareCalculation(Request $request): JsonResponse

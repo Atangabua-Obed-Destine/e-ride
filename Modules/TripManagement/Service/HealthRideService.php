@@ -23,7 +23,7 @@ class HealthRideService
     /** How far (km) a health request reaches: never less than the normal search radius. */
     public function radiusKm(): float
     {
-        $normal = (float)(get_cache('search_radius') ?? 5) ?: 5;
+        $normal = \Modules\TripManagement\Lib\SearchSettings::maxKm(null);
         $set = HealthRideSettings::all()['radius_km'];
         return $set > 0 ? max($set, $normal) : $normal * 2;
     }

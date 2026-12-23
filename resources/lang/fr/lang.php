@@ -7964,4 +7964,13 @@
   'Nobody sees the area before you open the city.' => 'Personne ne voit la zone avant l’ouverture de la ville.',
   'Buea and Limbe' => 'Buea et Limbé',
   'store_order_stuck' => 'Commande : le livreur n’avance pas',
+  'You are offline now' => 'Vous êtes hors ligne',
+  'E-Ride has not heard from your phone for a few hours. Open the app and go online to get requests.' => 'E-Ride n’a pas de nouvelles de votre téléphone depuis quelques heures. Ouvrez l’application et passez en ligne pour recevoir des demandes.',
+  'Riders are looking for you' => 'Des clients vous cherchent',
+  'People near {place} cannot find a driver right now. Go online to take them.' => 'Près de {place}, des clients ne trouvent pas de chauffeur. Passez en ligne pour les prendre.',
+  'You are in {city}' => 'Vous êtes à {city}',
+  'E-Ride is not open in {city} yet, so there are no requests here. They start again when you are back.' => 'E-Ride n’est pas encore ouvert à {city} : il n’y a pas de demandes ici. Elles reprennent à votre retour.',
+  'E-Ride is open in {city}. To work here, send the papers this city asks for in the app.' => 'E-Ride est ouvert à {city}. Pour travailler ici, envoyez dans l’application les papiers demandés par cette ville.',
+  'E-Ride is open in {city}: you get the requests around you.' => 'E-Ride est ouvert à {city} : vous recevez les demandes autour de vous.',
+  'To take trips in {city}, send the papers this city asks for first.' => 'Pour prendre des courses à {city}, envoyez d’abord les papiers demandés par cette ville.',
 );

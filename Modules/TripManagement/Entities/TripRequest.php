@@ -37,6 +37,7 @@ class TripRequest extends Model
         'vehicle_category_id',
         'vehicle_id',
         'zone_id',
+        'route_estimated',
         'area_id',
         'estimated_fare',
         'actual_fare',

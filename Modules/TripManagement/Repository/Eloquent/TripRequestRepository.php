@@ -569,6 +569,9 @@ class TripRequestRepository extends BaseRepository implements TripRequestReposit
                     });
                 }
             })
+            ->when(!empty($attributes['closed_areas']), fn($query) => $query->whereNotIn('zone_id', $attributes['closed_areas']))
+            // A store's delivery held for the riders it chose is hidden from the others.
+            ->tap(fn($query) => \Modules\TripManagement\Lib\TripReservation::visibleTo($query, auth('api')->id() ?? auth()->id()))
             ->whereDoesntHave('ignoredRequests', fn($query) => $query->where('user_id', auth()->id()))
             ->where(fn($query) => $query->where('vehicle_category_id', $attributes['vehicle_category_id'])
                 ->orWhereNull('vehicle_category_id')

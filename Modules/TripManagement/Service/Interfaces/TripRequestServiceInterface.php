@@ -50,7 +50,7 @@ interface TripRequestServiceInterface extends BaseServiceInterface
 
     public function makeRideRequest($request, $pickupCoordinates): mixed;
 
-    public function allNearestDrivers($latitude, $longitude, $zoneId, $radius = 5, $vehicleCategoryId = null): mixed;
+    public function allNearestDrivers($latitude, $longitude, $zoneId = null, $radius = 5, $vehicleCategoryId = null): mixed;
 
     public function validateDiscount($trip, $response, $tripId, $cuponId);
 

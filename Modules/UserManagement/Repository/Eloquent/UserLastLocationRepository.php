@@ -25,12 +25,16 @@ class UserLastLocationRepository extends BaseRepository implements UserLastLocat
         $currentTime = $availabilityAt->format('H:i:s');
 
         return $this->lastLocation
-            ->selectRaw("* ,( 6371 * acos(cos(radians(?)) * cos(radians(latitude)) * cos(radians(longitude)
-            - radians(?)) + sin(radians(?)) * sin(radians(latitude)))) AS distance",
+            ->selectRaw("* ,( 6371 * acos(least(1, cos(radians(?)) * cos(radians(latitude)) * cos(radians(longitude)
+            - radians(?)) + sin(radians(?)) * sin(radians(latitude))))) AS distance",
                 [$attributes['latitude'], $attributes['longitude'], $attributes['latitude']])
             ->where('type', 'driver')
-            ->where('zone_id', $attributes['zone_id'])
-            ->having('distance', '<', $attributes['radius'])
+            // By where they are, whatever area their phone names. The box first (an index), then the circle.
+            ->whereBetween('latitude', [(float)$attributes['latitude'] - $attributes['radius'] / 110.5, (float)$attributes['latitude'] + $attributes['radius'] / 110.5])
+            ->whereBetween('longitude', [(float)$attributes['longitude'] - $attributes['radius'] / 105, (float)$attributes['longitude'] + $attributes['radius'] / 105])
+            // Not heard of for hours: not there (Lib\SearchSettings).
+            ->where('updated_at', '>', now()->subHours(\Modules\TripManagement\Lib\SearchSettings::SILENT_HOURS))
+            ->having('distance', '<=', $attributes['radius'])
             ->with(['user.vehicle.category', 'driverDetails', 'user'])
             ->whereHas('user', fn($query) => $query->where('is_active', true))
             ->when(array_key_exists('driver_gender', $attributes),

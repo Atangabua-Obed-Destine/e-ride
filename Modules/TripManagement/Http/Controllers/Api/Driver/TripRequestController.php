@@ -534,11 +534,6 @@ class TripRequestController extends Controller
             return response()->json(responseFormatter(DEFAULT_400, errors: errorProcessor($validator)), 403);
         }
 
-        $zoneId = $request->header('zoneId');
-        if (empty($zoneId)) {
-            return response()->json(responseFormatter(ZONE_404));
-        }
-
         $user = $this->userService->findOneBy(
             criteria: ['id' => auth('api')->id()],
             relations: ['driverDetails', 'vehicle']
@@ -572,7 +567,6 @@ class TripRequestController extends Controller
         $maxParcel = businessConfig('maximum_parcel_request_accept_limit', DRIVER_SETTINGS);
         $parcelStatus = (bool)($maxParcel->value['status'] ?? false);
         $parcelLimit = (int)($maxParcel->value['limit'] ?? 0);
-        $searchRadius = (double)get_cache('search_radius') ?? 5;
 
         $location = $this->userLastLocationService->findOneBy(['user_id' => $user->id]);
         if (!$location || !$vehicle) {
@@ -581,8 +575,6 @@ class TripRequestController extends Controller
 
         $baseData = array_merge($validator->validated(), [
             'driver_locations' => $location,
-            'distance' => $searchRadius * 1000,
-            'zone_id' => $zoneId,
             'vehicle_category_id' => $vehicle->category_id,
             'ride_count' => $user->driverDetails->ride_count ?? 0,
             'parcel_count' => $user->driverDetails->parcel_count ?? 0,
@@ -1024,6 +1016,14 @@ class TripRequestController extends Controller
         }
         if ($trip->current_status !== PENDING) {
             return response()->json(responseFormatter(DRIVER_REQUEST_ACCEPT_TIMEOUT_408), 403);
+        }
+        // A city that asks its own papers of drivers.
+        if (!\Modules\UserManagement\Service\DriverPresence::mayWork((string)$user->id, $trip->zone_id)) {
+            return response()->json(responseFormatter(constant: [
+                'response_code' => 'city_papers_403',
+                'message' => translate(key: 'To take trips in {city}, send the papers this city asks for first.', replace: [
+                    'city' => \Modules\ZoneManagement\Lib\Cities::label(\Modules\ZoneManagement\Lib\Cities::ofZone($trip->zone_id), $user?->current_language_key) ?? ''], locale: $user?->current_language_key),
+            ]), 403);
         }
         // A store's delivery held for the riders it chose (an old notification, another phone).
         if (!\Modules\TripManagement\Lib\TripReservation::allows($trip, (string)$user->id)) {

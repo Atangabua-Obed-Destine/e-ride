@@ -7,6 +7,7 @@ use App\Events\DriverTripCancelledEvent;
 use Illuminate\Console\Command;
 use Modules\TripManagement\Entities\TempTripNotification;
 use Modules\TripManagement\Entities\TripRequest;
+use Modules\TripManagement\Service\DemandGaps;
 
 class CancelPendingTrips extends Command
 {
@@ -23,7 +24,7 @@ class CancelPendingTrips extends Command
         $activeMinutes = now()->subMinutes(get_cache('trip_request_active_time') ?? 10);
         $reverbConnected = checkReverbConnection();
 
-        TripRequest::with(['customer', 'tempNotifications.user'])
+        TripRequest::with(['customer', 'tempNotifications.user', 'coordinate'])
             ->whereIn('current_status', [PENDING])
             ->whereNull('scheduled_at')
             ->where('updated_at', '<', $activeMinutes)
@@ -39,6 +40,9 @@ class CancelPendingTrips extends Command
                         continue;
                     }
                     $trip->tripStatus()->update([CANCELLED => now()]);
+                    if ($at = $trip->coordinate?->pickup_coordinates) {
+                        DemandGaps::note(DemandGaps::NO_DRIVER, $at->latitude, $at->longitude, $trip->is_move ? 'move' : ($trip->type == PARCEL ? 'parcel' : 'ride'), (string)$trip->customer_id, null, null, $trip);
+                    }
                     $tripType = $trip->type == RIDE_REQUEST ? 'trip' : PARCEL;
                     $push = getNotification(key: $tripType . '_canceled', group: 'customer');
                     // A food or shop delivery: the order asks for another rider by itself

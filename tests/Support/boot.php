@@ -114,6 +114,21 @@ function testCategory(string $type = 'car'): Modules\VehicleManagement\Entities\
     return $made[$type];
 }
 
+/** An approved driver with a car, online, last heard of $minutesAgo minutes ago at this point. */
+function driverAt(string $name, float $lat, float $lng, int $minutesAgo = 0, ?string $categoryId = null, array $details = []): User
+{
+    $driver = person($name, 'driver', ['fcm_token' => 'test-' . Str::random(10)]);
+    DB::table('driver_details')->updateOrInsert(['user_id' => $driver->id], $details + ['is_online' => 1, 'availability_status' => 'available', 'ride_count' => 0, 'parcel_count' => 0, 'same_time_for_every_day' => 1,
+            'home_city_id' => Modules\ZoneManagement\Lib\Cities::at($lat, $lng)['id'] ?? null, 'is_paused' => 0]);
+    DB::table('driver_availability_schedules')->insert(['id' => (string)Str::uuid(), 'user_id' => $driver->id, 'day_of_week' => 0, 'start_time' => '00:00:00', 'end_time' => '23:59:59']);
+    $model = DB::table('vehicle_models')->first();
+    DB::table('vehicles')->insert(['id' => (string)Str::uuid(), 'ref_id' => random_int(900000, 999999), 'brand_id' => $model->brand_id ?? (string)Str::uuid(), 'model_id' => $model->id ?? (string)Str::uuid(), 'category_id' => $categoryId ?? testCategory()->id,
+        'licence_plate_number' => 'TS ' . random_int(100, 999) . ' XX', 'licence_expire_date' => '2030-01-01', 'vin_number' => '', 'transmission' => '', 'fuel_type' => 'petrol', 'ownership' => 'driver', 'driver_id' => $driver->id, 'documents' => '[]', 'is_active' => 1]);
+    DB::table('user_last_locations')->insert(['user_id' => $driver->id, 'type' => 'driver', 'latitude' => $lat, 'longitude' => $lng, 'zone_id' => Modules\ZoneManagement\Lib\Cities::zoneAt($lat, $lng)['id'] ?? null,
+        'city_id' => Modules\ZoneManagement\Lib\Cities::at($lat, $lng)['id'] ?? null, 'created_at' => now(), 'updated_at' => now()->subMinutes($minutesAgo)]);
+    return $driver->fresh();
+}
+
 function run(callable $tests): never
 {
     global $pass, $fail;

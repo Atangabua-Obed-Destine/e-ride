@@ -151,6 +151,10 @@ $app = Application::configure(basePath: dirname(__DIR__))
         // E-Ride ID Verified: documents past their expiry date stop counting.
         $schedule->call(fn() => app(\Modules\UserManagement\Service\IdVerificationService::class)->expireDue())->name('id-verifications:expire')->dailyAt('01:10')->withoutOverlapping(60);
         $job('trip-deposits:tick')->everyFifteenSeconds();
+        // Requests nobody took yet: the next nearest drivers are rung.
+        $job('driver-search:tick')->everyFifteenSeconds();
+        // Phones silent for hours go offline.
+        $schedule->call(fn() => app(\Modules\UserManagement\Service\DriverPresence::class)->dropSilent())->name('drivers:drop-silent')->everyTenMinutes()->withoutOverlapping(10);
         // Homes & spaces: the still-available policy, at 8:00 so reminders arrive in the morning.
         $job('listings:sweep')->dailyAt('08:00');
         $job('listings:visit-soon')->everyTenMinutes();
@@ -168,6 +172,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $job('eride:backup')->dailyAt('02:30');
         // Old notifications, temporary rows, expired codes and cache files: what grows without end.
         $job('eride:tidy')->dailyAt('03:40');
+        // How long roads really are and how fast trips go, per city, from its own trips.
+        $job('cities:learn')->dailyAt('04:10');
     })
     ->create();
 

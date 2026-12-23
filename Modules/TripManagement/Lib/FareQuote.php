@@ -21,7 +21,7 @@ class FareQuote
         'cancellation_fee', 'extra_return_fee', 'extra_cancellation_fee', 'extra_fare_amount', 'extra_fare_fee', 'surge_multiplier'];
 
     /** Keeps what the estimate answered. $estimates: one per vehicle, or the parcel's own. */
-    public static function keep(string $userId, $request, iterable $estimates): void
+    public static function keep(string $userId, $request, iterable $estimates, bool $guessed = false): void
     {
         $estimates = collect($estimates);
         $rows = $request->type === PARCEL ? ['parcel' => $estimates->all()] : $estimates->mapWithKeys(fn($e) => [(string)(((array)$e)['vehicle_category_id'] ?? '') => (array)$e])->all();
@@ -30,6 +30,8 @@ class FareQuote
             $fares[$key] = collect(self::FIELDS)->mapWithKeys(fn($f) => [$f => (float)($row[$f] ?? 0)])->all() + [
                 'distance' => (float)($row['estimated_distance'] ?? 0),
                 'minutes' => (float)($row['estimated_duration'] ?? 0),
+                // The distance was guessed (no map answered): cities:learn leaves such trips out.
+                'guessed' => $guessed,
             ];
         }
         $all = self::all($userId);

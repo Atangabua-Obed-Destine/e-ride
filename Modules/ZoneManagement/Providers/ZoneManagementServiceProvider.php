@@ -31,11 +31,15 @@ class ZoneManagementServiceProvider extends ServiceProvider
         $this->registerViews();
         $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/Migrations'));
         Zone::observe(ZoneObserver::class);
+        // A driver arrives in another city: told what E-Ride does there, once the answer has left.
+        \Illuminate\Support\Facades\Event::listen(\Modules\ZoneManagement\Events\DriverChangedCity::class, fn($e) => \App\Lib\AfterAnswer::run(
+            fn() => app(\Modules\UserManagement\Service\DriverPresence::class)->arrived($e->driverId, $e->cityId)));
         if ($this->app->runningInConsole()) {
             $this->commands([
                 \Modules\ZoneManagement\Console\SafetyTick::class,
                 \Modules\ZoneManagement\Console\CitiesSeed::class,
                 \Modules\ZoneManagement\Console\CitiesRetag::class,
+                \Modules\ZoneManagement\Console\CitiesLearn::class,
             ]);
         }
     }

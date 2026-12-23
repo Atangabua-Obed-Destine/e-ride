@@ -49,7 +49,7 @@ class HealthRideAdminController extends Controller
         ];
         $settings = HealthRideSettings::all();
         $radiusKm = $health->radiusKm();
-        $normalRadius = (float)(get_cache('search_radius') ?? 5);
+        $normalRadius = \Modules\TripManagement\Lib\SearchSettings::maxKm(null);
         return view('tripmanagement::admin.health-ride.index', compact('trips', 'stats', 'period', 'settings', 'radiusKm', 'normalRadius'));
     }
 

@@ -40,6 +40,9 @@ use Modules\TripManagement\Lib\HealthRideSettings;
 use Modules\UserManagement\Repository\UserRepositoryInterface;
 use Modules\UserManagement\Service\Interfaces\DriverDetailServiceInterface;
 use Modules\ZoneManagement\Repository\ZoneRepositoryInterface;
+use Modules\TripManagement\Lib\SearchSettings;
+use Modules\UserManagement\Service\DriverPresence;
+use Modules\ZoneManagement\Lib\Cities;
 
 class TripRequestService extends BaseService implements TripRequestServiceInterface
 {
@@ -921,7 +924,7 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
     }
 
 
-    public function allNearestDrivers($latitude, $longitude, $zoneId, $radius = 5, $vehicleCategoryId = null): mixed
+    public function allNearestDrivers($latitude, $longitude, $zoneId = null, $radius = 5, $vehicleCategoryId = null): mixed
     {
         /*
          * replace 6371000 with 6371 for kilometer and 3956 for miles
@@ -1645,22 +1648,21 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
 
     public function getPendingRide(array $data = []): mixed
     {
+        // By where the driver is, not by the area their phone names: every request that has
+        // reached this far (Service\DriverSearch), in cities where they may work.
         $criteria = [
-            'zone_id' => $data['zone_id'],
             'current_status' => PENDING,
             'is_notification_sent' => 1
         ];
         if (isset($data['no_more_regular_ride'])) {
             $criteria = array_merge($criteria, ['ride_request_type' => SCHEDULED]);
         }
-        $healthDistance = HealthRideSettings::enabled() ? app(HealthRideService::class)->radiusKm() * 1000 : 0;
-
+        $reach = SearchSettings::maxKm(Cities::zoneAt($data['driver_locations']->latitude, $data['driver_locations']->longitude)['id'] ?? null);
         $relations = [
             'driver.driverDetails' => [], 'customer' => [], 'ignoredRequests' => [], 'time' => [], 'fee' => [],
             'parcel' => [], 'parcelRefund' => [],
             'fare_biddings' => [['driver_id', '=', auth('api')->id()]],
-            // Health rides reach further (HealthRideService::radiusKm); whereHas below does the exact filtering.
-            'coordinate' => fn($query) => $query->distanceSphere('pickup_coordinates', $data['driver_locations'], max($data['distance'], $healthDistance)),
+            'coordinate' => [],
         ];
 
         $femaleOnlyRideServiceEnabled = (bool)(businessConfig('female_only_ride_service', TRIP_SETTINGS)?->value ?? false);
@@ -1670,15 +1672,11 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
 
         $whereHasRelations = [];
 
-        $whereHasRelations['coordinate'] = function ($query) use ($data, $healthDistance) {
-            if ($healthDistance <= $data['distance']) {
-                $query->distanceSphere('pickup_coordinates', $data['driver_locations'], $data['distance']);
-                return;
-            }
-            $query->where(fn($q) => $q->distanceSphere('pickup_coordinates', $data['driver_locations'], $data['distance'])
-                ->orWhere(fn($h) => $h->whereRaw('trip_requests.is_health_ride = 1')
-                    ->distanceSphere('pickup_coordinates', $data['driver_locations'], $healthDistance)));
-        };
+        $lat = (float)$data['driver_locations']->latitude;
+        $lng = (float)$data['driver_locations']->longitude;
+        $whereHasRelations['coordinate'] = fn($query) => $query->whereRaw(
+            'ST_Distance_Sphere(pickup_coordinates, POINT(?, ?)) <= COALESCE(trip_requests.search_km, ?) * 1000', [$lng, $lat, $reach]);
+        $data['closed_areas'] = DriverPresence::closedAreas((string)auth('api')->id());
         $orderBy = ['created_at' => 'desc'];
         $withAvgRelations = [['customerReceivedReviews', 'rating']];
         return $this->tripRequestRepository->getPendingRide(criteria: $criteria, relations: $relations, whereHasRelations: $whereHasRelations, withAvgRelations: $withAvgRelations, orderBy: $orderBy, attributes: $data);
@@ -2081,6 +2079,7 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
                 'surge_percentage' => $attributes['surge_multiplier'],
                 'rise_request_count' => $attributes['rise_request_count'] ?? 0,
                 'estimated_distance' => str_replace(',', '', $attributes['estimated_distance']) ?? null,
+                'route_estimated' => (bool)($attributes['route_estimated'] ?? false),
                 'payment_method' => $attributes['payment_method'] ?? null,
                 'note' => $attributes['note'] ?? null,
                 'pickup_note' => $attributes['pickup_note'] ?? null,

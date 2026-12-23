@@ -9,7 +9,9 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Modules\TripManagement\Entities\TempTripNotification;
+use Modules\TripManagement\Lib\SearchSettings;
 use Modules\TripManagement\Lib\TripReservation;
+use Modules\TripManagement\Service\DriverSearch;
 use Modules\TripManagement\Service\Interfaces\TripRequestServiceInterface;
 
 class ProcessPushNotifications implements ShouldQueue
@@ -37,11 +39,12 @@ class ProcessPushNotifications implements ShouldQueue
         try {
             $tripRequestService = app()->make(TripRequestServiceInterface::class);
 
-            $find_drivers = $tripRequestService->findNearestDrivers(
+            // Everybody who could take it, up to $km away.
+            $near = fn(float $km) => $tripRequestService->findNearestDrivers(
                 latitude: $this->trip->coordinate->pickup_coordinates->latitude,
                 longitude: $this->trip->coordinate->pickup_coordinates->longitude,
-                zoneId: $this->trip->zone_id,
-                radius: $this->radius,
+                zoneId: (string)$this->trip->zone_id,
+                radius: $km,
                 vehicleCategoryId: $this->trip->vehicle_category_id,
                 requestType: $this->trip->type,
                 rideRequestType: $this->trip->ride_request_type,
@@ -49,11 +52,17 @@ class ProcessPushNotifications implements ShouldQueue
                 femaleDriverOnly: (bool)($this->trip->is_female_driver_requested ?? false),
                 scheduledAt: $this->trip->scheduled_at
             );
-            $reverbConnected = checkReverbConnection();
+            $max = min((float)$this->radius ?: 15, 60);
+            // Held for the riders a shop chose: they are looked for everywhere near. Else this
+            // round's drivers, the nearest first (Service\DriverSearch).
+            $find_drivers = TripReservation::active($this->trip)
+                ? $near(max($max, SearchSettings::maxKm($this->trip->zone_id)))
+                : app(DriverSearch::class)->next($this->trip, $max, $near, $this->exceptDriverId);
 
-            if (empty($find_drivers)) {
+            if (count($find_drivers) === 0) {
                 return;
             }
+            $reverbConnected = checkReverbConnection();
 
             // A store's delivery held for the riders it chose: only they are rung.
             // "My riders first" opens to everyone at once when none of them is near.
@@ -65,6 +74,7 @@ class ProcessPushNotifications implements ShouldQueue
                     \Modules\TripManagement\Entities\TripRequest::whereKey($this->trip->id)->update(['reserved_for' => null, 'reserved_until' => null]);
                     $this->trip->reserved_for = null;
                     $this->trip->reserved_until = null;
+                    $find_drivers = app(DriverSearch::class)->next($this->trip, $max, $near, $this->exceptDriverId);
                 } else {
                     return;
                 }
@@ -173,7 +183,7 @@ class ProcessPushNotifications implements ShouldQueue
                 sendBatchDeviceNotification($deviceNotifications);
             }
 
-            if (!is_null(businessConfig('server_key', NOTIFICATION_SETTINGS))) {
+            if (!$this->skipNotified && !is_null(businessConfig('server_key', NOTIFICATION_SETTINGS))) {
                 try {
                     sendTopicNotification(
                         'admin_notification',
