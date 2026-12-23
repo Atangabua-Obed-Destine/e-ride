@@ -143,7 +143,7 @@
                                                 </div>
                                                 <div class="d-flex gap-3 flex-wrap">
                                                     <div class="upload-file d-flex custom" id="multi_image_picker">
-                                                        @foreach ($employee->identification_image as $index => $img)
+                                                        @foreach ($employee->identification_image ?? [] as $index => $img)
                                                             <div
                                                                 class="upload-file__img cmn_focus upload-file__img_banner spartan_item_wrapper mb-20"
                                                                 data-spartanindexrow="{{ $index + 100 }}">
@@ -210,6 +210,16 @@
                                 @endforelse
                             </select>
                         </div>
+                        <div class="bg-fafafa p-4 rounded mt-3">
+                            <label class="mb-1">{{ translate('Cities') }}</label>
+                            <div class="fs-12 text-muted mb-2">{{ translate('A manager of some cities sees and changes only what is in them. Leave empty for head office: every city.') }}</div>
+                            <select name="cities[]" class="form-control js-select cmn_focus" multiple data-placeholder="{{ translate('Every city') }}">
+                                @foreach(\Modules\ZoneManagement\Lib\AdminCity::choices(auth()->user()) as $c)
+                                    <option value="{{ $c['id'] }}" {{ in_array($c['id'], \Modules\ZoneManagement\Lib\AdminCity::cityIdsOf($employee)) ? 'selected' : '' }}>{{ $c['name'] }}</option>
+                                @endforeach
+                            </select>
+                            <input type="hidden" name="cities_shown" value="1">
+                        </div>
                         <div id="roles">
                             @include('usermanagement::admin.employee.partials._employee_roles', ['employee' => $employee])
                         </div>
@@ -263,7 +273,7 @@
     </div>
 
     <!-- End Main Content -->
-    <input type="hidden" id="existingValue" value="{{count($employee->identification_image)}}">
+    <input type="hidden" id="existingValue" value="{{count($employee->identification_image ?? [])}}">
 @endsection
 
 @push('script')

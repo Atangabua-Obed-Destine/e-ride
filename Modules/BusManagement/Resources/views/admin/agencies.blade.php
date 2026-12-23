@@ -72,7 +72,7 @@
 
         <div class="card mb-3">
             <div class="card-header d-flex flex-wrap align-items-center gap-2">
-                <h5 class="mb-0 flex-grow-1">{{ translate('Bus agencies on Google near Bamenda') }}</h5>
+                <h5 class="mb-0 flex-grow-1">{{ translate(key: 'Bus agencies on Google near {city}', replace: ['city' => \Modules\ZoneManagement\Lib\AdminCity::name()]) }}</h5>
                 <form method="GET" class="d-flex gap-2 align-items-center">
                     <input type="hidden" name="load" value="1">
                     <input type="number" step="any" name="latitude" class="form-control form-control-sm" style="width:120px" value="{{ $lat }}" aria-label="{{ translate('Latitude') }}">

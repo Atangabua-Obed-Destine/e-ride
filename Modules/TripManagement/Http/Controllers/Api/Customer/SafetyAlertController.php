@@ -42,15 +42,8 @@ class SafetyAlertController extends Controller
         if (!$safetyAlert) {
             $this->safetyAlertService->create(data: $request->all());
             $data = $this->safetyAlertService->findOneBy(criteria: ['trip_request_id' => $request->trip_request_id], relations: ['trip'], whereHasRelations: $whereHasRelations);
-            sendTopicNotification(
-                topic: 'admin_safety_alert_notification',
-                title: translate('new_safety_alert'),
-                description: translate('you_have_new_safety_alert'),
-                type: 'customer',
-                sentBy: auth('api')->user()?->id,
-                tripReferenceId: $data?->trip?->ref_id,
-                route: $this->safetyAlertService->safetyAlertLatestUserRoute()
-            );
+            \App\Lib\StaffAlert::ring(\App\Lib\StaffAlert::cityOf($data?->trip), translate('new_safety_alert'), translate('you_have_new_safety_alert'),
+                type: 'customer', sentBy: auth('api')->user()?->id, tripRef: $data?->trip?->ref_id, route: $this->safetyAlertService->safetyAlertLatestUserRoute());
             $safetyAlertData = new SafetyAlertResource($data);
             return response()->json(responseFormatter(SAFETY_ALERT_STORE_200, $safetyAlertData));
         }
@@ -71,15 +64,8 @@ class SafetyAlertController extends Controller
         }
         $safetyAlert->increment('number_of_alert');
         $safetyAlertData = new SafetyAlertResource($safetyAlert);
-        sendTopicNotification(
-            topic: 'admin_safety_alert_notification',
-            title: translate('new_safety_alert'),
-            description: translate('you_have_new_safety_alert'),
-            type: 'customer',
-            sentBy: auth('api')->user()?->id,
-            tripReferenceId: $safetyAlert?->trip?->ref_id,
-            route: $this->safetyAlertService->safetyAlertLatestUserRoute()
-        );
+        \App\Lib\StaffAlert::ring(\App\Lib\StaffAlert::cityOf($safetyAlert?->trip), translate('new_safety_alert'), translate('you_have_new_safety_alert'),
+                type: 'customer', sentBy: auth('api')->user()?->id, tripRef: $safetyAlert?->trip?->ref_id, route: $this->safetyAlertService->safetyAlertLatestUserRoute());
 
         return response()->json(responseFormatter(SAFETY_ALERT_RESEND_200, $safetyAlertData));
     }

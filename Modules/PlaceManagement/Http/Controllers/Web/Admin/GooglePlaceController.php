@@ -26,8 +26,8 @@ class GooglePlaceController extends Controller
             'latitude' => 'nullable|numeric|between:-90,90',
             'longitude' => 'nullable|numeric|between:-180,180',
         ]);
-        $lat = (float)($data['latitude'] ?? 5.9597);
-        $lng = (float)($data['longitude'] ?? 10.1460);
+        $lat = (float)($data['latitude'] ?? \Modules\ZoneManagement\Lib\AdminCity::centre()[0]);
+        $lng = (float)($data['longitude'] ?? \Modules\ZoneManagement\Lib\AdminCity::centre()[1]);
         $categories = PlaceCategory::orderBy('sort')->orderBy('name')->get();
         $explore = $categories->firstWhere('key', $request->query('explore'))?->key ?? 'stay';
         // A search costs money, so it only runs when the admin asks for it.

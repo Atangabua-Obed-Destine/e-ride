@@ -37,8 +37,8 @@ class BusAdminController extends Controller
         $openDepartures = BusDeparture::whereIn('status', BusDeparture::OPEN)->where('date', '>=', today())->whereNotNull('vehicle_id')
             ->selectRaw('agency_id, count(*) as n')->groupBy('agency_id')->pluck('n', 'agency_id');
         // A Google search costs money: it only runs when the admin asks.
-        $lat = (float)$request->query('latitude', 5.9597);
-        $lng = (float)$request->query('longitude', 10.1460);
+        $lat = (float)$request->query('latitude', \Modules\ZoneManagement\Lib\AdminCity::centre()[0]);
+        $lng = (float)$request->query('longitude', \Modules\ZoneManagement\Lib\AdminCity::centre()[1]);
         $google = $request->boolean('load') ? $this->places->googlePreview($lat, $lng, 'bus') : false;
         $known = $agencies->pluck('id', 'google_place_id');
         $settings = BusSettings::all();

@@ -292,7 +292,7 @@
         }));
 
         function initSafetyMap() {
-            const centre = safetyAreas.find(a => a.latitude) || safetyReports[0] || {latitude: 5.9597, longitude: 10.1460};
+            const centre = safetyAreas.find(a => a.latitude) || safetyReports[0] || {latitude: {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[0] }}, longitude: {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[1] }}};
             const map = new google.maps.Map(document.getElementById('safety-map'), {
                 center: {lat: Number(centre.latitude ?? centre.lat), lng: Number(centre.longitude ?? centre.lng)}, zoom: 13, mapTypeControl: false, streetViewControl: false,
             });

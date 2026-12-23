@@ -561,8 +561,8 @@
 
         function initialize() {
             let myLatlng = {
-                lat: 5.9631,
-                lng: 10.1591
+                lat: {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[0] }},
+                lng: {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[1] }}
             };
 
             let myOptions = {

@@ -17,7 +17,7 @@ class AfterAnswer
     {
         $safe = function () use ($work) {
             try {
-                $work();
+                \Modules\ZoneManagement\Lib\AdminCity::without($work);
             } catch (Throwable $e) {
                 Log::warning('After the answer: ' . $e->getMessage(), ['at' => basename($e->getFile()) . ':' . $e->getLine()]);
             }

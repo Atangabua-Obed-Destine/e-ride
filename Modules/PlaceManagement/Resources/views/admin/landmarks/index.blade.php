@@ -8,7 +8,7 @@
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
                 <div>
                     <h2 class="fs-22 mb-1">{{ translate('Landmarks') }}</h2>
-                    <p class="fs-12 text-muted mb-0">{{ translate('The places Bamenda people give directions by. In the app place search they come first, before Google, and the most used ones show before anything is typed. Drop fares are set between landmarks.') }}</p>
+                    <p class="fs-12 text-muted mb-0">{{ translate('The places people give directions by. In the app place search they come first, before Google, and the most used ones show before anything is typed. Drop fares are set between landmarks.') }}</p>
                 </div>
                 @if(!$settings['landmarks_enabled'])
                     <span class="badge bg-warning text-dark fs-12">{{ translate('Off: turn it on in Settings') }}</span>
@@ -43,7 +43,7 @@
                                 <tbody>
                                 @forelse($list as $l)
                                     <tr>
-                                        <td><b>{{ $l->name }}</b>@if($l->place_id)<div class="fs-11 text-muted">{{ translate('From Explore Bamenda') }}</div>@endif</td>
+                                        <td><b>{{ $l->name }}</b>@if($l->place_id)<div class="fs-11 text-muted">{{ translate('From Explore') }}</div>@endif</td>
                                         <td class="text-muted">{{ implode(', ', $l->aliasList()) ?: '-' }}</td>
                                         <td>{{ $l->area ?: '-' }}</td>
                                         <td class="text-center">{{ $l->uses }}</td>
@@ -56,7 +56,7 @@
                                         </td>
                                     </tr>
                                 @empty
-                                    <tr><td colspan="5" class="text-center text-muted py-4">{{ translate('No landmarks yet. Add one with the form, or bring in the Explore Bamenda places.') }}</td></tr>
+                                    <tr><td colspan="5" class="text-center text-muted py-4">{{ translate('No landmarks yet. Add one with the form, or bring in the Explore places.') }}</td></tr>
                                 @endforelse
                                 </tbody>
                             </table>
@@ -105,8 +105,8 @@
                         @endif
 
                         <div class="card mb-3"><div class="card-body">
-                            <h5 class="mb-1">{{ translate('Explore Bamenda places') }}</h5>
-                            <p class="fs-12 text-muted">{{ translate('Add every verified Explore Bamenda place as a landmark. Places already added are skipped.') }}</p>
+                            <h5 class="mb-1">{{ translate('Explore places') }}</h5>
+                            <p class="fs-12 text-muted">{{ translate('Add every verified Explore place as a landmark. Places already added are skipped.') }}</p>
                             <form action="{{ route('admin.landmark.import') }}" method="POST">@csrf<button class="btn btn-outline-primary w-100">{{ translate('Add them as landmarks') }}</button></form>
                         </div></div>
 
@@ -141,7 +141,7 @@
             const points = @json($mapPoints);
             const editing = @json($edit ? ['id' => $edit->id, 'lat' => $edit->latitude, 'lng' => $edit->longitude] : null);
             const lat = document.getElementById('lm-lat'), lng = document.getElementById('lm-lng');
-            const center = editing ? {lat: editing.lat, lng: editing.lng} : (points.length ? {lat: points[0].lat, lng: points[0].lng} : {lat: 5.9631, lng: 10.1591});
+            const center = editing ? {lat: editing.lat, lng: editing.lng} : (points.length ? {lat: points[0].lat, lng: points[0].lng} : {lat: {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[0] }}, lng: {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[1] }}});
             const map = new google.maps.Map(document.getElementById('landmark-map'), {center, zoom: editing ? 16 : 13, streetViewControl: false, mapTypeControl: false});
             points.filter(p => !editing || p.id !== editing.id).forEach(p => new google.maps.Marker({
                 position: {lat: p.lat, lng: p.lng}, map, title: p.name,

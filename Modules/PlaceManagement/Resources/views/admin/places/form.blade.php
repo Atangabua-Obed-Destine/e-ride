@@ -4,8 +4,8 @@
 
 @section('content')
     @php($mapKey = businessConfig(GOOGLE_MAP_API)?->value['map_api_key'] ?? null)
-    @php($lat = old('latitude', $place->latitude ?? 5.9597))
-    @php($lng = old('longitude', $place->longitude ?? 10.1460))
+    @php($lat = old('latitude', $place->latitude ?? \Modules\ZoneManagement\Lib\AdminCity::centre()[0]))
+    @php($lng = old('longitude', $place->longitude ?? \Modules\ZoneManagement\Lib\AdminCity::centre()[1]))
     @php($amenities = old('amenities', $place->amenities ?? []))
     @php($photoBase = dynamicStorage('storage/app/public/place/photo'))
     <div class="main-content">
@@ -392,7 +392,7 @@
         <script>
             (function () {
                 var lat = document.getElementById('place-lat'), lng = document.getElementById('place-lng');
-                var start = {lat: parseFloat(lat.value) || 5.9597, lng: parseFloat(lng.value) || 10.1460};
+                var start = {lat: parseFloat(lat.value) || {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[0] }}, lng: parseFloat(lng.value) || {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[1] }}};
                 var map = new google.maps.Map(document.getElementById('place-map'), {center: start, zoom: 16, streetViewControl: false, mapTypeControl: false});
                 var pin = new google.maps.Marker({position: start, map: map, draggable: true});
                 function set(p) { lat.value = p.lat().toFixed(7); lng.value = p.lng().toFixed(7); }

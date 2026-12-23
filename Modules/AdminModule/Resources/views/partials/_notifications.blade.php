@@ -30,6 +30,10 @@
                    href="{{route('admin.lost-item.index', ['tab' => 'support'])}}"
                @elseif($notification->model == 'trip_report')
                    href="{{route('admin.driver-report.index', ['status' => 'open'])}}"
+               @elseif(in_array($notification->model, ['demand_gap', 'city']) && Route::has('admin.cities.show'))
+                   href="{{route('admin.cities.show', ['city' => $notification->model_id])}}"
+               @elseif($notification->model == 'driver_permit' && Route::has('admin.cities.papers'))
+                   href="{{route('admin.cities.papers')}}"
                @elseif($notification->model == 'store_order' && Route::has('admin.store-order.show'))
                    href="{{route('admin.store-order.show', ['order' => $notification->model_id])}}"
                @endif

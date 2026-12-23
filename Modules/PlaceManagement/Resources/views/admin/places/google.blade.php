@@ -7,7 +7,7 @@
     <div class="main-content">
         <div class="container-fluid">
             <div class="mb-3">
-                <h2 class="fs-22 mb-1">{{ translate('Explore_Bamenda') }}</h2>
+                <h2 class="fs-22 mb-1">{{ translate('Explore') }}</h2>
                 <p class="fs-12 text-muted mb-0">{{ translate('What customers see from Google around a point, per category. Hide results that are closed or in the wrong category, and turn the good ones into verified listings.') }}</p>
             </div>
 
@@ -192,7 +192,7 @@
         <script>
             (function () {
                 var lat = document.getElementById('preview-lat'), lng = document.getElementById('preview-lng');
-                var start = {lat: parseFloat(lat.value) || 5.9597, lng: parseFloat(lng.value) || 10.1460};
+                var start = {lat: parseFloat(lat.value) || {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[0] }}, lng: parseFloat(lng.value) || {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[1] }}};
                 var map = new google.maps.Map(document.getElementById('preview-map'), {center: start, zoom: 13, streetViewControl: false, mapTypeControl: false});
                 var pin = new google.maps.Marker({position: start, map: map, draggable: true});
                 var circle = new google.maps.Circle({map: map, center: start, radius: {{ (float)$settings['radius_km'] * 1000 }}, strokeColor: '#C8102E', strokeOpacity: 0.6, strokeWeight: 1, fillColor: '#C8102E', fillOpacity: 0.06, clickable: false});

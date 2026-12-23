@@ -5,6 +5,7 @@ namespace Modules\AdminModule\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Modules\AdminModule\Lib\AdminGate;
+use Modules\ZoneManagement\Lib\AdminCity;
 
 class AdminMiddleware
 {
@@ -30,6 +31,14 @@ class AdminMiddleware
         if ($user->user_type !== 'super-admin'
             && !AdminGate::allows($request->path(), !in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true))) {
             abort(403, translate('Your account cannot open this page. Ask head office for access.'));
+        }
+        // One city at a time: always for its manager, by choice (top bar) for head office.
+        AdminCity::start($user, $request);
+        if (AdminCity::isManager() && !AdminGate::inCity($request->path())) {
+            abort(403, translate('This page is for head office: it is about every city.'));
+        }
+        if (!AdminCity::mayAsk($request)) {
+            abort(404);
         }
         return $next($request);
     }

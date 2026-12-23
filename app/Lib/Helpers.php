@@ -69,7 +69,7 @@ if (!function_exists('translate')) {
                 // write the language file, the failed write used to throw, and
                 // the catch below returned the raw "lang.<key>" text that users
                 // then saw in push notifications.
-                if (is_writable($langFilePath)) {
+                if (!defined('KEEP_LANGUAGE_FILES') && is_writable($langFilePath)) {
                     $exported = "<?php return " . var_export($translations, true) . ";";
                     @file_put_contents($langFilePath, $exported);
                 }

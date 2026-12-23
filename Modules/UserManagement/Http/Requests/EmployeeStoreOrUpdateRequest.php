@@ -50,7 +50,10 @@ class EmployeeStoreOrUpdateRequest extends FormRequest
             ],
             'role_id' => 'required',
             'address' => 'required',
-            'permission' => 'array|required'
+            'permission' => 'array|required',
+            'cities' => 'nullable|array',
+            'cities.*' => 'integer|exists:cities,id',
+            'cities_shown' => 'nullable',
         ];
     }
 

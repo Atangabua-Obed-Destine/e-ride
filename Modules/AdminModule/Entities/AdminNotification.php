@@ -23,6 +23,7 @@ class AdminNotification extends Model
         'model_id',
         'message',
         'is_seen',
+        'city_id',
     ];
 
     /**
@@ -33,6 +34,14 @@ class AdminNotification extends Model
     protected $casts = [
         'is_seen' => 'boolean',
     ];
+
+    /** Each note knows its city, so that city's manager sees it too. */
+    protected static function booted(): void
+    {
+        static::creating(function (self $n) {
+            $n->city_id ??= \Modules\AdminModule\Lib\NoteCity::of((string)$n->model, (string)$n->model_id);
+        });
+    }
 
     protected static function newFactory()
     {

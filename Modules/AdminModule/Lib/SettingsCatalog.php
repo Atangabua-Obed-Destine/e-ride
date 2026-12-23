@@ -23,6 +23,8 @@ class SettingsCatalog
             ['key' => 'start', 'title' => 'Start here', 'about' => 'Who you are and what the apps show first.', 'cards' => [
                 ['title' => 'Business information', 'route' => 'admin.business.setup.info.index', 'icon' => 'bi-briefcase', 'gate' => 'business',
                     'about' => 'Name, logo, contact, currency, time zone, maintenance mode.', 'when' => 'Once at launch, and when contact details change.', 'status' => 'business_info'],
+                ['title' => 'Cities', 'route' => 'admin.cities.index', 'icon' => 'bi-buildings', 'gate' => 'zone',
+                    'about' => 'Open a city step by step, and what each city does its own way: how far drivers are searched, support line, services, driver papers.', 'when' => 'Before E-Ride starts in a new city.'],
                 ['title' => 'Zones', 'route' => 'admin.zone.index', 'icon' => 'bi-map', 'gate' => 'zone',
                     'about' => 'The areas E-Ride serves. Fares, drivers and services all work per zone.', 'when' => 'Before opening a new town or neighbourhood.', 'status' => 'zones'],
                 ['title' => 'App versions', 'route' => 'admin.business.app-version-setup.index', 'icon' => 'bi-phone', 'gate' => 'business',
@@ -152,7 +154,8 @@ class SettingsCatalog
         foreach (self::groups() as $group) {
             $cards = [];
             foreach ($group['cards'] as $card) {
-                if (!AdminNav::allowed($card['gate'] ?? null) || !Route::has($card['route'])) {
+                if (!AdminNav::allowed($card['gate'] ?? null) || !Route::has($card['route'])
+                    || (\Modules\ZoneManagement\Lib\AdminCity::isManager() && !AdminGate::inCity(route($card['route'], $card['params'] ?? [])))) {
                     continue;
                 }
                 try {

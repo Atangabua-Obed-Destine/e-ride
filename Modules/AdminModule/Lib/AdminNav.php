@@ -6,6 +6,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Facades\Route;
 use Throwable;
+use Modules\ZoneManagement\Lib\AdminCity;
 
 /**
  * The admin panel's map: every page, grouped by business area, with who may see it.
@@ -64,6 +65,7 @@ class AdminNav
                 ['title' => 'Safety alerts', 'route' => 'admin.safety-alert.index', 'params' => ['customer'], 'icon' => 'bi-shield-fill-check', 'gate' => $trip, 'active' => ['admin/safety-alert/*'], 'words' => 'sos solved'],
                 ['title' => 'Driver reports', 'route' => 'admin.driver-report.index', 'icon' => 'bi-flag', 'gate' => $trip, 'active' => ['admin/driver-report*'], 'badge' => 'driver_reports', 'words' => 'complaints'],
                 ['title' => 'Lost & found', 'route' => 'admin.lost-item.index', 'icon' => 'bi-bag-check', 'gate' => $trip, 'active' => ['admin/lost-items*'], 'badge' => 'lost_items', 'words' => 'forgotten items'],
+                ['title' => 'Cities', 'route' => 'admin.cities.index', 'icon' => 'bi-buildings', 'gate' => 'zone', 'active' => ['admin/cities*'], 'words' => 'open a city town launch compare waiting list papers buea douala yaounde'],
                 ['title' => 'Zones', 'route' => 'admin.zone.index', 'icon' => 'bi-map', 'gate' => 'zone', 'active' => ['admin/zone', 'admin/zone/*'], 'words' => 'areas cities coverage'],
                 ['title' => 'Safety map', 'route' => 'admin.safety.index', 'icon' => 'bi-shield-exclamation', 'gate' => 'zone', 'active' => ['admin/safety*'], 'badge' => 'safety_areas', 'words' => 'danger areas'],
                 ['title' => 'Parcel types', 'icon' => 'bi-box-seam', 'gate' => 'parcel', 'active' => ['admin/parcel/attribute/*'], 'children' => [
@@ -278,6 +280,9 @@ class AdminNav
                 } catch (Throwable) {
                     continue;
                 }
+                if (AdminCity::isManager() && !AdminGate::inCity($url)) {
+                    continue;
+                }
                 $words = translate($card['title']) . ' ' . translate($card['about'] ?? '') . ' ' . $card['title'] . ' ' . ($card['about'] ?? '');
                 if (isset($byUrl[$url])) {
                     $out[$byUrl[$url]]['w'] = trim($out[$byUrl[$url]]['w'] . ' ' . $words);
@@ -316,7 +321,7 @@ class AdminNav
         }
         $count = 0;
         try {
-            $count = (int)cache()->remember('admin_nav_badge_' . $key, 60, fn() => self::count($key));
+            $count = (int)cache()->remember('admin_nav_badge_' . $key . AdminCity::key(), 60, fn() => self::count($key));
         } catch (Throwable) {
         }
         return self::$badgeCache[$key] = $count;
@@ -354,6 +359,9 @@ class AdminNav
         try {
             $item['url'] = route($item['route'], $item['params'] ?? []);
         } catch (Throwable) {
+            return null;
+        }
+        if (AdminCity::isManager() && !AdminGate::inCity($item['url'])) {
             return null;
         }
         $item['is_active'] = self::is($item['active'] ?? []);

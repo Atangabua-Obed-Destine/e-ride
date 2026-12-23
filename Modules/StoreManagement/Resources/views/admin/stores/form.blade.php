@@ -4,8 +4,8 @@
 
 @section('content')
     @php($mapKey = businessConfig(GOOGLE_MAP_API)?->value['map_api_key'] ?? null)
-    @php($lat = old('latitude', $store->latitude ?? 5.9631))
-    @php($lng = old('longitude', $store->longitude ?? 10.1591))
+    @php($lat = old('latitude', $store->latitude ?? \Modules\ZoneManagement\Lib\AdminCity::centre()[0]))
+    @php($lng = old('longitude', $store->longitude ?? \Modules\ZoneManagement\Lib\AdminCity::centre()[1]))
     <div class="main-content">
         <div class="container-fluid">
             <div class="d-flex align-items-center gap-2 mb-3">
@@ -244,7 +244,7 @@
         <script>
             (function () {
                 var lat = document.getElementById('store-lat'), lng = document.getElementById('store-lng');
-                var start = {lat: parseFloat(lat.value) || 5.9631, lng: parseFloat(lng.value) || 10.1591};
+                var start = {lat: parseFloat(lat.value) || {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[0] }}, lng: parseFloat(lng.value) || {{ \Modules\ZoneManagement\Lib\AdminCity::centre()[1] }}};
                 var map = new google.maps.Map(document.getElementById('store-map'), {center: start, zoom: 15, streetViewControl: false, mapTypeControl: false});
                 var pin = new google.maps.Marker({position: start, map: map, draggable: true});
                 function set(p) { lat.value = p.lat().toFixed(7); lng.value = p.lng().toFixed(7); }

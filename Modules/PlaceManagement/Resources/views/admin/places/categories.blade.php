@@ -7,7 +7,7 @@
     <div class="main-content">
         <div class="container-fluid">
             <div class="mb-3">
-                <h2 class="fs-22 mb-1">{{ translate('Explore_Bamenda') }}</h2>
+                <h2 class="fs-22 mb-1">{{ translate('Explore') }}</h2>
                 <p class="fs-12 text-muted mb-0">{{ translate('The categories customers can explore. Each one lists your verified places first, then nearby places from Google of the types below.') }}</p>
             </div>
 

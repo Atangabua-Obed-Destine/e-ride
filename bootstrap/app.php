@@ -174,6 +174,9 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $job('eride:tidy')->dailyAt('03:40');
         // How long roads really are and how fast trips go, per city, from its own trips.
         $job('cities:learn')->dailyAt('04:10');
+        // A rehearsal asked for on a city's page: in a process of its own, it makes real requests as a tester.
+        $schedule->command('city:rehearse --waiting')->everyFifteenSeconds()->withoutOverlapping(5)->runInBackground()
+            ->when(fn() => \Modules\ZoneManagement\Console\CityRehearse::waiting()->isNotEmpty());
     })
     ->create();
 

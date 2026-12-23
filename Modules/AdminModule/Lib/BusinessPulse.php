@@ -6,6 +6,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Throwable;
+use Modules\ZoneManagement\Lib\AdminCity;
 
 /**
  * How the business is moving, end to end: every service today, over the last 7 days and
@@ -60,7 +61,7 @@ class BusinessPulse
         $cards[] = ['key' => 'money', 'title' => 'E-Ride earned', 'icon' => 'bi-cash-stack', 'gate' => ['transaction_view', 'transaction_export'], 'route' => 'admin.report.earning', 'metrics' => [
             $m('Trip commission', fn($r) => \Modules\TripManagement\Entities\TripRequestFee::whereHas('tripRequest', fn($q) => $q->where('payment_status', PAID)->whereBetween('updated_at', $r))
                 ->where(fn($q) => $q->whereNull('cancelled_by')->orWhere('cancelled_by', 'customer'))->sum('admin_commission'), true),
-            $m('Move booking fees', fn($r) => DB::table('transactions')->where('attribute', 'move_booking_fee')->whereBetween('created_at', $r)->sum('credit'), true),
+            $m('Move booking fees', fn($r) => \Modules\TransactionManagement\Entities\Transaction::where('attribute', 'move_booking_fee')->whereBetween('created_at', $r)->sum('credit'), true),
             $m('Bus commission', fn($r) => \Modules\BusManagement\Entities\BusBooking::where('status', 'paid')->whereBetween('paid_at', $r)->sum('commission'), true),
             $m('Homes fees', fn($r) => \Modules\PlaceManagement\Entities\ListingReservation::whereNotNull('paid_at')->whereBetween('paid_at', $r)->sum('fee'), true),
         ]];
@@ -122,7 +123,8 @@ class BusinessPulse
     public static function snapshot(): array
     {
         $data = self::cached('overview', fn() => self::computeOverview());
-        $data['cards'] = array_values(array_filter($data['cards'] ?? [], fn($c) => AdminNav::allowed($c['gate'] ?? null)));
+        $data['cards'] = array_values(array_filter($data['cards'] ?? [], fn($c) => AdminNav::allowed($c['gate'] ?? null)
+            && (!AdminCity::isManager() || !isset($c['route']) || (Route::has($c['route']) && AdminGate::inCity(route($c['route'], $c['params'] ?? []))))));
         foreach ($data['cards'] as &$card) {
             $card['url'] = isset($card['route']) && Route::has($card['route']) ? route($card['route'], $card['params'] ?? []) : null;
         }
@@ -143,6 +145,9 @@ class BusinessPulse
             try {
                 $item['url'] = route($item['route'], $item['params'] ?? []);
             } catch (Throwable) {
+                continue;
+            }
+            if (AdminCity::isManager() && !AdminGate::inCity($item['url'])) {
                 continue;
             }
             $out[] = $item;
@@ -265,6 +270,8 @@ class BusinessPulse
 
     private static function cached(string $key, callable $fn): array
     {
+        // Each city looks at its own numbers.
+        $key .= AdminCity::key();
         if (isset(self::$memo[$key])) {
             return self::$memo[$key];
         }

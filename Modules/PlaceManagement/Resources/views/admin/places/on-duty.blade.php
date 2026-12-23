@@ -6,7 +6,7 @@
     <div class="main-content">
         <div class="container-fluid" style="max-width: 900px">
             <div class="mb-3">
-                <h2 class="fs-22 mb-1">{{ translate('Explore_Bamenda') }}</h2>
+                <h2 class="fs-22 mb-1">{{ translate('Explore') }}</h2>
                 <p class="fs-12 text-muted mb-0">{{ translate('Each week, tick the pharmacies on the official on-duty (garde) rota and set the dates. Customers see them first under Pharmacies, marked On duty. When the end date passes they disappear on their own, so an old list is never shown.') }}</p>
             </div>
 

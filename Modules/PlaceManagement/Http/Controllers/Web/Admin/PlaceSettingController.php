@@ -42,7 +42,7 @@ class PlaceSettingController extends Controller
         updateBusinessSetting(keyName: 'explore_label', settingType: PLACE_SETTINGS, value: trim($data['explore_label']));
         updateBusinessSetting(keyName: 'explore_emergency_note', settingType: PLACE_SETTINGS, value: trim((string)($data['emergency_note'] ?? '')));
         Cache::forget(CACHE_BUSINESS_SETTINGS);
-        Toastr::success(translate('Explore Bamenda settings saved'));
+        Toastr::success(translate('Explore settings saved'));
         return back();
     }
 }

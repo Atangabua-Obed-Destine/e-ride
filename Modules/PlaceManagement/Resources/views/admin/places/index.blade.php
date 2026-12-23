@@ -1,13 +1,13 @@
 @extends('adminmodule::layouts.master')
 
-@section('title', translate('Explore_Bamenda'))
+@section('title', translate('Explore'))
 
 @section('content')
     <div class="main-content">
         <div class="container-fluid">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
                 <div>
-                    <h2 class="fs-22 mb-1">{{ translate('Explore_Bamenda') }}</h2>
+                    <h2 class="fs-22 mb-1">{{ translate('Explore') }}</h2>
                     <p class="fs-12 text-muted mb-0">{{ translate('Places E-Ride has checked. They appear first in their category in the app, with your photos, contacts and a Verified badge. Nearby places from Google appear below them.') }}</p>
                 </div>
                 @can('place_add')

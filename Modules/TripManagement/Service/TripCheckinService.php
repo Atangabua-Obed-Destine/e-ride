@@ -197,8 +197,8 @@ class TripCheckinService
             ]);
         }
         $checkin->update(['escalated_at' => $now, 'safety_alert_id' => $alert->id]);
-        $this->safely(fn() => sendTopicNotification(topic: 'admin_safety_alert_notification', title: translate('new_safety_alert'),
-            description: translate($reason), type: 'customer', sentBy: $trip->customer_id, tripReferenceId: $trip->ref_id,
+        $this->safely(fn() => \App\Lib\StaffAlert::ring(\App\Lib\StaffAlert::cityOf($trip), translate('new_safety_alert'),
+            translate($reason), type: 'customer', sentBy: $trip->customer_id, tripRef: $trip->ref_id,
             route: route('admin.safety-alert.index', ['type' => 'customer'])));
         $this->tellContacts($trip, $contacts, 'trip_checkin_contact',
             translate(key: '{name} may need help', replace: ['name' => $trip->customer?->first_name]),

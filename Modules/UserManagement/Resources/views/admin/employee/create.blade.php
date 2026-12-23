@@ -173,6 +173,16 @@
                             </select>
                         </div>
 
+                        <div class="bg-fafafa p-4 rounded mt-3">
+                            <label class="mb-1">{{ translate('Cities') }}</label>
+                            <div class="fs-12 text-muted mb-2">{{ translate('A manager of some cities sees and changes only what is in them. Leave empty for head office: every city.') }}</div>
+                            <select name="cities[]" class="form-control js-select cmn_focus" multiple data-placeholder="{{ translate('Every city') }}">
+                                @foreach(\Modules\ZoneManagement\Lib\AdminCity::choices(auth()->user()) as $c)
+                                    <option value="{{ $c['id'] }}" {{ in_array($c['id'], (array)old('cities', [])) ? 'selected' : '' }}>{{ $c['name'] }}</option>
+                                @endforeach
+                            </select>
+                            <input type="hidden" name="cities_shown" value="1">
+                        </div>
                         <div id="roles">
 
                         </div>

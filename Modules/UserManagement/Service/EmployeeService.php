@@ -9,6 +9,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\UserManagement\Repository\UserAddressRepositoryInterface;
 use Modules\UserManagement\Repository\UserRepositoryInterface;
+use Modules\ZoneManagement\Lib\Cities;
 
 class EmployeeService extends BaseService implements Interfaces\EmployeeServiceInterface
 {
@@ -53,6 +54,7 @@ class EmployeeService extends BaseService implements Interfaces\EmployeeServiceI
             $this->userAddressRepository->create(data: $address);
 
             $this->storeModulePermission($data['permission'], $employee, $data['role_id']);
+            $this->giveCities((string)$employee->id, $data);
 
             return $employee;
         });
@@ -128,9 +130,24 @@ class EmployeeService extends BaseService implements Interfaces\EmployeeServiceI
                 ];
                 $this->userAddressRepository->update(id: $address?->id, data: $addressData);
             }
+            $this->giveCities((string)$id, $data);
 
             return $employee;
         });
+    }
+
+    /** The cities a manager is limited to; none: every city. */
+    private function giveCities(string $employeeId, array $data): void
+    {
+        if (!array_key_exists('cities_shown', $data)) {
+            return;
+        }
+        // The main city of each: a town served with another comes with it.
+        $ids = collect($data['cities'] ?? [])->map(fn($id) => Cities::get($id)['area_id'] ?? null)->filter()->unique();
+        DB::table('employee_cities')->where('user_id', $employeeId)->whereNotIn('city_id', $ids->all() ?: [0])->delete();
+        foreach ($ids as $city) {
+            DB::table('employee_cities')->insertOrIgnore(['user_id' => $employeeId, 'city_id' => $city, 'created_at' => now(), 'updated_at' => now()]);
+        }
     }
 
     private function storeModulePermission($permissions, $employee, $role_id)

@@ -9,6 +9,7 @@ foreach (['CACHE_DRIVER' => 'array', 'CACHE_STORE' => 'array', 'SESSION_DRIVER' 
     putenv("$k=$v");
     $_ENV[$k] = $_SERVER[$k] = $v;
 }
+define('KEEP_LANGUAGE_FILES', true); // translate() writes new texts into the language file; a test must not
 chdir(dirname(__DIR__, 2));
 require 'vendor/autoload.php';
 $app = require 'bootstrap/app.php';

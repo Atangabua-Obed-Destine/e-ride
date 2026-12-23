@@ -40,6 +40,7 @@ class ZoneManagementServiceProvider extends ServiceProvider
                 \Modules\ZoneManagement\Console\CitiesSeed::class,
                 \Modules\ZoneManagement\Console\CitiesRetag::class,
                 \Modules\ZoneManagement\Console\CitiesLearn::class,
+                \Modules\ZoneManagement\Console\CityRehearse::class,
             ]);
         }
     }

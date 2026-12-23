@@ -1,11 +1,11 @@
 @extends('adminmodule::layouts.master')
 
-@section('title', translate('Explore_Bamenda_Settings'))
+@section('title', translate('Explore settings'))
 
 @section('content')
     <div class="main-content">
         <div class="container-fluid" style="max-width: 860px">
-            <h2 class="fs-22 mb-3">{{ translate('Explore_Bamenda') }}</h2>
+            <h2 class="fs-22 mb-3">{{ translate('Explore') }}</h2>
             @include('placemanagement::admin.places._nav', ['active' => 'settings'])
             @if ($errors->any())
                 <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
@@ -15,7 +15,7 @@
                 <div class="card mb-3">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div class="flex-grow-1" style="min-width: 240px">
-                            <h5 class="mb-1">{{ translate('Explore_Bamenda_in_the_customer_app') }}</h5>
+                            <h5 class="mb-1">{{ translate('Explore in the customer app') }}</h5>
                             <p class="fs-12 text-muted mb-0">{{ translate('When on, customers can explore pharmacies, hospitals, banks, bus agencies, hotels and any category you add: your verified listings first, then top rated and nearby places from Google, each with Call, WhatsApp and Ride there.') }}</p>
                         </div>
                         <label class="switcher">

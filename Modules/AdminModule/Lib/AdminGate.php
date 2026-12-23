@@ -50,6 +50,9 @@ class AdminGate
         'driver-report' => ['trip', 'trip_edit'],
         'lost-items' => ['trip', 'trip_edit'],
         'zone' => ['zone', 'zone'],
+        // Cities: looking for whoever sees areas; opening, settings and papers are checked in CityAdminController.
+        'cities' => ['zone', 'zone_edit'],
+        'city' => self::STAFF,                     // the picker in the top bar
         'safety' => ['zone', 'zone_edit'],
         'parcel' => ['parcel', 'parcel'],
 
@@ -108,6 +111,50 @@ class AdminGate
         'business/clean-database' => self::HEAD_OFFICE,
         'business/external' => self::HEAD_OFFICE,
     ];
+
+    /**
+     * What staff limited to some cities may open, on top of their role: only pages whose every
+     * number and record is their cities' (ZoneManagement\Lib\AdminCity). Longest start wins;
+     * not on the list: head office. Prices, settings and lists shared by all cities stay there.
+     */
+    private const CITY = [
+        '' => true, 'settings' => true, 'update-profile' => true, 'business-pulse' => true, 'seen-notification' => true, 'get-notifications' => true,
+        'subscribe-topic' => true, 'get-safety-alert' => true, 'city' => true, 'cities' => true, 'cities/setup' => false,
+        'heat-map' => true, 'heat-map-compare' => true, 'heat-map-overview-data' => true, 'fleet-map' => true, 'recent-trip-activity' => true,
+        'leader-board-driver' => true, 'leader-board-customer' => true, 'earning-statistics' => true, 'zone-wise-statistics' => true,
+        'trip' => true, 'health-rides' => true, 'move' => true, 'move/settings' => false, 'move/directory' => false, 'move/deposits' => false, 'booking-deposit' => true, 'booking-deposit/settings' => false,
+        'safety-alert' => true, 'driver-report' => true, 'lost-items' => true, 'lost-items/settings' => false,
+        'safety' => true, 'safety/settings' => false, 'safety/checkin-settings' => false, 'safety/support-desk' => false,
+        'store-orders' => true, 'stores' => true,
+        'market' => true, 'market/settings' => false, 'jobs' => true, 'jobs/settings' => false, 'homes' => true, 'homes/settings' => false,
+        'bus' => true, 'bus/settings' => false, 'bus/companies' => false, 'hotel-partners' => true, 'hotel-partners/settings' => false,
+        'places' => true, 'places/categories' => false, 'landmarks' => true, 'id-verification' => true,
+        'customer' => true, 'customer/level' => false, 'customer/wallet' => false,
+        'driver' => true, 'driver/level' => false, 'driver/withdraw-method' => false, 'driver/cash' => false,
+        'vehicle' => true, 'vehicle/attribute-setup' => false,
+        'transaction' => true, 'report' => true,
+        'chatting' => true, 'driver-conversation' => true, 'create-channel-with-admin' => true, 'search-drivers' => true, 'search-saved-topic-answers' => true, 'send-message-to-driver' => true,
+    ];
+
+    /** May staff limited to some cities open this address (a path or a full link)? */
+    public static function inCity(string $path): bool
+    {
+        $path = (string)parse_url($path, PHP_URL_PATH);
+        $path = preg_match('#(?:^|/)admin(?:/(.*))?$#', trim($path, '/'), $m) ? trim($m[1] ?? '', '/') : trim($path, '/');
+        // Rules of a service are the same in every city: head office.
+        if (preg_match('#/(settings|web-settings|checkin-settings|support-desk|google|import|[a-z]+-rules)(/|$)#', '/' . $path) && $path !== 'settings') {
+            return false;
+        }
+        $ok = false;
+        $length = -1;
+        foreach (self::CITY as $start => $yes) {
+            $match = $start === '' ? $path === '' : ($path === $start || str_starts_with($path, $start . '/') || ($start === 'fleet-map' && str_starts_with($path, 'fleet-map-')));
+            if ($match && strlen($start) > $length) {
+                [$ok, $length] = [$yes, strlen($start)];
+            }
+        }
+        return $ok;
+    }
 
     private const ACTIONS = ['view', 'add', 'edit', 'delete', 'log', 'export'];
     private const CHANGES = ['add', 'edit', 'delete'];

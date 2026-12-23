@@ -384,8 +384,8 @@ class SafetyService
             'model' => 'danger_report', 'model_id' => $report->id, 'message' => 'New danger report',
         ]));
         // The same channel as SOS alerts, so the admin panel rings at once.
-        $this->safely(fn() => sendTopicNotification(topic: 'admin_safety_alert_notification', title: translate('Danger reported'),
-            description: $what . ($where ? ' · ' . $where : ''), type: 'danger_report', action: 'danger_report'));
+        $this->safely(fn() => \App\Lib\StaffAlert::ring(\Modules\ZoneManagement\Lib\Cities::ofZone($report->zone_id) ?? \Modules\ZoneManagement\Lib\Cities::at($report->latitude, $report->longitude), translate('Danger reported'),
+            $what . ($where ? ' · ' . $where : ''), type: 'danger_report', action: 'danger_report'));
     }
 
     protected function cautionDrivers(DangerReport $report, array $settings): void
