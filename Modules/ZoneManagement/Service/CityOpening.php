@@ -215,7 +215,9 @@ class CityOpening
     public function fares(?string $zoneId): array
     {
         $types = DB::table('vehicle_categories')->where('is_active', 1)->whereNull('deleted_at')->pluck('name', 'id');
-        $priced = $zoneId ? DB::table('trip_fares')->where('zone_id', $zoneId)->where('base_fare_per_km', '>', 0)->pluck('vehicle_category_id')->all() : [];
+        // A move's price is agreed with the driver: a truck only has to be on the area's list, at 0 or not.
+        $trucks = DB::table('vehicle_categories')->whereIn('type', MOVE_VEHICLE_TYPES)->pluck('id')->all();
+        $priced = $zoneId ? DB::table('trip_fares')->where('zone_id', $zoneId)->where(fn($q) => $q->where('base_fare_per_km', '>', 0)->orWhereIn('vehicle_category_id', $trucks))->pluck('vehicle_category_id')->all() : [];
         $missing = $types->except($priced)->values()->all();
         if (!$zoneId || !DB::table('parcel_fares_parcel_weights')->where('zone_id', $zoneId)->exists()) {
             $missing[] = translate('Parcels');

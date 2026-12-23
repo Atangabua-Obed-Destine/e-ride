@@ -114,10 +114,9 @@ class CityRehearse extends Command
             [$from, $to] = $pairs[0];
             [$ms, $code, $b] = $this->send('POST', '/api/customer/ride/get-estimated-fare', ['pickup_coordinates' => "[{$from[1]},{$from[2]}]", 'destination_coordinates' => "[{$to[1]},{$to[2]}]", 'pickup_address' => $from[0], 'destination_address' => $to[0],
                 'type' => 'ride_request', 'ride_request_type' => 'regular', 'service' => 'move'], $tester, $area['zone_id']);
-            $fares = collect($b['data'] ?? [])->filter(fn($f) => is_array($f) && (float)($f['estimated_fare'] ?? 0) > 0);
-            $without = $trucks->except($fares->pluck('vehicle_category_id')->all());
-            $this->note('A house move', $code === 200 && $without->isEmpty(), $code !== 200 ? ($b['message'] ?? 'HTTP ' . $code) : ($without->isNotEmpty() ? translate('No price:') . ' ' . $without->implode(', ')
-                : $fares->map(fn($f) => ($trucks[$f['vehicle_category_id']] ?? '?') . ' ' . number_format((float)$f['estimated_fare'], 0, '.', ' '))->implode(', ') . ' FCFA'), $ms);
+            // Its price is agreed with the driver: what counts is that the truck is offered.
+            $without = $trucks->except(collect($b['data'] ?? [])->filter(fn($f) => is_array($f))->pluck('vehicle_category_id')->all());
+            $this->note('A house move', $code === 200 && $without->isEmpty(), $code !== 200 ? ($b['message'] ?? 'HTTP ' . $code) : ($without->isNotEmpty() ? translate('Not offered:') . ' ' . $without->implode(', ') : $trucks->implode(', ')), $ms);
         }
 
         // 3. A parcel, the way food travels too.

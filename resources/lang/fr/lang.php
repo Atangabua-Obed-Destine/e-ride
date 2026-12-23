@@ -8678,4 +8678,5 @@
   'Drivers reporting' => 'Chauffeurs qui donnent leur position',
   'Something is down on the server' => 'Une partie du serveur est arrêtée',
   'Open System health to see which part, and since when.' => 'Ouvrez État du système pour voir laquelle, et depuis quand.',
+  'Not offered:' => 'Pas proposé :',
 );
