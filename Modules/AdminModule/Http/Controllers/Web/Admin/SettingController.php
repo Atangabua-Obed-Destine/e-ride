@@ -30,7 +30,10 @@ class SettingController extends BaseController
 
     public function update(EmployeeUpdateSettingRequest $request, $id)
     {
-        $this->employeeService->update(id: $id, data: $request->all());
+        // One's own profile, and only these fields: never the account type, the role or the permissions.
+        abort_unless((string)$id === (string)auth()->id(), 403);
+        $this->employeeService->update(id: $id, data: $request->only(['first_name', 'last_name', 'email', 'phone', 'password', 'profile_image'])
+            + ['existing_identity_images' => (array)(auth()->user()->identification_image ?? [])]);
         Toastr::success(translate(DEFAULT_200['message']));
         return back();
 

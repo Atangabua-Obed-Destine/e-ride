@@ -7938,4 +7938,12 @@
   'Your own domain is for live shops.' => 'Le domaine propre est réservé aux boutiques en ligne.',
   'Your shop has a website once it is live and not a private seller.' => 'Votre boutique a un site une fois en ligne, si ce n’est pas un vendeur particulier.',
   'This domain is too long for E-Ride. Use one of up to :max characters.' => 'Ce domaine est trop long pour E-Ride. Utilisez-en un de :max caractères au plus.',
+  'We cannot send codes by SMS right now. Write to E-Ride support on WhatsApp: {phone}' => 'Nous ne pouvons pas envoyer de code par SMS pour le moment. Écrivez au support E-Ride sur WhatsApp : {phone}',
+  'We cannot send codes by SMS right now. Please contact E-Ride support.' => 'Nous ne pouvons pas envoyer de code par SMS pour le moment. Contactez le support E-Ride.',
+  'Confirm your number with a code first, then try again.' => 'Confirmez d’abord votre numéro avec un code, puis réessayez.',
+  'We could not check the code. Check your connection and try again.' => 'Nous n’avons pas pu vérifier le code. Vérifiez votre connexion et réessayez.',
+  'This vehicle does not run here. Choose another one.' => 'Ce véhicule ne roule pas ici. Choisissez-en un autre.',
+  'The price is now {amount}. Check the new price, then book again.' => 'Le prix est maintenant de {amount}. Vérifiez le nouveau prix, puis réservez de nouveau.',
+  'Offer at least the price of the ride.' => 'Proposez au moins le prix de la course.',
+  'Your account cannot open this page. Ask head office for access.' => 'Votre compte ne peut pas ouvrir cette page. Demandez l’accès au siège.',
 );

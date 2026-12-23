@@ -5,6 +5,7 @@ namespace Modules\AuthManagement\Http\Controllers\Api;
 use Carbon\Carbon;
 use Carbon\CarbonInterval;
 use Illuminate\Http\JsonResponse;
+use Modules\AuthManagement\Lib\PhoneProof;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
@@ -210,6 +211,9 @@ class AuthController extends Controller
     public function registrationFromOtp(RegistrationFromOtpStoreRequest $request): JsonResponse
     {
         $route = str_contains($request->route()->getPrefix(), 'customer');
+        if (!PhoneProof::has($request, (string)$request->phone)) {
+            return $this->phoneNotProved();
+        }
 
         if (array_key_exists('referral_code', $request->all()) && $request->referral_code) {
             $referralUser = $route ? $this->customerService->findOneBy(criteria: ['ref_code' => $request->referral_code, 'user_type' => CUSTOMER]) : $this->driverService->findOneBy(criteria: ['ref_code' => $request->referral_code, 'user_type' => DRIVER]);
@@ -309,6 +313,10 @@ class AuthController extends Controller
     }
     public function updateData(UserRegisterApiRequest $request): JsonResponse {
         $route = str_contains($request->route()->getPrefix(), 'customer');
+        // This sets a password on an account opened by code, and signs in.
+        if (!PhoneProof::has($request, (string)$request->phone)) {
+            return $this->phoneNotProved();
+        }
 
         $doesOTPUserExist = $this->userService->findOneBy(criteria: ['phone' => $request->phone, 'logged_in_via' => 'otp']);
         if (!$doesOTPUserExist) {
@@ -411,9 +419,6 @@ class AuthController extends Controller
         if (!$user) {
             return response()->json(responseFormatter(constant: AUTH_LOGIN_404), 403);
         }
-        foreach ($user->tokens as $token) {
-            $token->revoke();
-        }
 
         $hit_limit = businessConfig('maximum_login_hit')?->value ?? 5;
         $block_time = businessConfig('temporary_login_block_time')?->value ?? 60;
@@ -450,6 +455,10 @@ class AuthController extends Controller
         }
 
         if (Hash::check($request['password'], $user['password'])) {
+            // One phone at a time: the others are signed out now, not on a wrong password.
+            foreach ($user->tokens as $token) {
+                $token->revoke();
+            }
             if ($user->is_active || ($user->user_type === 'driver' && $this->driverService->hasUnsettledTrip($user->id))) {
                 $verification = $user->user_type == CUSTOMER ? (businessConfig('customer_verification')?->value ?? 0) : (businessConfig('driver_verification')?->value ?? 0);
                 if ($verification && !$user->phone_verified_at && isOtpEnabled()) {
@@ -563,9 +572,31 @@ class AuthController extends Controller
 
         $user = new stdClass();
         $user->phone = $request->phone_or_email;
-        $this->authService->sendOtpToClient($user);
+        if (!$this->authService->sendOtpToClient($user)) {
+            return $this->codeNotSent();
+        }
 
         return response()->json(responseFormatter(DEFAULT_200));
+    }
+
+    /** No SMS provider is on, or it refused: nobody is told a code is coming. */
+    private function codeNotSent(): JsonResponse
+    {
+        $support = trim((string)(businessConfig('business_support_phone')?->value ?? ''));
+        return response()->json(responseFormatter([
+            'response_code' => 'code_not_sent_403',
+            'message' => $support !== ''
+                ? translate(key: 'We cannot send codes by SMS right now. Write to E-Ride support on WhatsApp: {phone}', replace: ['phone' => $support])
+                : translate('We cannot send codes by SMS right now. Please contact E-Ride support.'),
+        ]), 403);
+    }
+
+    private function phoneNotProved(): JsonResponse
+    {
+        return response()->json(responseFormatter([
+            'response_code' => 'phone_not_proved_403',
+            'message' => translate('Confirm your number with a code first, then try again.'),
+        ]), 403);
     }
 
     public function otpVerification(Request $request): JsonResponse
@@ -621,6 +652,7 @@ class AuthController extends Controller
                     $this->authService->updateLoginUser(id: $user->id, data: $userData);
                 }
                 $this->otpVerificationService->delete(id: $otp->id);
+                PhoneProof::mark($request);
                 return response()->json(responseFormatter(AUTH_LOGIN_200, self::authenticate($user, $user->user_type == CUSTOMER ? CUSTOMER_PANEL_ACCESS : DRIVER_PANEL_ACCESS)));
             } else {
                 if ($existedUser = $this->userService->findOneBy(criteria: ['phone' => $request->phone_or_email])) {
@@ -631,6 +663,7 @@ class AuthController extends Controller
                     ]), 403);
                 }
                 $this->otpVerificationService->delete(id: $otp->id);
+                PhoneProof::mark($request);
 
                 return response()->json(responseFormatter(AUTH_LOGIN_406), 406);
             }
@@ -663,17 +696,29 @@ class AuthController extends Controller
         }
 
         $webApiKey = businessConfig('firebase_otp_web_api_key')?->value ?? '';
-        $response = Http::post('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber?key=' . $webApiKey, [
-            'sessionInfo' => $request->session_info,
-            'phoneNumber' => $request->phone_or_email,
-            'code' => $request->code,
-        ]);
+        try {
+            $response = Http::timeout(12)->post('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPhoneNumber?key=' . $webApiKey, [
+                'sessionInfo' => $request->session_info,
+                'phoneNumber' => $request->phone_or_email,
+                'code' => $request->code,
+            ]);
+        } catch (\Throwable $e) {
+            return response()->json(responseFormatter([
+                'response_code' => 'code_check_failed_403',
+                'message' => translate('We could not check the code. Check your connection and try again.'),
+            ]), 403);
+        }
 
         $responseData = $response->json();
 
-        if (isset($responseData['error'])) {
+        // Google answers with the number the code was sent to. It must be the number asked
+        // for: a code received on one's own phone must not open somebody else's account.
+        $proved = preg_replace('/\D/', '', (string)($responseData['phoneNumber'] ?? ''));
+        if (!$response->successful() || isset($responseData['error']) || $proved === ''
+            || $proved !== preg_replace('/\D/', '', (string)$request->phone_or_email)) {
             return response()->json(responseFormatter(OTP_MISMATCH_404), 403);
         }
+        PhoneProof::mark($request);
 
         $user = $this->authService->checkClientRoute($request);
         if ($user) {
@@ -832,7 +877,9 @@ class AuthController extends Controller
         /**
          * otp login SMS_Body
          */
-        $this->authService->sendOtpToClient($user);
+        if (!$this->authService->sendOtpToClient($user)) {
+            return $this->codeNotSent();
+        }
 
         return response()->json(responseFormatter(DEFAULT_200));
 
@@ -851,16 +898,24 @@ class AuthController extends Controller
 
             return response()->json(responseFormatter(constant: DEFAULT_400, errors: errorProcessor($validator)), 403);
         }
+        // Only right after this number was proved with a code (PhoneProof), once.
+        if (!PhoneProof::has($request)) {
+            return $this->phoneNotProved();
+        }
         $user = $this->authService->checkClientRoute($request);
 
         if (!$user) {
             return response()->json(responseFormatter(constant: USER_404), 403);
         }
         $attributes = [
-            'password' => bcrypt($request['password'])
+            'password' => bcrypt($request['password']),
+            'failed_attempt' => 0,
+            'is_temp_blocked' => 0,
+            'blocked_at' => null,
         ];
 
         $this->authService->updateLoginUser(id: $user->id, data: $attributes);
+        PhoneProof::forget($request);
 
         return response()->json(responseFormatter(constant: DEFAULT_PASSWORD_RESET_200, errors: errorProcessor($validator)), 200);
 
@@ -884,7 +939,9 @@ class AuthController extends Controller
         /**
          * forget password SMS_Body
          */
-        $this->authService->sendOtpToClient($user);
+        if (!$this->authService->sendOtpToClient($user)) {
+            return $this->codeNotSent();
+        }
 
         return response()->json(responseFormatter(DEFAULT_200));
     }
@@ -953,7 +1010,8 @@ class AuthController extends Controller
         $user = $this->authService->checkClientRoute($request);
 
         if ($user) {
-            return response()->json(["user" => $user]);
+            // The apps only look at whether there is a user: no name, email or papers to strangers.
+            return response()->json(['user' => ['id' => $user->id, 'phone' => $user->phone, 'user_type' => $user->user_type, 'is_active' => $user->is_active]]);
         } else {
             if ($existedUser = $this->userService->findOneBy(criteria: ['phone' => $request->phone_or_email])) {
                 $userType = $existedUser->user_type;
@@ -983,121 +1041,6 @@ class AuthController extends Controller
             'is_phone_verified' => is_null($user['phone_verified_at']) ? 0 : 1,
             'is_profile_verified' => $user->isProfileVerified(),
         ];
-    }
-
-    public function customerRegistrationFromMart(Request $request)
-    {
-        $validator = Validator::make($request->all(), [
-            'first_name' => 'required',
-            'last_name' => 'required',
-            'email' => 'email|unique:users',
-            'phone' => 'required|regex:/^([0-9\s\-\+\(\)]*)$/|min:8|max:17|unique:users',
-            'password' => 'required|min:8',
-        ]);
-        if ($validator->fails()) {
-            $data = [
-                'status' => false,
-                'errors' => errorProcessor($validator),
-            ];
-            return response()->json(data: $data);
-        }
-        try {
-            $customer = $this->customerService->create($request->all());
-            $data = [
-                'status' => true,
-                'data' => $customer
-            ];
-            return response()->json(data: $data);
-        } catch (\Exception $exception) {
-            $data = [
-                'status' => false,
-                'errors' => ['error_code' => $exception->getCode(), 'message' => translate($exception->getMessage())],
-            ];
-            return response()->json(data: $data);
-        }
-    }
-
-    public function customerLoginFromMart(Request $request)
-    {
-        $validator = Validator::make($request->all(), [
-            'phone_or_email' => 'required',
-            'token' => 'required',
-        ]);
-        if ($validator->fails()) {
-            return response()->json(responseFormatter(constant: DEFAULT_400, errors: errorProcessor($validator)), 403);
-        }
-        $customer = $this->customerService->findOneBy(criteria: ['phone' => $request->phone_or_email, 'user_type' => CUSTOMER]);
-        if (checkSelfExternalConfiguration()) {
-            $martBaseUrl = externalConfig('mart_base_url')?->value;
-            $systemSelfToken = externalConfig('system_self_token')?->value;
-            $martToken = externalConfig('mart_token')?->value;
-            if (!$customer) {
-                try {
-                    $response = Http::withToken($request->token)->post($martBaseUrl . '/api/v1/customer/get-data',
-                        [
-                            'token' => $martToken,
-                            'external_base_url' => url('/'),
-                            'external_token' => $systemSelfToken,
-                        ]);
-
-                    if ($response->successful()) {
-                        $martCustomerResponse = $response->json();
-                        if ($martCustomerResponse['status']) {
-                            $martCustomer = $martCustomerResponse['data'];
-                            $customerData = [
-                                'first_name' => $martCustomer['f_name'],
-                                'last_name' => $martCustomer['l_name'],
-                                'email' => $martCustomer['email'],
-                                'phone' => $martCustomer['phone'],
-                                'password' => $martCustomer['password'],
-                                'phone_verified_at' => $martCustomer['is_phone_verified'] == 1 ? now() : null,
-                            ];
-                            $customer = $this->customerService->findOneBy(criteria: ['email' => $customerData['email']]);
-                            if ($customer) {
-                                return response()->json(responseFormatter([
-                                    'response_code' => 'email_unique_402',
-                                    'message' => 'Email already exists, Please update mart email and switch e-ride',
-                                ]), 403);
-                            }
-                            $customer = $this->customerService->createExternalCustomer($customerData);
-                        } else {
-                            $martCustomer = $martCustomerResponse['data'];
-                            if ($martCustomer['error_code'] == 402) {
-                                return response()->json(responseFormatter([
-                                    'response_code' => 'mart_external_configuration_402',
-                                    'message' => 'Mart external authentication failed',
-                                ]), 403);
-                            }
-                        }
-
-                    } else {
-                        return response()->json(responseFormatter([
-                            'response_code' => 'mart_user_404',
-                            'message' => 'Mart user not found',
-                        ]), 403);
-                    }
-                } catch (\Exception $exception) {
-
-                }
-
-            }
-
-            if (Auth::loginUsingId($customer->id) && $customer->is_active) {
-                $customerData = [
-                    'failed_attempt' => 0,
-                    'is_temp_blocked' => 0,
-                    'blocked_at' => null,
-                ];
-                $customer = $this->authService->update(id: $customer->id, data: $customerData);
-                return response()->json(responseFormatter(AUTH_LOGIN_200, $this->authenticate($customer, CUSTOMER_PANEL_ACCESS)));
-            }
-
-            return response()->json(responseFormatter(AUTH_LOGIN_401), 403);
-        }
-        return response()->json(responseFormatter([
-            'response_code' => 'external_config_404',
-            'message' => 'External configuration not found',
-        ]), 403);
     }
 
     public function verifyOrSetPasswordForBiometric(Request $request): JsonResponse

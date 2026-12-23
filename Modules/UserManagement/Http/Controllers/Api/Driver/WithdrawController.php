@@ -60,7 +60,7 @@ class WithdrawController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'withdraw_method' => 'required',
-            'amount' => 'required',
+            'amount' => 'required|numeric|gt:0',
         ]);
         if ($validator->fails()) {
 
@@ -71,6 +71,9 @@ class WithdrawController extends Controller
             return response()->json(responseFormatter(DEFAULT_403), 403);
         }
         $method = $this->withdrawMethodService->findOne(id: $request->withdraw_method);
+        if (!$method) {
+            return response()->json(responseFormatter(DEFAULT_404), 403);
+        }
         $fields = array_column($method?->method_fields, 'input_name');
         $values = $request->all();
 
@@ -81,15 +84,16 @@ class WithdrawController extends Controller
             }
         }
         $user = auth('api')->user();
-        $account = $user->userAccount;
         $points = (int)getSession('currency_decimal_point') ?? 0;
-        $balance = round($account?->receivable_balance - $account?->payable_balance, $points);
-
-        if ($balance < $request->amount) {
-            return response()->json(responseFormatter(INSUFFICIENT_FUND_403), 403);
-        }
 
         DB::beginTransaction();
+        // The balance is read under a lock: two taps, or two phones, cannot take the same money twice.
+        $account = \Modules\UserManagement\Entities\UserAccount::where('user_id', $user->id)->lockForUpdate()->first();
+        $balance = round($account?->receivable_balance - $account?->payable_balance, $points);
+        if ($balance < $request->amount) {
+            DB::rollBack();
+            return response()->json(responseFormatter(INSUFFICIENT_FUND_403), 403);
+        }
         $attributes = [
             'user_id' => $user->id,
             'amount' => $request->amount,

@@ -63,27 +63,30 @@ class AuthService extends BaseService implements Interfaces\AuthServiceInterface
     }
 
 
+    /**
+     * Sends a code and keeps it. The code, or null when none could be sent: in live mode a
+     * code nobody received must never exist (it used to be 000000, which opened any account).
+     */
     public function sendOtpToClient($user, $type = null)
     {
-        if ($type == 'trip') {
-            $otp = env('APP_MODE') == 'live' ? rand(1000, 9999) : '0000';
-            if (self::send($user->phone, $otp) == "not_found") {
-                return $this->generateOtp($user, '0000');
-            }
-            return $this->generateOtp($user, $otp);
+        $digits = $type == 'trip' ? 4 : 6;
+        if (env('APP_MODE') !== 'live') {
+            $test = str_repeat('0', $digits);
+            self::send($user->phone, $test);
+            return $this->generateOtp($user, $test);
         }
-        $dataValues = $this->settingRepository->getBy(criteria: ['settings_type' => SMS_CONFIG]);
-        if ($dataValues->where('live_values.status', 1)->isNotEmpty() && env('APP_MODE') === 'live') {
-            $otp = rand(100000, 999999);
-        } else {
-            $otp = '000000';
+        $otp = (string)random_int(10 ** ($digits - 1), 10 ** $digits - 1);
+        try {
+            $result = self::send($user->phone, $otp);
+        } catch (\Throwable $e) {
+            $result = $e->getMessage();
         }
-
-        if (self::send($user->phone, $otp) == "not_found") {
-            return $this->generateOtp($user, '000000');
+        if ($result !== 'success') {
+            // Never the code or the number in the log.
+            \Illuminate\Support\Facades\Log::warning('Sign-in code not sent: ' . ($result === 'not_found' ? 'no SMS provider is on' : 'the SMS provider refused'));
+            return null;
         }
         return $this->generateOtp($user, $otp);
-
     }
 
     public function isSocialLoginEnabled(string $medium): bool

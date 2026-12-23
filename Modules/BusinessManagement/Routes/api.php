@@ -20,11 +20,11 @@ Route::group(['prefix' => 'customer'], function () {
         Route::get('pages/{page_name}', 'pages');
         Route::group(['prefix' => 'config'], function () {
             Route::get('get-zone-id', 'getZone');
-            Route::get('place-api-autocomplete', 'placeApiAutocomplete');
-            Route::get('distance-api', 'distanceApi');
-            Route::get('place-api-details', 'placeApiDetails');
-            Route::get('geocode-api', 'geocodeApi');
-            Route::post('get-routes', 'getRoutes');
+            Route::get('place-api-autocomplete', 'placeApiAutocomplete')->middleware('throttle:maps');
+            Route::get('distance-api', 'distanceApi')->middleware('throttle:maps');
+            Route::get('place-api-details', 'placeApiDetails')->middleware('throttle:maps');
+            Route::get('geocode-api', 'geocodeApi')->middleware('throttle:maps');
+            Route::post('get-routes', 'getRoutes')->middleware('throttle:maps');
             Route::get('get-payment-methods', 'getPaymentMethods');
             Route::get('cancellation-reason-list', 'cancellationReasonList');
             Route::get('parcel-cancellation-reason-list', 'parcelCancellationReasonList');
@@ -43,10 +43,10 @@ Route::group(['prefix' => 'driver'], function () {
         Route::group(['prefix' => 'config'], function () {
             // These config will found in Customer Config
             Route::get('get-zone-id', 'getZone');
-            Route::get('place-api-autocomplete', 'placeApiAutocomplete');
-            Route::get('distance-api', 'distanceApi');
-            Route::get('place-api-details', 'placeApiDetails');
-            Route::get('geocode-api', 'geocodeApi');
+            Route::get('place-api-autocomplete', 'placeApiAutocomplete')->middleware('throttle:maps');
+            Route::get('distance-api', 'distanceApi')->middleware('throttle:maps');
+            Route::get('place-api-details', 'placeApiDetails')->middleware('throttle:maps');
+            Route::get('geocode-api', 'geocodeApi')->middleware('throttle:maps');
             Route::get('get-payment-methods', 'getPaymentMethods');
             Route::get('cancellation-reason-list', 'cancellationReasonList');
             Route::get('parcel-cancellation-reason-list', 'parcelCancellationReasonList');
@@ -56,7 +56,7 @@ Route::group(['prefix' => 'driver'], function () {
             Route::get('safety-precaution-list', 'safetyPrecautionList');
         });
         Route::group(['middleware' => ['auth:api', 'maintenance_mode']], function () {
-            Route::post('get-routes', 'getRoutes');
+            Route::post('get-routes', 'getRoutes')->middleware('throttle:maps');
         });
     });
 });

@@ -1801,14 +1801,15 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
             if ($trip->coordinate->is_reached_1) {
                 if ($trip->coordinate->is_reached_2) {
                     $intermediate_coordinate[1] = [
-                        $trip->coordiante->int_coordinate_2->latitude,
-                        $trip->coordiante->int_coordinate_2->longitude
+                        $trip->coordinate->int_coordinate_2->latitude,
+                        $trip->coordinate->int_coordinate_2->longitude
                     ];
                 }
                 $intermediate_coordinate[0] = [
-                    $trip->coordiante->int_coordinate_1->latitude,
-                    $trip->coordiante->int_coordinate_1->longitude
+                    $trip->coordinate->int_coordinate_1->latitude,
+                    $trip->coordinate->int_coordinate_1->longitude
                 ];
+                ksort($intermediate_coordinate); // first stop first
             }
             $getRoutes = getRoutes([
                 $trip->coordinate->pickup_coordinates->latitude,
@@ -2123,7 +2124,7 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
                 'destination_address' => $attributes['destination_address'],
                 'customer_request_coordinates' => $attributes['customer_request_coordinates']
             ];
-            $int_coordinates = json_decode($attributes['intermediate_coordinates']);
+            $int_coordinates = json_decode((string)($attributes['intermediate_coordinates'] ?? ''));
             if (!is_null($int_coordinates)) {
                 foreach ($int_coordinates as $key => $ic) {
                     if ($key == 0) {

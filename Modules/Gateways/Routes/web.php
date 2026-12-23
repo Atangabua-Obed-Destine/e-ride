@@ -35,7 +35,8 @@ use Modules\Gateways\Http\Controllers\StripePaymentController;
 */
 
 
-Route::group(['prefix' => 'payment'], function () {
+// Only the gateways the admin switched on answer (GatewayOn): the others are 404.
+Route::group(['prefix' => 'payment', 'middleware' => \Modules\Gateways\Http\Middleware\GatewayOn::class], function () {
 
     //SSLCOMMERZ
     Route::group(['prefix' => 'sslcommerz', 'as' => 'sslcommerz.'], function () {

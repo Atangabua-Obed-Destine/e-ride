@@ -68,14 +68,15 @@ trait CommonTrait
         if ($trip->coordinate->is_reached_1) {
             if ($trip->coordinate->is_reached_2) {
                 $intermediate_coordinate[1] = [
-                    $trip->coordiante->int_coordinate_2->latitude,
-                    $trip->coordiante->int_coordinate_2->longitude
+                    $trip->coordinate->int_coordinate_2->latitude,
+                    $trip->coordinate->int_coordinate_2->longitude
                 ];
             }
             $intermediate_coordinate[0] = [
-                $trip->coordiante->int_coordinate_1->latitude,
-                $trip->coordiante->int_coordinate_1->longitude
+                $trip->coordinate->int_coordinate_1->latitude,
+                $trip->coordinate->int_coordinate_1->longitude
             ];
+            ksort($intermediate_coordinate); // first stop first
         }
 
         if ($current_status === 'cancelled') {

@@ -65,7 +65,7 @@ class EmployeeService extends BaseService implements Interfaces\EmployeeServiceI
             $employeeData = $data;
             if (array_key_exists('existing_identity_images', $data)) {
                 $oldIdentityImages = $data['existing_identity_images'];
-                foreach ($employee?->identification_image as $id_image) {
+                foreach ((array)($employee?->identification_image ?? []) as $id_image) {
                     if (!in_array($id_image, $oldIdentityImages)) {
                         fileRemover('employee/identity/', $id_image);
                     }

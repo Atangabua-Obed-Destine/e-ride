@@ -51,7 +51,7 @@ class LoyaltyPointController extends Controller
     public function convert(Request $request): JsonResponse
     {
         $validator = Validator::make($request->all(), [
-            'points' => 'required',
+            'points' => 'required|numeric|gt:0',
         ]);
         if ($validator->fails()) {
 
@@ -69,6 +69,12 @@ class LoyaltyPointController extends Controller
             }
 
             DB::beginTransaction();
+            // Counted again under a lock: a double tap converts the points once.
+            $user = \Modules\UserManagement\Entities\User::whereKey($user->id)->lockForUpdate()->first();
+            if ($user->loyalty_points < $request->points) {
+                DB::rollBack();
+                return response()->json(responseFormatter(constant: INSUFFICIENT_POINTS_403), 403);
+            }
             $customerData = [
                 'loyalty_points' => ($user->loyalty_points - $request->points),
             ];

@@ -5,22 +5,22 @@ use Illuminate\Support\Facades\Route;
 Route::controller(\Modules\AuthManagement\Http\Controllers\Api\AuthController::class)->group(function () {
     Route::group(['prefix' => 'customer'], function () {
         Route::group(['prefix' => 'auth'], function () {
-            Route::post('registration', 'register')->name('customer-registration');
-            Route::post('registration-from-otp', 'registrationFromOtp');
-            Route::post('login', 'login')->name('customer-login');
-            Route::post('social-login', 'customerSocialLogin');
-            Route::post('registration-from-social', 'registrationFromSocial');
-            Route::post('update-data', 'updateData');
+            Route::post('registration', 'register')->name('customer-registration')->middleware('throttle:sign-in');
+            Route::post('registration-from-otp', 'registrationFromOtp')->middleware('throttle:sign-in');
+            Route::post('login', 'login')->name('customer-login')->middleware('throttle:sign-in');
+            Route::post('social-login', 'customerSocialLogin')->middleware('throttle:sign-in');
+            Route::post('registration-from-social', 'registrationFromSocial')->middleware('throttle:sign-in');
+            Route::post('update-data', 'updateData')->middleware('throttle:sign-in');
             //login
-            Route::post('otp-login', 'otpLogin');
-            Route::post('check', 'userExistOrNotChecking');
+            Route::post('otp-login', 'otpLogin')->middleware('throttle:send-code');
+            Route::post('check', 'userExistOrNotChecking')->middleware('throttle:sign-in');
             // reset or forget password
-            Route::post('forget-password', 'forgetPassword');
-            Route::post('reset-password', 'resetPassword');
-            Route::post('otp-verification', 'otpVerification');
-            Route::post('firebase-otp-verification', 'firebaseOtpVerification');
+            Route::post('forget-password', 'forgetPassword')->middleware('throttle:send-code');
+            Route::post('reset-password', 'resetPassword')->middleware('throttle:check-code');
+            Route::post('otp-verification', 'otpVerification')->middleware('throttle:check-code');
+            Route::post('firebase-otp-verification', 'firebaseOtpVerification')->middleware('throttle:check-code');
             //send otp for otp login or reset
-            Route::post('send-otp', 'sendOtp');
+            Route::post('send-otp', 'sendOtp')->middleware('throttle:send-code');
 
         });
         Route::group(['middleware' => ['auth:api', 'maintenance_mode']], function () {
@@ -33,16 +33,16 @@ Route::controller(\Modules\AuthManagement\Http\Controllers\Api\AuthController::c
     //driver routes
     Route::group(['prefix' => 'driver'], function () {
         Route::group(['prefix' => 'auth'], function () {
-            Route::post('registration', 'register')->name('driver-registration');
-            Route::post('registration-from-otp', 'registrationFromOtp');
-            Route::post('update-data', 'updateData');
-            Route::post('login', 'login')->name('driver-login');
-            Route::post('send-otp', 'sendOtp');
-            Route::post('check', 'userExistOrNotChecking');
-            Route::post('forget-password', 'forgetPassword');
-            Route::post('reset-password', 'resetPassword');
-            Route::post('otp-verification', 'otpVerification');
-            Route::post('firebase-otp-verification', 'firebaseOtpVerification');
+            Route::post('registration', 'register')->name('driver-registration')->middleware('throttle:sign-in');
+            Route::post('registration-from-otp', 'registrationFromOtp')->middleware('throttle:sign-in');
+            Route::post('update-data', 'updateData')->middleware('throttle:sign-in');
+            Route::post('login', 'login')->name('driver-login')->middleware('throttle:sign-in');
+            Route::post('send-otp', 'sendOtp')->middleware('throttle:send-code');
+            Route::post('check', 'userExistOrNotChecking')->middleware('throttle:sign-in');
+            Route::post('forget-password', 'forgetPassword')->middleware('throttle:send-code');
+            Route::post('reset-password', 'resetPassword')->middleware('throttle:check-code');
+            Route::post('otp-verification', 'otpVerification')->middleware('throttle:check-code');
+            Route::post('firebase-otp-verification', 'firebaseOtpVerification')->middleware('throttle:check-code');
         });
 
         Route::group(['middleware' => ['auth:api', 'maintenance_mode']], function () {

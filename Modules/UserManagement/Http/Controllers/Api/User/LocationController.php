@@ -26,20 +26,25 @@ class LocationController extends Controller
 
     public function storeLastLocation(Request $request)
     {
+        // One's own position only: the signed-in person, whatever user_id the app sends.
+        // Nobody signed in: nothing to keep (a 401 here would sign older apps out).
+        $me = auth('api')->user();
+        if (!$me) {
+            return response()->json(responseFormatter(constant: DEFAULT_200, content: ''));
+        }
         $validator = Validator::make($request->all(), [
-            'user_id' => 'required',
-            'type' => 'required',
-            'latitude' => 'required',
-            'longitude' => 'required',
+            'latitude' => 'required|numeric|between:-90,90',
+            'longitude' => 'required|numeric|between:-180,180',
             'zone_id' => 'required',
         ]);
         if ($validator->fails()) {
             return response()->json(responseFormatter(constant: DEFAULT_400, errors: errorProcessor($validator)), 400);
         }
-        $userLastLocation = $this->userLastLocationService->findOneBy(criteria: ['user_id' => $request->user_id], relations: ['user']);
+        $type = $me->user_type === DRIVER ? DRIVER : CUSTOMER;
+        $userLastLocation = $this->userLastLocationService->findOneBy(criteria: ['user_id' => $me->id], relations: ['user']);
         $attributes = [
-            'user_id' => $request->user_id,
-            'type' => $request->type,
+            'user_id' => $me->id,
+            'type' => $type,
             'latitude' => $request->latitude,
             'longitude' => $request->longitude,
             'zone_id' => $request->zone_id
@@ -55,7 +60,7 @@ class LocationController extends Controller
         }
         $ongoingTrip = $userLastLocation?->user?->getDriverOngoingTrip();
 
-        if ((businessConfig('enable_real_time_location_sharing', TRIP_SETTINGS)?->value ?? 0) && $request->type == DRIVER && $ongoingTrip) {
+        if ((businessConfig('enable_real_time_location_sharing', TRIP_SETTINGS)?->value ?? 0) && $type == DRIVER && $ongoingTrip) {
             DB::transaction(function () use ($userLastLocation, $attributes, $ongoingTrip) {
                     $tripNavigationId = $userLastLocation->user
                         ->getDriverOngoingTrip()
@@ -132,7 +137,9 @@ class LocationController extends Controller
             return response()->json(responseFormatter(constant: DEFAULT_400, errors: errorProcessor($validator)), 403);
         }
         $trip = $this->tripRequestService->findOne(id: $request['trip_request_id']);
-        if (!$trip) {
+        // Where a driver is: only for the customer and the driver of that trip.
+        $me = auth('api')->id();
+        if (!$trip || !$me || !in_array((string)$me, [(string)$trip->customer_id, (string)$trip->driver_id], true)) {
             return response()->json(responseFormatter(constant: TRIP_REQUEST_404), 403);
         }
         $userLastLocation = $this->userLastLocationService->findOneBy(criteria: ['user_id' => $trip->driver_id]);

@@ -139,8 +139,8 @@ class AdminNav
                     ['title' => 'Add a vehicle', 'route' => 'admin.vehicle.create', 'active' => ['admin/vehicle/create']],
                     ['title' => 'Brands, models, categories', 'route' => 'admin.vehicle.attribute-setup.brand.index', 'active' => ['admin/vehicle/attribute-setup/*']],
                 ]],
-                ['title' => 'ID verification', 'route' => 'admin.id-verification.index', 'icon' => 'bi-person-vcard', 'gate' => 'place', 'active' => ['admin/id-verification*'], 'badge' => 'id_pending', 'words' => 'identity card passport selfie'],
-                ['title' => 'Staff & roles', 'icon' => 'bi-person-gear', 'gate' => 'user', 'active' => ['admin/employee*'], 'words' => 'employees admins permissions', 'children' => [
+                ['title' => 'ID verification', 'route' => 'admin.id-verification.index', 'icon' => 'bi-person-vcard', 'gate' => 'user_edit', 'active' => ['admin/id-verification*'], 'badge' => 'id_pending', 'words' => 'identity card passport selfie'],
+                ['title' => 'Staff & roles', 'icon' => 'bi-person-gear', 'gate' => 'super-admin', 'active' => ['admin/employee*'], 'words' => 'employees admins permissions', 'children' => [
                     ['title' => 'Staff list', 'route' => 'admin.employee.index', 'active' => ['admin/employee', 'admin/employee/edit*', 'admin/employee/log*']],
                     ['title' => 'Add staff', 'route' => 'admin.employee.create', 'active' => ['admin/employee/create']],
                     ['title' => 'Roles', 'route' => 'admin.employee.role.index', 'active' => ['admin/employee/role*']],

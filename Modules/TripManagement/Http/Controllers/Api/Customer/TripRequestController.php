@@ -28,6 +28,7 @@ use Modules\TransactionManagement\Traits\TransactionTrait;
 use Modules\TripManagement\Http\Requests\GetEstimatedFaresOrNotRequest;
 use Modules\TripManagement\Http\Requests\RideRequestCreate;
 use Modules\TripManagement\Lib\CommonTrait;
+use Modules\TripManagement\Lib\FareQuote;
 use Modules\TripManagement\Lib\CouponCalculationTrait;
 use Modules\TripManagement\Service\Interfaces\FareBiddingServiceInterface;
 use Modules\TripManagement\Service\Interfaces\RecentAddressServiceInterface;
@@ -204,9 +205,22 @@ class TripRequestController extends Controller
             return response()->json(responseFormatter(DEFAULT_400, errors: [['error_code' => 'health_ride', 'message' => translate('An emergency ride uses the normal fare, so there is no bidding.')]]), 403);
         }
 
+        // The price is E-Ride's own (FareQuote), whatever the phone sent.
+        $serverFare = null;
+        // Set here only when they are true, below: never taken from the phone.
+        $request->merge(['drop_fare_id' => null, 'drop_fare_price' => null, 'is_health_ride' => 0]);
+        if (!$isMove && ($problem = $request->trip_request_id ? $this->raisedFare($request, $save_trip, $serverFare) : $this->quotedFare($request, $isHealth, $serverFare))) {
+            return $problem;
+        }
         $extraFare = $isMove ? null : $this->checkZoneExtraFare($zone);
         $surgePrice = $isMove ? null : $this->surgePricingService->checkSurgePricing(zoneId: $zone->id, tripType: $request->type, vehicleCategoryId: $request->vehicle_category_id, scheduledAt: $request['scheduled_at']);
-        if (array_key_exists('bid', $request->all()) && $request['bid']) {
+        if ($serverFare !== null) {
+            // Worked out when the customer saw it: a surge starting or ending since then changes nothing.
+            $estimatedFare = $actualFare = $serverFare;
+            $riseRequestCount = 0;
+            $returnFee = $request->type == PARCEL ? $request->return_fee : 0;
+            $cancellationFee = $request->type == PARCEL ? $request->cancellation_fee : 0;
+        } elseif (array_key_exists('bid', $request->all()) && $request['bid']) {
             $estimatedFare = $request['actual_fare'];
             $actualFare = $request['actual_fare'];
             $riseRequestCount = 1;
@@ -346,6 +360,82 @@ class TripRequestController extends Controller
         }
 
         return response()->json(responseFormatter(TRIP_REQUEST_STORE_200, $trip));
+    }
+
+    /**
+     * Puts E-Ride's own price for this booking on the request: from the estimate the customer
+     * saw, or worked out now when that is over an hour old. The answer to give when the price
+     * is not what the customer saw, or this vehicle does not run here; null when all is well.
+     */
+    private function quotedFare($request, bool $isHealth, ?float &$serverFare): ?JsonResponse
+    {
+        // Bidding switched off: the price is the price.
+        if ($request['bid'] && !(get_cache('bid_on_fare') ?? 0)) {
+            $request->merge(['bid' => 0]);
+        }
+        $me = (string)auth('api')->id();
+        $quote = FareQuote::find($me, $request);
+        $fresh = false;
+        if (!$quote) {
+            $ask = GetEstimatedFaresOrNotRequest::create('/', 'POST', [
+                'pickup_coordinates' => $request['pickup_coordinates'], 'destination_coordinates' => $request['destination_coordinates'],
+                'pickup_address' => $request->pickup_address, 'destination_address' => $request->destination_address,
+                'intermediate_coordinates' => $request->input('intermediate_coordinates'), 'type' => $request->type,
+                'ride_request_type' => $request->ride_request_type, 'scheduled_at' => $request->input('scheduled_at'),
+                'health_ride' => $isHealth ? 1 : 0, 'parcel_category_id' => $request->parcel_category_id, 'parcel_weight' => $request->input('weight'),
+            ]);
+            $ask->headers->set('zoneId', (string)$request->input('zone_id'));
+            $answer = $this->getEstimatedFare($ask);
+            if ($answer->getStatusCode() !== 200) {
+                return $answer;
+            }
+            $quote = FareQuote::find($me, $request);
+            $fresh = true;
+        }
+        if (!$quote) {
+            return response()->json(responseFormatter(constant: [
+                'response_code' => 'vehicle_not_here_403',
+                'message' => translate('This vehicle does not run here. Choose another one.'),
+            ]), 403);
+        }
+        $extra = $quote['extra_fare_fee'] > 0 || $quote['surge_multiplier'] > 0;
+        $price = $extra ? $quote['extra_estimated_fare'] : $quote['estimated_fare'];
+        $seen = (float)($extra ? ($request->input('extra_estimated_fare') ?: $request['estimated_fare']) : $request['estimated_fare']);
+        // Dearer than what the customer agreed to: they are asked again, never charged by surprise.
+        if ($fresh && $price > $seen * 1.02 + 1) {
+            return response()->json(responseFormatter(constant: [
+                'response_code' => 'fare_changed_403',
+                'message' => translate(key: 'The price is now {amount}. Check the new price, then book again.', replace: ['amount' => getCurrencyFormat($price)]),
+            ]), 403);
+        }
+        $parcel = $request->type == PARCEL;
+        $request->merge(collect($quote)->except(['distance', 'minutes'])->all());
+        $request->merge([
+            'estimated_fare' => $quote['estimated_fare'],
+            'estimated_distance' => $quote['distance'],
+            'estimated_time' => $quote['minutes'],
+            'return_fee' => $parcel ? ($extra ? $quote['extra_return_fee'] : $quote['return_fee']) : 0,
+            'cancellation_fee' => $parcel ? ($extra ? $quote['extra_cancellation_fee'] : $quote['cancellation_fee']) : 0,
+        ]);
+        // A bid (when bidding is on) keeps the customer's own offer.
+        $serverFare = $request['bid'] ? null : (float)$price;
+        return null;
+    }
+
+    /** A new price on a trip still waiting: a bid when bidding is on, else only a higher price than before. */
+    private function raisedFare($request, $trip, ?float &$serverFare): ?JsonResponse
+    {
+        if (!$request['bid']) {
+            $serverFare = (float)$trip->estimated_fare;
+            return null;
+        }
+        if (!(get_cache('bid_on_fare') ?? 0) && (float)$request['actual_fare'] < (float)$trip->estimated_fare) {
+            return response()->json(responseFormatter(constant: [
+                'response_code' => 'fare_too_low_403',
+                'message' => translate('Offer at least the price of the ride.'),
+            ]), 403);
+        }
+        return null;
     }
 
     /**
@@ -562,6 +652,10 @@ class TripRequestController extends Controller
         }
         if ($safetyNotice) {
             $estimatedFare = collect($estimatedFare)->map(fn($entry) => array_merge((array)$entry, ['safety_notice' => $safetyNotice]))->values();
+        }
+
+        if (!($request->type == 'ride_request' && $request->input('service') === 'move')) {
+            FareQuote::keep((string)$user->id, $request, $estimatedFare);
         }
 
         $recentAddressData = [
@@ -1187,14 +1281,15 @@ class TripRequestController extends Controller
             if ($trip->coordinate->is_reached_1) {
                 if ($trip->coordinate->is_reached_2) {
                     $intermediate_coordinate[1] = [
-                        $trip->coordiante->int_coordinate_2->latitude,
-                        $trip->coordiante->int_coordinate_2->longitude
+                        $trip->coordinate->int_coordinate_2->latitude,
+                        $trip->coordinate->int_coordinate_2->longitude
                     ];
                 }
                 $intermediate_coordinate[0] = [
-                    $trip->coordiante->int_coordinate_1->latitude,
-                    $trip->coordiante->int_coordinate_1->longitude
+                    $trip->coordinate->int_coordinate_1->latitude,
+                    $trip->coordinate->int_coordinate_1->longitude
                 ];
+                ksort($intermediate_coordinate); // first stop first
             }
             $getRoutes = getRoutes([
                 $trip->coordinate->pickup_coordinates->latitude,

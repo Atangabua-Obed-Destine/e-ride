@@ -57,5 +57,28 @@ class RouteServiceProvider extends ServiceProvider
             }
             return $limits;
         });
+
+        // Signing in. Counted per phone number first: many phones share one mobile-operator
+        // address (carrier-grade NAT), so the per-address ceilings stay high.
+        $phone = fn(Request $request) => preg_replace('/\D/', '', (string)($request->input('phone_or_email') ?? $request->input('phone'))) ?: 'none';
+        RateLimiter::for('sign-in', fn(Request $request) => [
+            Limit::perMinute(12)->by('sign-in:' . $phone($request) . ':' . $request->ip()),
+            Limit::perMinute(40)->by('sign-in-phone:' . $phone($request)),
+            Limit::perMinute(200)->by('sign-in-ip:' . $request->ip()),
+        ]);
+        // Each code sent costs an SMS.
+        RateLimiter::for('send-code', fn(Request $request) => [
+            Limit::perHour(6)->by('send-code:' . $phone($request)),
+            Limit::perHour(120)->by('send-code-ip:' . $request->ip()),
+        ]);
+        RateLimiter::for('check-code', fn(Request $request) => [
+            Limit::perMinutes(10, 15)->by('check-code:' . $phone($request)),
+            Limit::perMinute(200)->by('check-code-ip:' . $request->ip()),
+        ]);
+        // Address search and routes: each may be a paid Google call, and they need no sign-in.
+        RateLimiter::for('maps', fn(Request $request) => $request->bearerToken()
+            ? [Limit::perMinute(120)->by('maps:' . sha1($request->bearerToken())), Limit::perMinute(1200)->by('maps-ip:' . $request->ip())]
+            : [Limit::perMinute(200)->by('maps-ip-guest:' . $request->ip())]);
+        RateLimiter::for('estimates', fn(Request $request) => Limit::perMinute(60)->by('estimates:' . (auth('api')->id() ?? $request->ip())));
     }
 }

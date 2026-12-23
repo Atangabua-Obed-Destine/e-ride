@@ -88,6 +88,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
             'maintenance_mode' => MaintenanceModeMiddleware::class,
             // One change at a time per trip (accept, cancel, start, complete, pay).
             'trip.lock' => \App\Http\Middleware\TripStateLock::class,
+            // Somebody's own trip only (customer, driver or either).
+            'trip.owner' => \App\Http\Middleware\TripOwner::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
