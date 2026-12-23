@@ -7,11 +7,15 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\UserManagement\Entities\User;
+use Modules\ZoneManagement\Traits\InCity;
 
 /** A rider's shop on E-Ride Market. One per rider; a closed shop stays closed (its owner cannot open another). */
 class MarketShop extends Model
 {
-    use HasUuid;
+    use HasUuid, InCity;
+
+    protected array $cityPoint = ['pickup_lat', 'pickup_lng'];
+    protected ?string $cityText = 'area_label';
 
     public const LIVE = 'live';
     public const KIND_SHOP = 'shop';

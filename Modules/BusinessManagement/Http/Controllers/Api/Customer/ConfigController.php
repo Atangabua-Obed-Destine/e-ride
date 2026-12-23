@@ -5,7 +5,9 @@ namespace Modules\BusinessManagement\Http\Controllers\Api\Customer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use App\Lib\GoogleMaps;
 use Illuminate\Support\Facades\Http;
+use Modules\ZoneManagement\Lib\Cities;
 use Illuminate\Support\Facades\Validator;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 use Modules\BusinessManagement\Http\Requests\UserLocationStore;
@@ -352,10 +354,12 @@ class ConfigController extends Controller
         }
 
         // Send POST request
-        $response = Http::withHeaders($headers)->post($url, $data);
-        $result = $response->json() ?? [];
-        // The rider's saved places and E-Ride's landmarks come first, in Google's own shape.
-        $ours = app(\Modules\PlaceManagement\Service\LandmarkService::class)->suggestions((string)$request->input('search_text'), auth('api')->id());
+        $response = GoogleMaps::ask('search', fn($http) => $http->withHeaders($headers)->post($url, $data));
+        $result = $response?->successful() ? ($response->json() ?? []) : [];
+        // The rider's saved places and E-Ride's landmarks come first, in Google's own shape:
+        // those of the city the rider is in, or of the city they typed.
+        $ours = app(\Modules\PlaceManagement\Service\LandmarkService::class)->suggestions((string)$request->input('search_text'), auth('api')->id(),
+            Cities::forRequest($request), $request->input('lat'), $request->input('lng'), always: empty($result['suggestions']));
         if ($ours) {
             $result['suggestions'] = array_merge($ours, $result['suggestions'] ?? []);
         }
@@ -398,7 +402,11 @@ class ConfigController extends Controller
         if (self::sessionToken($request)) {
             $query['sessionToken'] = self::sessionToken($request);
         }
-        $response = Http::withHeaders($headers)->get('https://places.googleapis.com/v1/places/' . rawurlencode((string)$request['placeid']), $query);
+        $response = GoogleMaps::ask('search', fn($http) => $http->withHeaders($headers)->get('https://places.googleapis.com/v1/places/' . rawurlencode((string)$request['placeid']), $query));
+        if (!$response || !is_numeric($response->json('location.latitude'))) {
+            return response()->json(responseFormatter(constant: ['response_code' => 'place_not_found_404',
+                'message' => translate('We could not find this place right now. Choose another one, or set it on the map.')]), 404);
+        }
 
         return response()->json(responseFormatter(DEFAULT_200, $response->json()), 200);
     }
@@ -419,9 +427,15 @@ class ConfigController extends Controller
         }
 
         $mapApiKey = businessConfig(GOOGLE_MAP_API)?->value['map_api_key_server'] ?? null;
-        $response = Http::get(MAP_API_BASE_URI . '/distancematrix/json?origins=' . $request['origin_lat'] . ',' . $request['origin_lng'] . '&destinations=' . $request['destination_lat'] . ',' . $request['destination_lng'] . '&travelmode=' . $request['mode'] . '&key=' . $mapApiKey);
+        $result = GoogleMaps::ask('routes', fn($http) => $http->get(MAP_API_BASE_URI . '/distancematrix/json?origins=' . $request['origin_lat'] . ',' . $request['origin_lng'] . '&destinations=' . $request['destination_lat'] . ',' . $request['destination_lng'] . '&travelmode=' . $request['mode'] . '&key=' . $mapApiKey))?->json();
+        if (!$result && ($guess = estimatedRoute([$request['origin_lat'], $request['origin_lng']], [$request['destination_lat'], $request['destination_lng']]))) {
+            // In Google's shape, from E-Ride's own estimate.
+            $result = ['status' => 'OK', 'estimated' => true, 'rows' => [['elements' => [['status' => 'OK',
+                'distance' => ['value' => $guess['distance_m'], 'text' => number_format($guess['distance_m'] / 1000, 1) . ' km'],
+                'duration' => ['value' => $guess['duration_sec'], 'text' => max(1, (int)round($guess['duration_sec'] / 60)) . ' mins']]]]]];
+        }
 
-        return response()->json(responseFormatter(DEFAULT_200, $response->json()), 200);
+        return response()->json(responseFormatter(DEFAULT_200, $result), 200);
     }
 
     #
@@ -498,12 +512,8 @@ class ConfigController extends Controller
         $mapApiKey = businessConfig(GOOGLE_MAP_API)?->value['map_api_key_server'] ?? null;
 //        $response = Http::get(MAP_API_BASE_URI . '/geocode/json?latlng=' . $request->lat . ',' . $request->lng . '&key=' . $mapApiKey . '&components=country:IN');
 
-        $result = null;
-        try {
-            $result = Http::timeout(10)->get(MAP_API_BASE_URI . '/geocode/json?latlng=' . $request->lat . ',' . $request->lng . '&key=' . $mapApiKey)->json();
-        } catch (\Throwable) {
-        }
-        // Google refused or found nothing (billing, quota, outage): the nearest landmark instead.
+        $result = GoogleMaps::ask('geocode', fn($http) => $http->get(MAP_API_BASE_URI . '/geocode/json?latlng=' . $request->lat . ',' . $request->lng . '&key=' . $mapApiKey))?->json();
+        // Google refused, is unreachable or found nothing: the nearest landmark instead.
         if (!is_array($result) || ($result['status'] ?? null) !== 'OK' || empty($result['results'])) {
             $result = app(\Modules\PlaceManagement\Service\LandmarkService::class)
                 ->addressNear((float)$request->lat, (float)$request->lng, $request->header('X-Localization') === 'fr' ? 'fr' : 'en');
@@ -514,24 +524,7 @@ class ConfigController extends Controller
     #
     public function userLastLocation(UserLocationStore $request)
     {
-
-        if (empty($request->header('zoneId'))) {
-
-            return response()->json(responseFormatter(ZONE_404), 200);
-        }
-
-        $zone_id = $request->header('zoneId');
-        $user = auth('api')->user();
-        $request->merge([
-            'user_id' => $user->id,
-            'type' => $user->user_type,
-            'zone_id' => $zone_id,
-        ]);
-        $userLastLocation = $this->userLastLocationService->findOneBy(criteria: ['user_id' => $user->id]);
-        if ($userLastLocation) {
-            return $this->userLastLocationService->update(id: $userLastLocation->id, data: $request->all());
-        }
-        return $this->userLastLocationService->create(data: $request->all());
+        return \Modules\UserManagement\Service\LastPosition::keep(auth('api')->user(), $request->latitude, $request->longitude);
     }
 
     #
@@ -547,7 +540,8 @@ class ConfigController extends Controller
         }
 
         $point = new Point($request->lat, $request->lng);
-        $zone = $this->zoneService->getByPoints($point)->where('is_active', 1)->first();
+        $area = \Modules\ZoneManagement\Lib\RideArea::at($request->lat, $request->lng, auth('api')->user());
+        $zone = $area ? $this->zoneService->findOne($area['id']) : null;
         if ($zone) {
             return response()->json(responseFormatter(DEFAULT_200, $zone), 200);
         }

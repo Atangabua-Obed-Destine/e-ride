@@ -19,6 +19,7 @@ use Illuminate\View\View;
 use Modules\AdminModule\Service\Interfaces\ActivityLogServiceInterface;
 use Modules\BusinessManagement\Service\Interfaces\BusinessSettingServiceInterface;
 use Modules\TripManagement\Entities\TripRequest;
+use Modules\ZoneManagement\Entities\City;
 use Modules\ZoneManagement\Entities\Zone;
 use Modules\ZoneManagement\Http\Requests\ZoneStoreUpdateRequest;
 use Modules\ZoneManagement\Service\Interfaces\ZoneServiceInterface;
@@ -61,7 +62,8 @@ class ZoneController extends BaseController
     {
         $this->authorize('zone_add');
         try {
-            $this->zoneService->create($request->validated());
+            $zone = $this->zoneService->create($request->validated());
+            $this->giveToCity($zone?->name ?? (string)$request->name, $request->input('city_id'));
         } catch (\Exception $e) {
             Toastr::error(DEFAULT_400['message']);
             return back();
@@ -100,6 +102,11 @@ class ZoneController extends BaseController
     public function destroy(string $id): RedirectResponse
     {
         $this->authorize('zone_delete');
+        if ($why = $this->inUse($id)) {
+            Toastr::error($why);
+            return back();
+        }
+        City::where('zone_id', $id)->get()->each->update(['zone_id' => null, 'status' => City::PREPARING]);
         $this->zoneService->delete(id: $id);
         Toastr::success(ZONE_DESTROY_200['message']);
         return back();
@@ -108,8 +115,29 @@ class ZoneController extends BaseController
     public function status(Request $request): JsonResponse
     {
         $this->authorize('zone_edit');
+        if (!filter_var($request->input('status'), FILTER_VALIDATE_BOOLEAN) && ($why = $this->inUse((string)$request->id))) {
+            return response()->json(['message' => $why], 409);
+        }
         $model = $this->zoneService->statusChange(id: $request->id, data: $request->toArray());
         return response()->json($model);
+    }
+
+    /** Trips under way or booked ahead in this area: why it cannot go now, or null. */
+    private function inUse(string $id): ?string
+    {
+        $live = TripRequest::where('zone_id', $id)->whereIn('current_status', [PENDING, ACCEPTED, OUT_FOR_PICKUP, ONGOING, RETURNING])->count();
+        return $live ? translate(key: '{count} trips are waiting or under way in this area. Pause the city first, and let them finish.', replace: ['count' => $live]) : null;
+    }
+
+    /** The new area is this city's ride area; a city only listed starts being prepared. */
+    private function giveToCity(string $zoneName, int|string|null $cityId): void
+    {
+        $city = $cityId ? City::find($cityId) : null;
+        $zoneId = $city ? Zone::where('name', $zoneName)->value('id') : null;
+        if ($city && $zoneId) {
+            $city = $city->parent ?? $city;
+            $city->update(['zone_id' => $zoneId] + ($city->status === City::LISTED ? ['status' => City::PREPARING] : []));
+        }
     }
 
     public function trashed(Request $request): View
@@ -132,7 +160,12 @@ class ZoneController extends BaseController
 
     public function permanentDelete(string|int $id): RedirectResponse
     {
-        $this->authorize('zone_delete');
+        // For good: the fares, shops and trips of the area would point to nothing. Head office only.
+        $this->authorize('super-admin');
+        if (TripRequest::withTrashed()->where('zone_id', $id)->exists()) {
+            Toastr::error(translate('This area has trips in its history, so it stays among the deleted areas.'));
+            return back();
+        }
         $this->zoneService->permanentDelete(id: $id);
         Toastr::success(ZONE_DESTROY_200['message']);
         return back();

@@ -10,6 +10,7 @@ use Modules\TripManagement\Service\Interfaces\TripNavigationServiceInterface;
 use Modules\TripManagement\Service\Interfaces\TripRequestServiceInterface;
 use Modules\UserManagement\Service\Interfaces\UserLastLocationServiceInterface;
 use Modules\UserManagement\Transformers\LastLocationResource;
+use Modules\UserManagement\Service\LastPosition;
 
 class LocationController extends Controller
 {
@@ -35,29 +36,15 @@ class LocationController extends Controller
         $validator = Validator::make($request->all(), [
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
-            'zone_id' => 'required',
         ]);
         if ($validator->fails()) {
             return response()->json(responseFormatter(constant: DEFAULT_400, errors: errorProcessor($validator)), 400);
         }
+        // The ride area is worked out here: the phone may still name the one it started in.
         $type = $me->user_type === DRIVER ? DRIVER : CUSTOMER;
-        $userLastLocation = $this->userLastLocationService->findOneBy(criteria: ['user_id' => $me->id], relations: ['user']);
-        $attributes = [
-            'user_id' => $me->id,
-            'type' => $type,
-            'latitude' => $request->latitude,
-            'longitude' => $request->longitude,
-            'zone_id' => $request->zone_id
-        ];
-
-        if ($userLastLocation) {
-            $this->userLastLocationService->update(id: $userLastLocation->id, data: $attributes);
-            // Same spot as last time saves nothing, which left updated_at frozen and a parked
-            // driver looking gone (danger cautions and area alerts use "seen in the last minutes").
-            $userLastLocation->touch();
-        } else {
-            $userLastLocation = $this->userLastLocationService->create($attributes)?->load('user');
-        }
+        $userLastLocation = LastPosition::keep($me, $request->latitude, $request->longitude);
+        $userLastLocation?->setRelation('user', $me);
+        $attributes = ['latitude' => $request->latitude, 'longitude' => $request->longitude];
         $ongoingTrip = $userLastLocation?->user?->getDriverOngoingTrip();
 
         if ((businessConfig('enable_real_time_location_sharing', TRIP_SETTINGS)?->value ?? 0) && $type == DRIVER && $ongoingTrip) {

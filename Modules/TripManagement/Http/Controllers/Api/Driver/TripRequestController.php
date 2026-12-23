@@ -484,19 +484,12 @@ class TripRequestController extends Controller
         $validator = Validator::make($request->all(), [
             'latitude' => 'required',
             'longitude' => 'required',
-            'zoneId' => 'required',
         ]);
         if ($validator->fails()) {
 
             return response()->json(responseFormatter(constant: DEFAULT_400, errors: errorProcessor($validator)), 403);
         }
-        $data = [
-            'type' => $request->route()->getPrefix() == "api/customer/ride" ? 'customer' : 'driver',
-            'latitude' => $request->latitude,
-            'longitude' => $request->longitude,
-            'zone_id' => $request->zoneId
-        ];
-        $this->userLastLocationService->updatedBy(criteria: ['user_id' => auth('api')->id()], data: $data);
+        \Modules\UserManagement\Service\LastPosition::keep(auth('api')->user(), $request->latitude, $request->longitude);
 
         return response()->json(responseFormatter(DEFAULT_STORE_200));
     }
@@ -1136,16 +1129,8 @@ class TripRequestController extends Controller
                 'action' => $push['action'],
                 'replace' => ['tripId' => $trip->ref_id]
             ];
-            dispatch(new SendPushNotificationJob($notification, $data))->onQueue('high');
-            if (checkReverbConnection()){
-                foreach ($data as $tempNotification) {
-                    try {
-                        AnotherDriverTripAcceptedEvent::broadcast($tempNotification->user, $trip);
-                    } catch (\Exception $exception) {
-
-                    }
-                }
-            }
+            // Once the answer has left: nobody waits for thirty phones to ring.
+            \App\Lib\AfterAnswer::tell($notification, $data, AnotherDriverTripAcceptedEvent::class, $trip);
 
             $this->tempTripNotificationService->deleteBy(criteria: ['trip_request_id' => $request->trip_request_id, 'user_id' => $user->id]);
         }

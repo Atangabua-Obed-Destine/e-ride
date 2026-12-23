@@ -3,13 +3,12 @@
 namespace Modules\PlaceManagement\Service;
 
 use Illuminate\Support\Collection;
-use MatanYadaev\EloquentSpatial\Objects\Point;
 use Modules\PlaceManagement\Entities\DropFare;
 use Modules\PlaceManagement\Entities\Landmark;
 use Modules\PlaceManagement\Entities\Place;
 use Modules\PlaceManagement\Lib\LocalSettings;
 use Modules\UserManagement\Entities\UserAddress;
-use Modules\ZoneManagement\Entities\Zone;
+use Modules\ZoneManagement\Lib\Cities;
 
 /**
  * Landmarks in the place search. The app already reads Google's autocomplete
@@ -22,25 +21,53 @@ class LandmarkService
     public const LANDMARK = 'landmark:';
     public const SAVED = 'saved:';
 
-    /** Saved places, then landmarks, matching what was typed. */
-    public function suggestions(string $text, ?string $userId): array
+    /**
+     * Saved places, then landmarks, matching what was typed: those of $city (where the person is),
+     * or of the city they wrote ("market douala"), then the same name in other cities. $lat, $lng:
+     * where they are, to show how far each one is.
+     */
+    public function suggestions(string $text, ?string $userId, ?array $city = null, $lat = null, $lng = null, bool $always = false): array
     {
         $text = trim($text);
-        if (mb_strlen($text) < 2 || !LocalSettings::landmarks()) {
+        // $always: Google gives nothing, so landmarks answer even where the admin turned them off.
+        if (mb_strlen($text) < 2 || (!$always && !LocalSettings::landmarks())) {
             return [];
         }
         $out = [];
         foreach ($this->saved($userId, $text, 3) as $address) {
             $out[] = $this->savedSuggestion($address);
         }
-        foreach ($this->search($text, LocalSettings::all()['search_results']) as $landmark) {
-            $out[] = $this->landmarkSuggestion($landmark);
+        $limit = LocalSettings::all()['search_results'];
+        [$words, $written] = $this->withoutCity($text);
+        $city = $written ?? $city;
+        $found = $this->search($words, $limit, $city);
+        if ($city && $found->count() < $limit) {
+            // The same words in another city, named so nobody rides to the wrong market.
+            $found = $found->concat($this->search($words, $limit, $city, true))->take($limit);
+        }
+        foreach ($found as $landmark) {
+            $out[] = $this->landmarkSuggestion($landmark, $city, $lat, $lng);
         }
         return $out;
     }
 
-    /** Nothing typed yet: the rider's saved places and the most used landmarks. */
-    public function startList(?string $userId): array
+    /** "main market douala" is "main market" in Douala. A city alone stays as it was typed. @return array{0:string,1:?array} */
+    protected function withoutCity(string $text): array
+    {
+        $city = Cities::find($text);
+        if (!$city) {
+            return [$text, null];
+        }
+        $rest = ' ' . Cities::plain($text) . ' ';
+        foreach ($city['words'] as $word) {
+            $rest = str_replace(' ' . $word . ' ', ' ', $rest);
+        }
+        $rest = trim(preg_replace('/ (in|at|to|a|au|de|du|near|pres) /', ' ', ' ' . trim($rest) . ' '));
+        return mb_strlen($rest) >= 2 ? [$rest, $city] : [$text, $city];
+    }
+
+    /** Nothing typed yet: the rider's saved places and the most used landmarks of their city. */
+    public function startList(?string $userId, ?array $city = null, $lat = null, $lng = null): array
     {
         if (!LocalSettings::landmarks()) {
             return [];
@@ -50,19 +77,26 @@ class LandmarkService
             $out[] = $this->savedSuggestion($address);
         }
         if (($n = LocalSettings::all()['popular_results']) > 0) {
-            foreach (Landmark::where('is_active', 1)->orderByDesc('uses')->orderBy('name')->limit($n)->get() as $landmark) {
-                $out[] = $this->landmarkSuggestion($landmark);
+            foreach (Landmark::where('is_active', 1)->inCity($city)->orderByDesc('uses')->orderBy('name')->limit($n)->get() as $landmark) {
+                $out[] = $this->landmarkSuggestion($landmark, $city, $lat, $lng);
             }
         }
         return $out;
     }
 
-    /** @return Collection<Landmark> names starting with the text first, then other matches, most used first */
-    public function search(string $text, int $limit): Collection
+    /**
+     * @return Collection<Landmark> names starting with the text first, then other matches, most used first.
+     * With a city: only that city's, or ($elsewhere) only the others'.
+     */
+    public function search(string $text, int $limit, ?array $city = null, bool $elsewhere = false): Collection
     {
+        $ids = Cities::together($city);
+        $active = fn() => Landmark::where('is_active', 1)->when($ids, fn($q) => $elsewhere
+            ? $q->where(fn($w) => $w->whereNull('city_id')->orWhereNotIn('city_id', $ids)) : $q->whereIn('city_id', $ids));
+        $where = $ids ? ':' . ($elsewhere ? 'not' : '') . $city['area_id'] : '';
         $like = '%' . addcslashes($text, '%_\\') . '%';
         $starts = addcslashes($text, '%_\\') . '%';
-        $found = Landmark::where('is_active', 1)
+        $found = $active()
             ->where(fn($q) => $q->where('name', 'like', $like)->orWhere('aliases', 'like', $like)->orWhere('area', 'like', $like))
             ->orderByRaw('CASE WHEN name LIKE ? THEN 0 WHEN aliases LIKE ? THEN 1 ELSE 2 END', [$starts, $like])
             ->orderByDesc('uses')->orderBy('name')
@@ -71,13 +105,13 @@ class LandmarkService
             return $found;
         }
         // Not typed exactly as saved: any word order and a typo forgiven ("chemist city", "nkwen markt").
-        $smart = \App\Lib\SmartSearch::parse($text, 'landmarks', fn() => Landmark::where('is_active', 1)->get(['name', 'aliases', 'area'])
+        $smart = \App\Lib\SmartSearch::parse($text, 'landmarks' . $where, fn() => $active()->get(['name', 'aliases', 'area'])
             ->flatMap(fn(Landmark $l) => [$l->name, (string)$l->aliases, (string)$l->area]));
         if ($smart->isEmpty()) {
             return $found;
         }
         $more = $smart->rank(
-            $smart->constrain(Landmark::where('is_active', 1), ['name', 'aliases', 'area'])->orderByDesc('uses')->orderBy('name')->limit(200)->get(),
+            $smart->constrain($active(), ['name', 'aliases', 'area'])->orderByDesc('uses')->orderBy('name')->limit(200)->get(),
             fn(Landmark $l) => [(string)$l->name => 3, (string)$l->aliases => 2.5, (string)$l->area => 1]
         );
         return $found->concat($more->reject(fn($l) => $found->contains('id', $l->id)))->take($limit)->values();
@@ -200,12 +234,9 @@ class LandmarkService
         if ($near) {
             $text = ($lang === 'fr' ? 'Près de ' : 'Near ') . $near[0]->fullName() . ', Cameroon';
         } else {
-            $zone = null;
-            try {
-                $zone = Zone::whereContains('coordinates', new Point($lat, $lng))->where('is_active', 1)->value('name');
-            } catch (\Throwable) {
-            }
-            $text = $zone ? $zone . ', Cameroon' : round($lat, 5) . ', ' . round($lng, 5);
+            // No landmark near: the city, else the ride area, else the numbers.
+            $place = Cities::label(Cities::at($lat, $lng), $lang) ?? Cities::zoneAt($lat, $lng)['name'] ?? null;
+            $text = $place ? $place . ', Cameroon' : round($lat, 5) . ', ' . round($lng, 5);
         }
         return [
             'results' => [[
@@ -221,11 +252,7 @@ class LandmarkService
 
     public function zoneAt(float $lat, float $lng): ?string
     {
-        try {
-            return Zone::whereContains('coordinates', new Point($lat, $lng))->where('is_active', 1)->value('id');
-        } catch (\Throwable) {
-            return null;
-        }
+        return \Modules\ZoneManagement\Lib\Cities::zoneAt($lat, $lng)['id'] ?? null;
     }
 
     /** "X4JH+57 Bamenda, Cameroon" → null; "Commercial Avenue, Bamenda, Cameroon" → "Commercial Avenue". */
@@ -257,9 +284,18 @@ class LandmarkService
         return $this->suggestion(self::SAVED . $address->id, $label ?: $address->address, $address->address, 'saved_place');
     }
 
-    protected function landmarkSuggestion(Landmark $landmark): array
+    /** With its city when it is not the one the person is looking in, and how far it is. */
+    protected function landmarkSuggestion(Landmark $landmark, ?array $city = null, $lat = null, $lng = null): array
     {
-        return $this->suggestion(self::LANDMARK . $landmark->id, $landmark->name, $landmark->area ?? '', 'landmark');
+        $its = Cities::get($landmark->city_id);
+        $other = $its && (!$city || $its['area_id'] !== $city['area_id']) ? Cities::label($its) : null;
+        $where = implode(', ', array_unique(array_filter([$landmark->area, $other])));
+        $entry = $this->suggestion(self::LANDMARK . $landmark->id, $landmark->name, $where, 'landmark');
+        if (is_numeric($lat) && is_numeric($lng)) {
+            // Google's own field for it.
+            $entry['placePrediction']['distanceMeters'] = (int)round(Cities::km((float)$lat, (float)$lng, $landmark->latitude, $landmark->longitude) * 1000);
+        }
+        return $entry;
     }
 
     /** One entry of Google's autocomplete (New) "suggestions" list. */

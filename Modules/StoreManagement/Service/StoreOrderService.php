@@ -1525,9 +1525,16 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                 case ACCEPTED:
                 case OUT_FOR_PICKUP:
                     // Once per rider: this runs every minute while the rider is on the way.
-                    if ($order->status === StoreOrder::RIDER_REQUESTED && $trip->driver_id
-                        && Cache::add('store-order-rider-told:' . $order->id . ':' . $trip->driver_id, 1, now()->addDay())) {
+                    if ($order->status === StoreOrder::RIDER_REQUESTED && $trip->driver_id && (string)$order->rider_told_id !== (string)$trip->driver_id) {
+                        $order->rider_told_id = $trip->driver_id;
+                        $order->save();
                         DB::afterCommit(fn() => $this->notifyCustomer($order, 'rider_assigned'));
+                    }
+                    // A rider took it an hour ago and has still not picked it up: somebody should call.
+                    if (!$order->stuck_told_at && $trip->updated_at?->lt(now()->subHour())) {
+                        $order->stuck_told_at = now();
+                        $order->save();
+                        $this->alertAdmin($order, 'store_order_stuck');
                     }
                     break;
                 case ONGOING:
@@ -1615,7 +1622,7 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         StoreOrder::where('status', StoreOrder::AWAITING_PAYMENT)
             ->where(fn($q) => $q->where('pay_by', '<', now())
                 ->orWhere(fn($w) => $w->whereNull('pay_by')->where('created_at', '<', now()->subMinutes(self::UNPAID_EXPIRY_MINUTES))))
-            ->pluck('id')->each(function ($id) use (&$counts) {
+            ->pluck('id')->each($this->alone(function ($id) use (&$counts) {
                 $order = StoreOrder::find($id);
                 // Outside the order lock: this asks Mobile Money, and a payment that
                 // lands meanwhile takes the lock itself to move the order on.
@@ -1643,12 +1650,12 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                     }
                     return $order;
                 });
-            });
+            }));
 
         // Suggested changes the customer did not answer.
         StoreOrder::where('status', StoreOrder::CHANGES_PROPOSED)
             ->where('proposed_at', '<', now()->subMinutes(self::ANSWER_MINUTES))
-            ->pluck('id')->each(function ($id) use (&$counts) {
+            ->pluck('id')->each($this->alone(function ($id) use (&$counts) {
                 $this->locked(StoreOrder::find($id), function (StoreOrder $order) use (&$counts) {
                     if ($order->status === StoreOrder::CHANGES_PROPOSED) {
                         $order->status = StoreOrder::EXPIRED;
@@ -1661,19 +1668,19 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                     }
                     return $order;
                 });
-            });
+            }));
 
         StoreOrder::whereIn('status', [StoreOrder::AWAITING_CONFIRMATION, StoreOrder::PLACED])
             ->where('placed_at', '<', now()->subMinutes($settings['partner_response_minutes']))
-            ->get()->each(function (StoreOrder $order) use (&$counts) {
+            ->get()->each($this->alone(function (StoreOrder $order) use (&$counts) {
                 $this->reject($order, translate('The store did not respond in time.'), 'timeout');
                 $counts['timed_out']++;
-            });
+            }));
 
         // Eat there or collect, never handed over: closed 6 hours after the time (paid, the restaurant prepared it).
         StoreOrder::where('status', StoreOrder::ACCEPTED)->where('fulfilment', '!=', StoreOrder::DELIVERY)
             ->where('arrive_at', '<', now()->subHours(6))
-            ->pluck('id')->each(function ($id) {
+            ->pluck('id')->each($this->alone(function ($id) {
                 $this->locked(StoreOrder::find($id), function (StoreOrder $order) {
                     if ($order->status === StoreOrder::ACCEPTED && !$order->isDelivery()) {
                         $order->cancel_reason = translate('Closed on its own: the customer did not show the code.');
@@ -1681,13 +1688,13 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                     }
                     return $order;
                 });
-            });
+            }));
 
         // The shop brought it and nobody closed it: closed 6 hours after it was ready (paid, the store prepared it).
         StoreOrder::whereIn('status', [StoreOrder::ACCEPTED, StoreOrder::PICKED_UP])->where('fulfilment', StoreOrder::DELIVERY)
             ->where('delivered_by', StoreOrder::BY_STORE)
             ->where('ready_at', '<', now()->subHours(6))
-            ->pluck('id')->each(function ($id) {
+            ->pluck('id')->each($this->alone(function ($id) {
                 $this->locked(StoreOrder::find($id), function (StoreOrder $order) {
                     if ($order->byStore() && in_array($order->status, [StoreOrder::ACCEPTED, StoreOrder::PICKED_UP], true)) {
                         $order->cancel_reason = translate('Closed on its own: nobody confirmed the delivery.');
@@ -1695,7 +1702,7 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                     }
                     return $order;
                 });
-            });
+            }));
 
         // "My riders first": the moment for the store's own riders is over, everyone is rung.
         $counts['opened'] = TripReservation::openDue();
@@ -1705,18 +1712,30 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             ->where('delivered_by', '!=', StoreOrder::BY_STORE)
             ->whereNull('trip_request_id')
             ->where('ready_at', '<=', now()->addMinutes($settings['rider_lead_minutes']))
-            ->get()->each(function (StoreOrder $order) use (&$counts) {
+            ->get()->each($this->alone(function (StoreOrder $order) use (&$counts) {
                 $this->requestRider($order);
                 $counts['riders']++;
-            });
+            }));
 
         StoreOrder::whereIn('status', [StoreOrder::RIDER_REQUESTED, StoreOrder::PICKED_UP])
-            ->get()->each(function (StoreOrder $order) use (&$counts) {
+            ->get()->each($this->alone(function (StoreOrder $order) use (&$counts) {
                 $this->syncFromTrip($order);
                 $counts['synced']++;
-            });
+            }));
 
         return $counts;
+    }
+
+    /** One order that fails is logged and left for the next minute: the others, in every city, go on. */
+    private function alone(callable $fn): \Closure
+    {
+        return function ($order) use ($fn) {
+            try {
+                $fn($order);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error('Store order tick: ' . $e->getMessage(), ['order' => is_object($order) ? $order->id : $order]);
+            }
+        };
     }
 
     /* ------------------------------------------------------------ helpers */

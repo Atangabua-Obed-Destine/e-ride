@@ -56,8 +56,21 @@
                                                 <span class="text-danger">*</span></label>
                                             <input required type="text" class="form-control"
                                                    value="{{old('zone_name') }}" name="name" id="zone_name"
-                                                   placeholder="{{ translate('ex') }}: {{ translate('Dhanmondi') }}">
+                                                   placeholder="{{ translate('ex') }}: {{ translate('Buea and Limbe') }}">
                                         </div>
+                                        @php($zoneCities = \Modules\ZoneManagement\Entities\City::whereNull('parent_id')->whereNull('zone_id')->orderBy('name')->get(['id', 'name']))
+                                        @if($zoneCities->isNotEmpty())
+                                            <div class="mb-4">
+                                                <label for="zone_city" class="form-label">{{ translate('City this area is for') }}</label>
+                                                <select name="city_id" id="zone_city" class="form-select">
+                                                    <option value="">{{ translate('Choose later') }}</option>
+                                                    @foreach($zoneCities as $c)
+                                                        <option value="{{ $c->id }}" {{ (string)old('city_id', request('city_id')) === (string)$c->id ? 'selected' : '' }}>{{ $c->name }}</option>
+                                                    @endforeach
+                                                </select>
+                                                <small class="text-muted">{{ translate('Nobody sees the area before you open the city.') }}</small>
+                                            </div>
+                                        @endif
 
                                         <div class="form-group mb-3 d-none">
                                             <label class="input-label"

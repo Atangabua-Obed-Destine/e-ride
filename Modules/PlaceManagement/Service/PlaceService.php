@@ -92,8 +92,7 @@ class PlaceService extends BaseService implements PlaceServiceInterface
                 $place->guide_checked_at = now();
             }
         }
-        $place->zone_id = $this->zoneService->getByPoints(new Point($place->latitude, $place->longitude))
-            ->where('is_active', 1)->first()?->id;
+        $place->zone_id = \Modules\ZoneManagement\Lib\Cities::zoneAt($place->latitude, $place->longitude)['id'] ?? null;
 
         // Photos: drop the ticked ones, then append uploads up to the limit.
         $photos = $place->photos ?? [];

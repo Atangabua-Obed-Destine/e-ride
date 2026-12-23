@@ -3,9 +3,28 @@
 namespace Modules\ZoneManagement\Observers;
 
 use Modules\ZoneManagement\Entities\Zone;
+use Modules\ZoneManagement\Lib\Cities;
+use Modules\ZoneManagement\Service\CityTagger;
 
 class ZoneObserver
 {
+    /** An area drawn, changed, switched or removed: what stands in it is worked out again, after the answer. */
+    private function changed(): void
+    {
+        Cities::forget();
+        static $asked = false;
+        if (!$asked) {
+            $asked = true;
+            app()->terminating(function () {
+                try {
+                    app(CityTagger::class)->run();
+                } catch (\Throwable $e) {
+                    \Illuminate\Support\Facades\Log::error('Rows not put in their city again: ' . $e->getMessage());
+                }
+            });
+        }
+    }
+
     /**
      * Handle the Zone "created" event.
      */
@@ -16,7 +35,8 @@ class ZoneObserver
         $newId = $latestZone ? ((int) $latestZone->readable_id + 1) : 1;
         // Set the new readable_id
         $zone->readable_id = $newId;
-        $zone->save();
+        $zone->saveQuietly();
+        $this->changed();
     }
 
     /**
@@ -24,7 +44,9 @@ class ZoneObserver
      */
     public function updated(Zone $zone): void
     {
-        //
+        if ($zone->wasChanged(['coordinates', 'is_active', 'name'])) {
+            $this->changed();
+        }
     }
 
     /**
@@ -32,7 +54,7 @@ class ZoneObserver
      */
     public function deleted(Zone $zone): void
     {
-        //
+        $this->changed();
     }
 
     /**
@@ -40,7 +62,7 @@ class ZoneObserver
      */
     public function restored(Zone $zone): void
     {
-        //
+        $this->changed();
     }
 
     /**

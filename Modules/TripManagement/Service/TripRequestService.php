@@ -1006,7 +1006,7 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
                     'type' => $trip->type,
                     'action' => $push['action']
                 ];
-                dispatch(new SendPushNotificationJob($notification, $data))->onQueue('high');
+                \App\Lib\AfterAnswer::tell($notification, $data);
             }
             $this->tempTripNotificationService->delete(id: $trip->id);
         }

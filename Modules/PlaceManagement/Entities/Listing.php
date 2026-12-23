@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use Modules\PlaceManagement\Lib\ListingSettings;
 use Modules\UserManagement\Entities\User;
+use Modules\ZoneManagement\Traits\InCity;
 
 /**
  * A place to rent that a customer listed (Homes & spaces). Public only while
@@ -19,7 +20,7 @@ use Modules\UserManagement\Entities\User;
  */
 class Listing extends Model
 {
-    use HasUuid, SoftDeletes;
+    use HasUuid, SoftDeletes, InCity;
 
     public const TYPES = ['hostel_room', 'room', 'studio', 'apartment', 'office', 'shop'];
     /** Turn over fast (students): confirmed more often. */

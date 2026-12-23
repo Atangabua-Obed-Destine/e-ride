@@ -109,7 +109,7 @@ class ListingService
 
     private function zoneFor(float $lat, float $lng): ?string
     {
-        return $this->zoneService->getByPoints(new Point($lat, $lng))->where('is_active', 1)->first()?->id;
+        return \Modules\ZoneManagement\Lib\Cities::zoneAt($lat, $lng)['id'] ?? null;
     }
 
     /** @param UploadedFile[] $photos */

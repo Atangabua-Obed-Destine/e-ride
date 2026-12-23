@@ -11,6 +11,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Modules\UserManagement\Entities\User;
 use Modules\ZoneManagement\Entities\Zone;
+use Modules\ZoneManagement\Traits\InCity;
 
 /**
  * A partner restaurant or shop: one kitchen at one address. Its staff log into
@@ -23,7 +24,7 @@ use Modules\ZoneManagement\Entities\Zone;
  */
 class Store extends Model
 {
-    use HasUuid, SoftDeletes;
+    use HasUuid, SoftDeletes, InCity;
 
     public const TYPES = ['restaurant', 'shop'];
     public const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];

@@ -135,7 +135,7 @@ class StoreOrder extends Model
     {
         parent::boot();
         static::creating(function (StoreOrder $order) {
-            $order->ref_id = (static::max('ref_id') ?? 1000) + 1;
+            $order->ref_id = \App\Lib\NextNumber::take(\App\Lib\NextNumber::STORE_ORDERS, fn() => static::max('ref_id') ?? 1000);
         });
     }
 

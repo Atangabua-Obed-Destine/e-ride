@@ -5,11 +5,12 @@ namespace Modules\PlaceManagement\Entities;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\ZoneManagement\Traits\InCity;
 
 /** A place Bamenda people give directions by: "Hospital Roundabout", "Mile 4 Total". */
 class Landmark extends Model
 {
-    use HasUuid;
+    use HasUuid, InCity;
 
     protected $fillable = ['name', 'aliases', 'area', 'latitude', 'longitude', 'zone_id', 'place_id', 'is_active', 'uses'];
 

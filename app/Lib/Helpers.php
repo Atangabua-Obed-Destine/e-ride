@@ -912,10 +912,10 @@ if (!function_exists('getRoutes')) {
                 "units" => "METRIC"
             ];
 
-            $response = Http::withHeaders($headers)->post($url, $data);
+            $response = \App\Lib\GoogleMaps::ask('routes', fn($http) => $http->withHeaders($headers)->post($url, $data));
 
-            if (!$response->successful()) {
-                return ['error' => 'API request failed', 'status' => $response->status(), 'details' => $response];
+            if (!$response || !$response->successful()) {
+                return ['error' => 'API request failed', 'status' => $response?->status()];
             }
 
             $result = $response->json();
@@ -945,7 +945,7 @@ if (!function_exists('getRoutes')) {
 
             return [
                 'estimated' => !empty($route['estimated']),
-                'distance' => (double)number_format($distance, 2),
+                'distance' => round($distance, 2),
                 'distance_text' => number_format($distance, 2) . ' km',
                 'duration' => number_format((($durationSec / 60) / $divisor), 2) . ' min',
                 'duration_sec' => (int)($durationSec / $divisor),
@@ -961,14 +961,11 @@ if (!function_exists('getRoutes')) {
 
         $driveRoute = $fetchRoute('DRIVE');
         if (isset($driveRoute['error'])) {
-            // Google refused (billing, quota, its own outage): an estimate instead of no
-            // route at all, so fares, delivery fees and bookings keep working.
+            // Google refused, is unreachable or knows no road: E-Ride's own route engine, else an
+            // estimate, instead of no route at all. Fares, delivery fees and bookings keep working.
             $estimate = estimatedRoute($originCoordinates, $destinationCoordinates, $intermediateCoordinates);
             if ($estimate === null) {
                 return $driveRoute;
-            }
-            if (Cache::add('google_routes_down_logged', 1, 600)) {
-                \Illuminate\Support\Facades\Log::warning('Google routes failed, estimated routes used (logged once per 10 minutes)', ['status' => $driveRoute['status'] ?? null, 'error' => $driveRoute['error']]);
             }
             $driveRoute = $estimate;
         }
@@ -983,10 +980,10 @@ if (!function_exists('getRoutes')) {
 }
 if (!function_exists('estimatedRoute')) {
     /**
-     * A road route guessed without Google, in getRoutes()'s raw shape: the straight
-     * line through the stops, times 1.36 (the median of 130 real Bamenda trips, road
-     * distance against straight line), at 21 km/h (their median estimated speed).
-     * The polyline is the straight line. Null when a point is missing.
+     * A road route without Google, in getRoutes()'s raw shape: from E-Ride's route engine when
+     * one runs, else guessed from the straight line through the stops: times 1.36, at 21 km/h
+     * (the medians of 130 real Bamenda trips), or what the city's own trips have taught
+     * (cities:learn). The guess draws the straight line. Null when a point is missing.
      */
     function estimatedRoute(array $origin, array $destination, array $intermediate = []): ?array
     {
@@ -1002,6 +999,11 @@ if (!function_exists('estimatedRoute')) {
                 return null;
             }
         }
+        $city = \Modules\ZoneManagement\Lib\Cities::area(\Modules\ZoneManagement\Lib\Cities::at($origin[0], $origin[1]));
+        $speed = (float)($city['speed'] ?? 0) ?: 21.0;
+        if ($route = \App\Lib\RouteEngine::route($points, $speed)) {
+            return $route;
+        }
         $km = 0.0;
         for ($i = 1; $i < count($points); $i++) {
             $km += distanceCalculator([
@@ -1009,8 +1011,8 @@ if (!function_exists('estimatedRoute')) {
                 'to_latitude' => $points[$i][0], 'to_longitude' => $points[$i][1],
             ]);
         }
-        $km *= 1.36;
-        $seconds = (int)round($km / 21 * 3600);
+        $km *= (float)($city['factor'] ?? 0) ?: 1.36;
+        $seconds = (int)round($km / $speed * 3600);
         return [
             'distance_m' => (int)round($km * 1000),
             'duration_sec' => $seconds,
@@ -1030,13 +1032,10 @@ if (!function_exists('addressAt')) {
         if (!is_numeric($lat) || !is_numeric($lng)) {
             return 'N/A';
         }
-        try {
-            $key = businessConfig(GOOGLE_MAP_API)?->value['map_api_key_server'] ?? null;
-            $found = Http::timeout(8)->get(MAP_API_BASE_URI . '/geocode/json?latlng=' . $lat . ',' . $lng . '&key=' . $key)->json('results.0.formatted_address');
-            if (is_string($found) && $found !== '') {
-                return $found;
-            }
-        } catch (\Throwable) {
+        $key = businessConfig(GOOGLE_MAP_API)?->value['map_api_key_server'] ?? null;
+        $found = \App\Lib\GoogleMaps::ask('geocode', fn($http) => $http->get(MAP_API_BASE_URI . '/geocode/json?latlng=' . $lat . ',' . $lng . '&key=' . $key))?->json('results.0.formatted_address');
+        if (is_string($found) && $found !== '') {
+            return $found;
         }
         try {
             return app(\Modules\PlaceManagement\Service\LandmarkService::class)->addressNear((float)$lat, (float)$lng)['results'][0]['formatted_address'];

@@ -320,7 +320,7 @@ class TripRequest extends Model
         parent::boot();
 
         static::creating(function ($item) {
-            $item->ref_id = (static::withTrashed()->max('ref_id') ?? 99999) + 1;
+            $item->ref_id = \App\Lib\NextNumber::take(\App\Lib\NextNumber::TRIPS, fn() => static::withTrashed()->max('ref_id') ?? 99999);
             // Key of the trip's public Share trip link.
             $item->share_token = $item->share_token ?: Str::random(32);
         });

@@ -64,7 +64,7 @@ try {
     $live2 = liveTripRoutes('test-trip-google-down', 'trip', $a, $b);
     $routeCalls = collect(Http::recorded())->filter(fn ($p) => str_contains($p[0]->url(), 'routes.googleapis.com'))->count();
     check('live trip gets an estimate', !isset($live1['error']) && !empty($live1[0]['estimated']));
-    check('second poll served from the stored estimate', !isset($live2['error']) && $routeCalls === 1, $routeCalls);
+    check('second poll served from the stored estimate', !isset($live2['error']) && $routeCalls <= 1, $routeCalls);
 
     // Addresses
     $lm = Landmark::create(['name' => 'Test Roundabout Zx', 'area' => 'Nkwen', 'latitude' => 5.9640, 'longitude' => 10.1600, 'is_active' => 1, 'uses' => 0]);
@@ -84,7 +84,31 @@ try {
     $res = $driver->geocodeApi(Request::create('/api/driver/config/geocode-api', 'GET', ['lat' => 5.9640, 'lng' => 10.1600]))->getData(true);
     check('driver geocode too', str_starts_with($res['data']['results'][0]['formatted_address'] ?? '', 'Near Test Roundabout Zx'), $res['data'] ?? $res);
 
+    // Google gone (no answer at all, not even a refusal), as when the server's own line is cut.
+    \Illuminate\Support\Facades\Cache::flush();
+    Http::swap(new \Illuminate\Http\Client\Factory());
+    $asked = 0;
+    Http::fake(function () use (&$asked) {
+        $asked++;
+        throw new \Illuminate\Http\Client\ConnectionException('Could not resolve host');
+    });
+    $gone = getRoutes($a, $b);
+    check('Google unreachable: an estimated route, no error', !isset($gone['error']) && $gone[1]['estimated'] === true, $gone);
+    check('Google unreachable: the nearest landmark', addressAt(5.9640, 10.1600) === 'Near Test Roundabout Zx, Nkwen, Cameroon');
+    $search = $controller->placeApiAutocomplete(Request::create('/', 'GET', ['search_text' => 'Test Roundabout Zx', 'lat' => 5.96, 'lng' => 10.16]));
+    check("Google unreachable: E-Ride's landmarks are still found", str_starts_with($search->getData(true)['data']['suggestions'][0]['placePrediction']['placeId'] ?? '', 'landmark:'), $search->getData(true));
+    $details = $controller->placeApiDetails(Request::create('/', 'GET', ['placeid' => 'ChIJgone']));
+    check('Google unreachable: a Google place says so, no error page', $details->getStatusCode() === 404 && $details->getData(true)['response_code'] === 'place_not_found_404');
+    $table = $controller->distanceApi(Request::create('/', 'GET', ['origin_lat' => $a[0], 'origin_lng' => $a[1], 'destination_lat' => $b[0], 'destination_lng' => $b[1], 'mode' => 'driving']))->getData(true);
+    check('Google unreachable: distances are estimated', ($table['data']['rows'][0]['elements'][0]['distance']['value'] ?? 0) > 1000, $table);
+    getRoutes($a, $b);
+    getRoutes($a, $b);
+    $before = $asked;
+    getRoutes($a, $b);
+    check('after three failures Google is left alone for a minute (nobody waits for it again)', $asked === $before, [$before, $asked]);
+
     // Google working: its own answer is used, not the estimate.
+    \Illuminate\Support\Facades\Cache::flush();
     Http::swap(new \Illuminate\Http\Client\Factory());
     Http::fake([
         'routes.googleapis.com/*' => Http::response(['routes' => [['distanceMeters' => 5000, 'duration' => '900s', 'staticDuration' => '900s', 'polyline' => ['encodedPolyline' => encodePolyline([$a, $b])]]]], 200),

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\ZoneManagement\Entities\Zone;
+use Modules\ZoneManagement\Traits\InCity;
 
 /**
  * A place E-Ride has checked, in one Explore Bamenda category
@@ -18,7 +19,7 @@ use Modules\ZoneManagement\Entities\Zone;
  */
 class Place extends Model
 {
-    use HasUuid, SoftDeletes;
+    use HasUuid, SoftDeletes, InCity;
 
     /** Types of a place to stay; see PlaceCategory::TYPES for every category. */
     public const CATEGORIES = ['hotel', 'guest_house', 'lodging'];

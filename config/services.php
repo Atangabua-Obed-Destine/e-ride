@@ -30,4 +30,8 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+
+    // E-Ride's own route engine (OSRM), e.g. http://127.0.0.1:5000. Empty: none (App\Lib\RouteEngine).
+    'route_engine' => ['url' => env('ROUTE_ENGINE_URL')],
+
 ];

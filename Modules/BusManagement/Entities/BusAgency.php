@@ -6,13 +6,19 @@ use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\ZoneManagement\Traits\InCity;
 /**
  * A bus agency E-Ride verified. Every departure leaves from its one city (origin_city).
  * Passengers pay it through its own Fapshi account (fapshi, encrypted); E-Ride bills a % commission monthly.
  */
 class BusAgency extends Model
 {
-    use HasUuid;
+    use HasUuid, InCity;
+
+    protected array $cityPoint = ['lat', 'lng'];
+    protected ?string $cityText = 'origin_city';
+    /** A bus leaves from the city it says, wherever its office is. */
+    protected bool $cityTextFirst = true;
 
     public const CHECKING = 'checking';
     /** The portal is open; not bookable until Fapshi works and a departure is open. */

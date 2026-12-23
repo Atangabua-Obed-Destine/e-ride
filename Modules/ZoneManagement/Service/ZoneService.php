@@ -41,17 +41,14 @@ class ZoneService extends BaseService implements ZoneServiceInterface
 
     protected function createPoint($coordinates)
     {
-
-        foreach (explode('),(', trim($coordinates, '()')) as $index => $single_array) {
-            if ($index == 0) {
-                $lastcord = explode(',', $single_array);
-            }
-            $coords = explode(',', $single_array);
-            $polygon[] = new Point($coords[0], $coords[1]);
+        $ring = \Modules\ZoneManagement\Http\Requests\ZoneStoreUpdateRequest::ring((string)$coordinates);
+        if (count($ring) < 3) {
+            throw new \InvalidArgumentException('An area needs at least three corners.');
         }
-
-        $polygon[] = new Point($lastcord[0], $lastcord[1]);
-        return new Polygon([new LineString($polygon)]);
+        if ($ring[0] !== end($ring)) {
+            $ring[] = $ring[0];
+        }
+        return new Polygon([new LineString(array_map(fn($p) => new Point($p[0], $p[1]), $ring))]);
     }
 
     public function getZones(array $criteria = []): array

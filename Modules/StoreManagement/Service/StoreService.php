@@ -122,7 +122,7 @@ class StoreService extends BaseService implements StoreServiceInterface
 
     public function resolveZoneId(float $latitude, float $longitude): ?string
     {
-        return $this->zoneService->getByPoints(new Point($latitude, $longitude))->where('is_active', 1)->first()?->id;
+        return \Modules\ZoneManagement\Lib\Cities::zoneAt($latitude, $longitude)['id'] ?? null;
     }
 
     public function saveCategory(Store $store, array $data, ?string $id = null): StoreMenuCategory

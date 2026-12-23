@@ -29,6 +29,7 @@ use Modules\TripManagement\Http\Requests\GetEstimatedFaresOrNotRequest;
 use Modules\TripManagement\Http\Requests\RideRequestCreate;
 use Modules\TripManagement\Lib\CommonTrait;
 use Modules\TripManagement\Lib\FareQuote;
+use Modules\ZoneManagement\Lib\RideArea;
 use Modules\TripManagement\Lib\CouponCalculationTrait;
 use Modules\TripManagement\Service\Interfaces\FareBiddingServiceInterface;
 use Modules\TripManagement\Service\Interfaces\RecentAddressServiceInterface;
@@ -144,14 +145,13 @@ class TripRequestController extends Controller
             $destination_point = new Point($destination_coordinates[0], $destination_coordinates[1]);
         }
 
-        $zone = $this->zoneService->getByPoints($pickup_point)->where('is_active', 1)->first();
-        if (!$zone) {
-            return response()->json(responseFormatter(ZONE_404), 403);
+        // Is this trip possible, and in which ride area; if not, why (RideArea).
+        $service = $request->type == PARCEL ? 'parcel' : (app(\Modules\TripManagement\Service\MoveTripService::class)->isMoveCategory($request->vehicle_category_id) ? 'move' : 'ride');
+        $area = RideArea::trip($pickup_point->latitude, $pickup_point->longitude, $destination_point->latitude, $destination_point->longitude, auth('api')->user(), $service);
+        if (isset($area['problem'])) {
+            return $area['problem'];
         }
-        $getTripZone = $this->zoneService->getZoneContainingBothPoints($zone->id, $pickup_point, $destination_point);
-        if (!$getTripZone) {
-            return response()->json(responseFormatter(ZONE_404), 403);
-        }
+        $zone = $this->zoneService->findOne($area['zone']['id']);
         // A scheduled ride: within the admin's limits (shortest notice, how far ahead).
         if ($request->type == RIDE_REQUEST && $request->ride_request_type == SCHEDULED && !$request->trip_request_id
             && ($problem = app(\Modules\TripManagement\Service\ScheduledRideService::class)->timeProblem($request['scheduled_at']))) {
@@ -531,10 +531,6 @@ class TripRequestController extends Controller
             }
         }
 
-        if (!$request->header('zoneId') || !$this->zoneService->findOne(id: $request->header('zoneId'))) {
-            return response()->json(responseFormatter(ZONE_404), 403);
-        }
-
         $user = auth('api')->user();
         $pickupCoordinates = json_decode($request->pickup_coordinates, true);
         $destinationCoordinates = json_decode($request->destination_coordinates, true);
@@ -550,15 +546,13 @@ class TripRequestController extends Controller
             }
         }
 
-        $zone = $this->zoneService->getByPoints($pickupPoint)->where('is_active', 1)->first();
-        if (!$zone) {
-            return response()->json(responseFormatter(ZONE_404), 403);
+        // The area comes from the pickup, not from the zoneId header: that one may be another city's.
+        $area = RideArea::trip((float)$pickupCoordinates[0], (float)$pickupCoordinates[1], (float)$destinationCoordinates[0], (float)$destinationCoordinates[1], $user,
+            $request->type == PARCEL ? 'parcel' : ($request->input('service') === 'move' ? 'move' : 'ride'));
+        if (isset($area['problem'])) {
+            return $area['problem'];
         }
-        $getTripZone = $this->zoneService->getZoneContainingBothPoints($zone->id, $pickupPoint, $destinationPoint);
-
-        if (!$getTripZone) {
-            return response()->json(responseFormatter(ZONE_404), 403);
-        }
+        $zone = $this->zoneService->findOne($area['zone']['id']);
         // Area pause or no-go area (danger reports): no trips to or from it for now. Scheduled rides
         // are not blocked (alerted before the pickup instead).
         $isScheduled = $request->ride_request_type == SCHEDULED && $request->filled('scheduled_at');
@@ -1056,15 +1050,9 @@ class TripRequestController extends Controller
                     'action' => $push['action'],
                     'replace' => ['tripId' => $trip->ref_id],
                 ];
-                dispatch(new SendPushNotificationJob($notification, $data))->onQueue('high');
-                if (checkReverbConnection()) {
-                    foreach ($data as $tempNotification) {
-                        try {
-                            \App\Events\AnotherDriverTripAcceptedEvent::broadcast($tempNotification->user, $trip);
-                        } catch (\Exception $exception) {
-                        }
-                    }
-                }
+                // Once the answer has left, and not to the driver who was chosen.
+                \App\Lib\AfterAnswer::tell($notification, collect($data)->filter(fn($d) => (string)$d->user_id !== (string)$driver->id)->values(),
+                    \App\Events\AnotherDriverTripAcceptedEvent::class, $trip);
             }
             $this->tempTripNotificationService->deleteBy(criteria: ['trip_request_id' => $trip->id]);
             if (get_cache('bid_on_fare') ?? 0) {
@@ -1255,16 +1243,8 @@ class TripRequestController extends Controller
                         'action' => $push['action'],
                         'replace' => ['tripId' => $trip->ref_id, 'sentTime' => pushSentTime($trip->updated_at)],
                     ];
-                    dispatch(new SendPushNotificationJob($notification, $data))->onQueue('high');
-                    if (checkReverbConnection())
-                    {
-                        foreach ($data as $tempNotification) {
-                            try {
-                                CustomerTripCancelledEvent::broadcast($tempNotification->user, $trip);
-                            } catch (\Exception $exception) {
-                            }
-                        }
-                    }
+                    // Once the answer has left: nobody waits for thirty phones to ring.
+                    \App\Lib\AfterAnswer::tell($notification, $data, CustomerTripCancelledEvent::class, $trip);
                 }
                 $this->tempTripNotificationService->deleteBy(criteria: ['trip_request_id' => $trip->id]);
             }

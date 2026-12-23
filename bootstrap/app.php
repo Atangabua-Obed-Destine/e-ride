@@ -166,6 +166,8 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $job('revenue-share:tick')->dailyAt('00:40');
         // The E-Ride database every night, the last 14 copies kept in storage/backups.
         $job('eride:backup')->dailyAt('02:30');
+        // Old notifications, temporary rows, expired codes and cache files: what grows without end.
+        $job('eride:tidy')->dailyAt('03:40');
     })
     ->create();
 

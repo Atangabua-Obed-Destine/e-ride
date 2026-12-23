@@ -112,21 +112,21 @@ class Zone extends Model
     {
         parent::boot();
 
-        static::deleted(function ($item) {
-            $array = [];
+        // Who drew, changed, switched or removed an area, and what it was before.
+        static::updated(fn(Zone $zone) => $zone->writeLog(array_diff(array_keys($zone->getChanges()), ['updated_at', 'readable_id'])));
+        static::deleted(fn(Zone $zone) => $zone->writeLog(['name', 'is_active']));
+    }
 
-            foreach ($item->changes as $key => $change) {
-                if ($key=="coordinates"){
-                    $array[$key] = json_decode($item->original[$key],true);
-                }else{
-                    $array[$key] = $item->original[$key];
-                }
-            }
-            $log = new ActivityLog();
-            $log->edited_by = auth()->user()->id;
-            $log->before = $array;
-            $item->logs()->save($log);
-        });
-
+    private function writeLog(array $fields): void
+    {
+        if (!$fields) {
+            return;
+        }
+        $show = fn($value) => $value instanceof Polygon ? json_decode($value->toJson(), true) : $value;
+        $log = new ActivityLog();
+        $log->edited_by = (string)(auth()->id() ?? 'system');
+        $log->before = collect($fields)->mapWithKeys(fn($f) => [$f => $f === 'coordinates' ? 'the border as it was' : $show($this->getOriginal($f))])->all();
+        $log->after = $this->trashed() ? null : collect($fields)->mapWithKeys(fn($f) => [$f => $show($this->getAttribute($f))])->all();
+        $this->logs()->save($log);
     }
 }

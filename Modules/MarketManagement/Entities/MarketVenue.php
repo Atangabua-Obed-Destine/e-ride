@@ -5,11 +5,14 @@ namespace Modules\MarketManagement\Entities;
 use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\ZoneManagement\Traits\InCity;
 
 /** A market E-Ride created (Bamenda Main Market...): shops list themselves under it with their shed. */
 class MarketVenue extends Model
 {
-    use HasUuid;
+    use HasUuid, InCity;
+
+    protected ?string $cityText = 'city';
 
     protected $fillable = ['name', 'slug', 'city', 'area_label', 'about', 'latitude', 'longitude', 'entrances', 'blocks', 'buildings', 'is_active', 'sort'];
 

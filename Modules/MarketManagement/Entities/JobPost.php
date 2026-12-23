@@ -6,6 +6,7 @@ use App\Traits\HasUuid;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\ZoneManagement\Traits\InCity;
 
 /**
  * A job on E-Ride Jobs. Checked by E-Ride before it goes live; the pay is always shown.
@@ -13,7 +14,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class JobPost extends Model
 {
-    use HasUuid;
+    use HasUuid, InCity;
+
+    protected array $cityPoint = ['lat', 'lng'];
+    protected ?string $cityText = 'area_label';
 
     public const CATEGORIES = ['sales', 'shop_restaurant', 'cleaning', 'driving', 'office', 'teaching', 'health', 'building', 'security',
         'beauty', 'tech', 'other'];
