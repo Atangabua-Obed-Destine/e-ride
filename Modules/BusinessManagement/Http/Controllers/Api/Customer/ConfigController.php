@@ -234,6 +234,8 @@ class ConfigController extends Controller
             'explore_label' => \Modules\PlaceManagement\Lib\PlaceSettings::label(Cities::forRequest(request()), request()->header('X-Localization') === 'fr' ? 'fr' : 'en'),
             // Landmarks first in the place search; fixed "drop" prices on popular routes.
             'landmarks_status' => \Modules\PlaceManagement\Lib\LocalSettings::landmarks(),
+            // Some landmarks come from OpenStreetMap: its contributors are credited under them.
+            'map_credit' => (bool)\Illuminate\Support\Facades\Cache::remember('landmarks:osm', 3600, fn() => (int)\Modules\PlaceManagement\Entities\Landmark::where('source', 'osm')->exists()),
             'drop_fares_status' => \Modules\PlaceManagement\Lib\LocalSettings::dropFares(),
             // Health rides: the switch, the daily limit and the emergency numbers to show.
             'health_ride' => app(\Modules\TripManagement\Service\HealthRideService::class)->config(),

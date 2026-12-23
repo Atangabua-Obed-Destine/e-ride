@@ -216,6 +216,9 @@ run(function () {
     check('the manager\'s bell: Bamenda only', str_contains($html, 'Trip in Bamenda') && !str_contains($html, 'Trip in Fako'), mb_substr($html, 0, 200));
     check('SOS rings head office and that city\'s staff', App\Lib\StaffAlert::topics($ngum)[0] === ['admin_safety_alert_city_' . $id('bamenda')] && App\Lib\StaffAlert::topics($boss)[0] === ['admin_safety_alert_notification']);
 
+    [$code, $b] = api('POST', '/api/customer/safety-alert/store', ['trip_request_id' => $tb->id, 'lat' => '', 'lng' => ''], $rb);
+    check('an SOS without a position (GPS off) is taken all the same', $code === 200 && DB::table('safety_alerts')->where('trip_request_id', $tb->id)->where('sent_by', $rb->id)->exists(), [$code, $b]);
+
     /* ---------------------------------------------------------------- opening Bafoussam */
     $baf = City::find($id('bafoussam'));
     $o = app(CityOpening::class);

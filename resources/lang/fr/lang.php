@@ -8198,4 +8198,5 @@
   'The area {name} is switched off.' => 'La zone {name} est désactivée.',
   'This would cover part of {name}. Choose a smaller distance.' => 'Cela couvrirait une partie de {name}. Choisissez une distance plus petite.',
   'Searching: {name}' => 'Recherche : {name}',
+  'A house move' => 'Un déménagement',
 );

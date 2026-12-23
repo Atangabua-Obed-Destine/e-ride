@@ -26,8 +26,9 @@ class SafetyAlertController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'trip_request_id' => 'required|uuid',
-            'lat' => 'required',
-            'lng' => 'required',
+            // No position (GPS off, under a roof) is no reason to refuse an SOS.
+            'lat' => 'nullable',
+            'lng' => 'nullable',
         ]);
 
         if ($validator->fails()) {

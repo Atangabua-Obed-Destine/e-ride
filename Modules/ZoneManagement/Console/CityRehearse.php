@@ -93,7 +93,9 @@ class CityRehearse extends Command
         $places = DB::table('landmarks')->where('is_active', 1)->whereIn('city_id', Cities::together($area))->orderByDesc('uses')->inRandomOrder()->limit(60)->get(['name', 'latitude', 'longitude'])
             ->filter(fn($p) => Cities::inZone($area['zone_id'], $p->latitude, $p->longitude))->values();
         $pairs = $this->pairs($places, $city, $area['zone_id']);
-        $types = DB::table('trip_fares')->join('vehicle_categories', 'vehicle_categories.id', '=', 'trip_fares.vehicle_category_id')->where('trip_fares.zone_id', $area['zone_id'])->where('vehicle_categories.is_active', 1)->pluck('vehicle_categories.name', 'vehicle_categories.id');
+        $types = DB::table('trip_fares')->join('vehicle_categories', 'vehicle_categories.id', '=', 'trip_fares.vehicle_category_id')->where('trip_fares.zone_id', $area['zone_id'])->where('vehicle_categories.is_active', 1)->whereNull('vehicle_categories.deleted_at')->get(['vehicle_categories.name', 'vehicle_categories.id', 'vehicle_categories.type']);
+        // Trucks are only for moves: rides never list them, and moves list nothing else.
+        [$trucks, $types] = $types->partition(fn($t) => in_array($t->type, MOVE_VEHICLE_TYPES, true))->map(fn($g) => $g->pluck('name', 'id'));
         foreach ($pairs as [$from, $to]) {
             [$ms, $code, $b] = $this->send('POST', '/api/customer/ride/get-estimated-fare', ['pickup_coordinates' => "[{$from[1]},{$from[2]}]", 'destination_coordinates' => "[{$to[1]},{$to[2]}]", 'pickup_address' => $from[0], 'destination_address' => $to[0],
                 'type' => 'ride_request', 'ride_request_type' => 'regular'], $tester, $area['zone_id']);
@@ -105,6 +107,17 @@ class CityRehearse extends Command
         }
         if (!$pairs) {
             $this->note('Rides', false, translate('No two landmarks inside the area to try a ride between.'));
+        }
+
+        // 2b. A house move, in a truck.
+        if ($trucks->isNotEmpty() && $pairs && \Modules\TripManagement\Lib\MoveSettings::enabled() && CitySettings::on('move', $area, true)) {
+            [$from, $to] = $pairs[0];
+            [$ms, $code, $b] = $this->send('POST', '/api/customer/ride/get-estimated-fare', ['pickup_coordinates' => "[{$from[1]},{$from[2]}]", 'destination_coordinates' => "[{$to[1]},{$to[2]}]", 'pickup_address' => $from[0], 'destination_address' => $to[0],
+                'type' => 'ride_request', 'ride_request_type' => 'regular', 'service' => 'move'], $tester, $area['zone_id']);
+            $fares = collect($b['data'] ?? [])->filter(fn($f) => is_array($f) && (float)($f['estimated_fare'] ?? 0) > 0);
+            $without = $trucks->except($fares->pluck('vehicle_category_id')->all());
+            $this->note('A house move', $code === 200 && $without->isEmpty(), $code !== 200 ? ($b['message'] ?? 'HTTP ' . $code) : ($without->isNotEmpty() ? translate('No price:') . ' ' . $without->implode(', ')
+                : $fares->map(fn($f) => ($trucks[$f['vehicle_category_id']] ?? '?') . ' ' . number_format((float)$f['estimated_fare'], 0, '.', ' '))->implode(', ') . ' FCFA'), $ms);
         }
 
         // 3. A parcel, the way food travels too.

@@ -43,7 +43,13 @@ class SafetyAlertService extends BaseService implements Interfaces\SafetyAlertSe
 
     public function create(array $data): ?Model
     {
-        $tripRequestCurrentStatus = $this->tripRequestService->findOneBy(criteria: ['id' => $data['trip_request_id']])->current_status;
+        $trip = $this->tripRequestService->findOneBy(criteria: ['id' => $data['trip_request_id']], relations: ['driver.lastLocations']);
+        $tripRequestCurrentStatus = $trip->current_status;
+        // The phone did not know where it is: where the car was last seen.
+        if (!is_numeric($data['lat'] ?? null) || !is_numeric($data['lng'] ?? null)) {
+            $data['lat'] = $trip->driver?->lastLocations?->latitude;
+            $data['lng'] = $trip->driver?->lastLocations?->longitude;
+        }
         $attributes = [];
         $attributes['trip_request_id'] = $data['trip_request_id'];
         $attributes['sent_by'] = auth('api')->user()?->id;

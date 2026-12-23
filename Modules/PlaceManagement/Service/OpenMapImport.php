@@ -76,6 +76,7 @@ class OpenMapImport
                 $done['places']++;
             }
         }
+        Cache::forget('landmarks:osm');
         return $done;
     }
 
