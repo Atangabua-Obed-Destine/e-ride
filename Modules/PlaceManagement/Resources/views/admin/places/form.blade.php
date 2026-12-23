@@ -22,13 +22,20 @@
                 </div>
             @endif
 
+            @if($place->exists && $place->source === \Modules\PlaceManagement\Service\OpenMapImport::SOURCE)
+                <div class="alert alert-warning fs-14">
+                    <div class="fw-semibold">{{ translate('Taken from OpenStreetMap, not checked yet') }}</div>
+                    <div>{{ translate('Customers see it near them, without the Verified mark. Call or visit, correct the name, the pin and the phone, then tick the box and save.') }}</div>
+                    <label class="d-flex align-items-center gap-2 mt-2 mb-0"><input type="checkbox" class="form-check-input mt-0" name="checked" value="1" form="place-form"> {{ translate('E-Ride has checked this place') }}</label>
+                </div>
+            @endif
             @if(!$place->exists && $place->google_place_id)
                 <div class="alert alert-info fs-12">
                     {{ translate('Started from a Google listing. Check every detail with the hotel before saving: E-Ride vouches for what it marks Verified.') }}
                 </div>
             @endif
 
-            <form action="{{ $place->exists ? route('admin.place.update', $place) : route('admin.place.store') }}" method="POST" enctype="multipart/form-data">
+            <form id="place-form" action="{{ $place->exists ? route('admin.place.update', $place) : route('admin.place.store') }}" method="POST" enctype="multipart/form-data">
                 @csrf
                 @if($place->exists) @method('PUT') @endif
                 <div class="row g-3">

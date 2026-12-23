@@ -74,6 +74,10 @@ class PlaceService extends BaseService implements PlaceServiceInterface
             'is_active' => (bool)($data['is_active'] ?? false),
             'sort' => (int)($data['sort'] ?? 0),
         ]);
+        // Somebody at E-Ride checked a place taken from the map: from now on it is Verified.
+        if (!empty($data['checked']) && $place->source === OpenMapImport::SOURCE) {
+            $place->source = null;
+        }
         // The guide: only places in Things to do have one. Publishing records who checked it.
         if (array_key_exists('guide_status', $data)) {
             $place->fill([
@@ -204,8 +208,15 @@ class PlaceService extends BaseService implements PlaceServiceInterface
                 $nearby[] = $card;
             }
             $topRated = $this->topRated($nearby, $settings['min_reviews']);
-            usort($nearby, fn($a, $b) => ($a['distance_km'] ?? PHP_INT_MAX) <=> ($b['distance_km'] ?? PHP_INT_MAX));
         }
+        $onDuty = array_values(array_filter($verified, fn($p) => $p['on_duty']));
+        // Taken from the map and not checked by E-Ride: among the places nearby, without the Verified
+        // mark, and not twice when Google has it too.
+        $fromMap = array_filter($verified, fn($p) => $p['source'] === 'map' && !collect($nearby)->contains(fn($g) => isset($g['latitude'], $g['longitude'])
+            && Cities::plain($g['name']) === Cities::plain($p['name']) && Cities::km($g['latitude'], $g['longitude'], $p['latitude'], $p['longitude']) < 0.6));
+        $verified = array_values(array_filter($verified, fn($p) => $p['source'] !== 'map'));
+        $nearby = array_merge($nearby, array_values($fromMap));
+        usort($nearby, fn($a, $b) => ($a['distance_km'] ?? PHP_INT_MAX) <=> ($b['distance_km'] ?? PHP_INT_MAX));
 
         return [
             'enabled' => $settings['status'] && $category !== null,
@@ -215,7 +226,7 @@ class PlaceService extends BaseService implements PlaceServiceInterface
                 'key' => $category->key, 'name' => $category->localName($language), 'icon' => $category->icon, 'has_price' => $category->has_price,
             ] : null,
             // Pharmacies on duty today (pharmacie de garde), from E-Ride's own listings.
-            'on_duty' => array_values(array_filter($verified, fn($p) => $p['on_duty'])),
+            'on_duty' => $onDuty,
             // Shown on the health category when the admin set one, e.g. emergency numbers.
             'notice' => $categoryKey === 'health' && filled(PlaceSettings::emergencyNote($city)) ? PlaceSettings::emergencyNote($city) : null,
             'verified' => $verified,

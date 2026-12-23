@@ -36,7 +36,8 @@ class PlacePresenter
     {
         return [
             'id' => $place->id,
-            'source' => 'eride',
+            // From OpenStreetMap and not checked yet: E-Ride does not vouch for it.
+            'source' => $place->source === \Modules\PlaceManagement\Service\OpenMapImport::SOURCE ? 'map' : 'eride',
             'google_place_id' => $place->google_place_id,
             'name' => $place->name,
             'explore_category' => $place->explore_category,

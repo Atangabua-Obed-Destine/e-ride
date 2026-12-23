@@ -48,6 +48,7 @@ class PlaceSaveRequest extends FormRequest
             'on_duty_until' => 'nullable|date|required_with:on_duty_from|after_or_equal:on_duty_from',
             'is_featured' => 'nullable|boolean',
             'is_active' => 'nullable|boolean',
+            'checked' => 'nullable|boolean',
             'sort' => 'nullable|integer',
             'new_photos' => 'nullable|array|max:' . Place::MAX_PHOTOS,
             'new_photos.*' => $image,

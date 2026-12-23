@@ -8681,4 +8681,8 @@
   'Not offered:' => 'Pas proposé :',
   'Trips left open for a day' => 'Trajets restés ouverts un jour',
   'Accepted or under way, and nothing happened for 24 hours. Call the driver, then complete or cancel the trip: it keeps the driver from new requests.' => 'Acceptés ou en cours, et rien depuis 24 heures. Appelez le chauffeur, puis terminez ou annulez le trajet : il empêche le chauffeur de recevoir de nouvelles demandes.',
+  'Not checked yet' => 'Pas encore vérifié',
+  'Taken from OpenStreetMap, not checked yet' => 'Pris sur OpenStreetMap, pas encore vérifié',
+  'Customers see it near them, without the Verified mark. Call or visit, correct the name, the pin and the phone, then tick the box and save.' => 'Les clients le voient près d\'eux, sans la mention Vérifié. Appelez ou passez sur place, corrigez le nom, le point et le téléphone, puis cochez la case et enregistrez.',
+  'E-Ride has checked this place' => 'E-Ride a vérifié ce lieu',
 );

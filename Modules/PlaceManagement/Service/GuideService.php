@@ -70,7 +70,7 @@ class GuideService
     private static function keysOf(array $card): array
     {
         $keys = [$card['id']];
-        if (($card['source'] ?? '') === 'eride' && filled($card['google_place_id'] ?? null)) {
+        if (($card['source'] ?? '') !== 'google' && filled($card['google_place_id'] ?? null)) {
             $keys[] = 'g:' . $card['google_place_id'];
         }
         return $keys;
@@ -90,7 +90,7 @@ class GuideService
             array_push($keys, ...self::keysOf($c));
         }
         $ratings = $this->ratingsFor($keys);
-        $verifiedIds = array_values(array_filter(array_map(fn($c) => ($c['source'] ?? '') === 'eride' ? $c['id'] : null, $cards)));
+        $verifiedIds = array_values(array_filter(array_map(fn($c) => in_array($c['source'] ?? '', ['eride', 'map'], true) ? $c['id'] : null, $cards)));
         $guides = $verifiedIds ? Place::whereIn('id', $verifiedIds)->get(['id', 'guide_status', 'stay_minutes', 'entry_fee', 'store_id'])->keyBy('id') : collect();
         $partners = new \Modules\PlaceManagement\Lib\PartnerStores();
 

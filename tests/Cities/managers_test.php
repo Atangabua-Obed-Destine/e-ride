@@ -260,6 +260,19 @@ run(function () {
     $mark = Landmark::where('name', 'Marché A (grand marché)')->first();
     check('the chosen ones are in, with their quarter and where they come from', $mark && (int)$mark->city_id === $baf->id && $mark->source === 'osm' && $mark->area === 'Tamdja', $mark?->toArray());
     check('a hospital and a pharmacy also for emergencies', Place::where('city_id', $baf->id)->where('explore_category', 'health')->count() === 1 && Place::where('city_id', $baf->id)->where('explore_category', 'pharmacy')->count() === 1);
+    // Nobody at E-Ride checked them: near the customer, without the Verified mark, until somebody does.
+    $care = Place::where('city_id', $baf->id)->where('explore_category', 'health')->first();
+    $look = fn() => app(\Modules\PlaceManagement\Service\PlaceService::class)->explore('health', $care->latitude, $care->longitude);
+    $r = $look();
+    check('a hospital from the map is near, not "verified"', collect($r['nearby'])->contains(fn($p) => $p['id'] === $care->id && $p['source'] === 'map') && !collect($r['verified'])->contains('id', $care->id), $r);
+    [$code, $html] = panel('GET', '/admin/places/' . $care->id . '/edit', [], $boss);
+    check('its page asks to check it', $code === 200 && str_contains($html, 'name="checked"') && str_contains($html, 'id="place-form"'), $code);
+    $data = ['name' => $care->name, 'explore_category' => 'health', 'category' => $care->category, 'address' => 'Tamdja', 'latitude' => $care->latitude, 'longitude' => $care->longitude, 'is_active' => 1];
+    app(\Modules\PlaceManagement\Service\PlaceService::class)->save($care, $data);
+    check('a correction alone does not vouch for it', $care->fresh()->source === 'osm');
+    app(\Modules\PlaceManagement\Service\PlaceService::class)->save($care, $data + ['checked' => 1]);
+    $r = $look();
+    check('ticked as checked: Verified', $care->fresh()->source === null && collect($r['verified'])->contains('id', $care->id), $r);
     $list = app(OpenMapImport::class)->find(Cities::get($baf->id))['list'];
     check('and not offered again', !collect($list)->contains('ref', 'w2') && count($asked) === 1, [array_column($list, 'ref'), count($asked)]);
 

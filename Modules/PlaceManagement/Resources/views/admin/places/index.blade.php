@@ -66,6 +66,7 @@
                                             <div>
                                                 <div class="fw-semibold">{{ $place->name }}</div>
                                                 <div class="fs-12 text-muted">{{ $categories->firstWhere('key', $place->explore_category)?->name ?? $place->explore_category }} · {{ translate($place->category) }}@if($place->phone) · {{ $place->phone }}@endif</div>
+                                                @if($place->source === \Modules\PlaceManagement\Service\OpenMapImport::SOURCE)<a href="{{ route('admin.place.edit', $place) }}" class="badge bg-warning text-dark">{{ translate('Not checked yet') }}</a>@endif
                                                 @if($place->isOnDuty())<span class="badge bg-success">{{ translate('On_duty') }} {{ translate('until') }} {{ $place->on_duty_until->format('d M') }}</span>@endif
                                             </div>
                                         </div>
