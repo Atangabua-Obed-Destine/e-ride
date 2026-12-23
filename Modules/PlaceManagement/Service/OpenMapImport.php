@@ -118,7 +118,9 @@ class OpenMapImport
         foreach ($by as $tag => $values) {
             $parts .= in_array('*', $values, true) ? "nwr[\"name\"][\"$tag\"]$area;" : "nwr[\"name\"][\"$tag\"~\"^(" . implode('|', $values) . ")$\"]$area;";
         }
-        foreach (self::SERVERS as $server) {
+        // Free servers, busy now and then: the first is asked twice, a moment apart, then the other.
+        foreach ([self::SERVERS[0], self::SERVERS[0], self::SERVERS[1]] as $i => $server) {
+            $i === 1 && usleep(app()->runningUnitTests() ? 0 : 3000000);
             try {
                 $answer = Http::asForm()->withUserAgent('city-landmarks/1.0')->connectTimeout(5)->timeout(40)->post($server, ['data' => "[out:json][timeout:35];($parts);out center tags 4000;"]);
                 if ($answer->successful() && is_array($answer->json('elements'))) {
