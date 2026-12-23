@@ -255,6 +255,10 @@ class BusinessPulse
 
         $add('system_health', 'Something is down on the server', 'Open System health to see which part, and since when.', 'admin.system-health', 'business', 'bi-hdd-stack', 1, $c(fn() => AdminCity::isManager() ? 0 : \App\Lib\Health::problems()));
 
+        $add('trips_left_open', 'Trips left open for a day', 'Accepted or under way, and nothing happened for 24 hours. Call the driver, then complete or cancel the trip: it keeps the driver from new requests.', 'admin.trip.index', 'trip', 'bi-hourglass-bottom', 1,
+            $c(fn() => \Modules\TripManagement\Entities\TripRequest::whereIn('current_status', [ACCEPTED, OUT_FOR_PICKUP, ONGOING, RETURNING])->where('updated_at', '<', now()->subDay())
+                ->where(fn($q) => $q->where('ride_request_type', '!=', 'scheduled')->orWhereNull('ride_request_type')->orWhere('scheduled_at', '<', now()->subDay()))->count()), ['ongoing']);
+
         // Reports.
         $add('driver_reports', 'Driver reports to read', 'Customers reported something about a driver or a trip.', 'admin.driver-report.index', 'trip', 'bi-flag', 2,
             $c(fn() => \Modules\TripManagement\Entities\TripReport::where('status', 'open')->count()));

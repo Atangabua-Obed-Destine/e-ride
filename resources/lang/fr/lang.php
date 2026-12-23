@@ -8679,4 +8679,6 @@
   'Something is down on the server' => 'Une partie du serveur est arrêtée',
   'Open System health to see which part, and since when.' => 'Ouvrez État du système pour voir laquelle, et depuis quand.',
   'Not offered:' => 'Pas proposé :',
+  'Trips left open for a day' => 'Trajets restés ouverts un jour',
+  'Accepted or under way, and nothing happened for 24 hours. Call the driver, then complete or cancel the trip: it keeps the driver from new requests.' => 'Acceptés ou en cours, et rien depuis 24 heures. Appelez le chauffeur, puis terminez ou annulez le trajet : il empêche le chauffeur de recevoir de nouvelles demandes.',
 );

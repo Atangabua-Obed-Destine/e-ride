@@ -124,7 +124,7 @@ run(function () {
     }
     $offline = driverAt('At home', 6.03, 10.24, 60 * 24, null, ['is_online' => 0, 'availability_status' => 'unavailable']);
     $this_ = app(DriverPresence::class);
-    Illuminate\Support\Carbon::setTestNow(now()->setTime(15, 0));
+    Illuminate\Support\Carbon::setTestNow(now()->addDay()->setTime(15, 0)); // by day, and after the trips above, whatever the hour of the run
     Illuminate\Support\Facades\Artisan::call('trip-request:cancel');
     Illuminate\Support\Carbon::setTestNow();
     check('requests nobody took are kept, with their city', DB::table('demand_gaps')->where('kind', 'no_driver')->where('city_id', Cities::find('Bamenda')['id'])->count() >= 3, DB::table('demand_gaps')->count());
@@ -185,4 +185,18 @@ run(function () {
     $learned = $area('douala');
     check("Douala learns its roads (x1.5) and speed (about 17 km/h) from 35 trips", abs($learned->route_factor - 1.5) < 0.03 && abs($learned->speed_kmh - 16.7) < 0.5, $learned->only(['route_factor', 'speed_kmh']));
     check('Bamenda, with too few, keeps what it has', $area('bamenda')->route_factor === null);
+
+    /* ---------------------------------------------------------------- counts left behind */
+    $stuck = driverAt('Stuck', 5.96, 10.15);
+    DB::table('driver_details')->where('user_id', $stuck->id)->update(['ride_count' => 2, 'parcel_count' => 1, 'updated_at' => now()->subHour()]);
+    $busy = driverAt('Busy', 5.96, 10.15);
+    TripRequest::create(['customer_id' => person('Aboard')->id, 'driver_id' => $busy->id, 'vehicle_category_id' => testCategory()->id, 'zone_id' => $bamenda->id, 'type' => 'ride_request', 'ride_request_type' => 'regular', 'current_status' => ONGOING,
+        'payment_method' => 'fapshi', 'payment_status' => 'unpaid', 'estimated_fare' => 1000, 'actual_fare' => 1000, 'estimated_distance' => 3, 'encoded_polyline' => '', 'otp' => '1234']);
+    DB::table('driver_details')->where('user_id', $busy->id)->update(['ride_count' => 1, 'updated_at' => now()->subHour()]);
+    $just = driverAt('Just', 5.96, 10.15);
+    DB::table('driver_details')->where('user_id', $just->id)->update(['ride_count' => 1, 'updated_at' => now()]);
+    app(DriverPresence::class)->healCounts();
+    $counts = fn(User $u) => array_values((array)DB::table('driver_details')->where('user_id', $u->id)->first(['ride_count', 'parcel_count']));
+    check('a count with no trip behind it is put back to 0', array_map('intval', $counts($stuck)) === [0, 0], $counts($stuck));
+    check('a driver on a trip keeps theirs, and so does one who has just accepted', (int)$counts($busy)[0] === 1 && (int)$counts($just)[0] === 1, [$counts($busy), $counts($just)]);
 });

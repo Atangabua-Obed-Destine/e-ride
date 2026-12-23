@@ -34,6 +34,26 @@ class DriverPresence
         return $silent->count();
     }
 
+    /**
+     * How many rides and parcels a driver carries is kept as a count, and a trip that ended badly
+     * could leave it too high: the driver then gets fewer requests, or none, for good. Put back to
+     * the trips they really have. Only lowered, and not while something is happening.
+     */
+    public function healCounts(): int
+    {
+        $healed = 0;
+        foreach (DB::table('driver_details')->where(fn($q) => $q->where('ride_count', '>', 0)->orWhere('parcel_count', '>', 0))->where(fn($q) => $q->whereNull('updated_at')->orWhere('updated_at', '<', now()->subMinutes(15)))->get(['user_id', 'ride_count', 'parcel_count']) as $d) {
+            $live = DB::table('trip_requests')->where('driver_id', $d->user_id)->whereNull('deleted_at')->whereIn('current_status', [ACCEPTED, OUT_FOR_PICKUP, ONGOING, RETURNING])
+                ->selectRaw('type, COUNT(*) n')->groupBy('type')->pluck('n', 'type');
+            $new = ['ride_count' => min((int)$d->ride_count, (int)($live[RIDE_REQUEST] ?? 0)), 'parcel_count' => min((int)$d->parcel_count, (int)($live[PARCEL] ?? 0))];
+            if ($new['ride_count'] !== (int)$d->ride_count || $new['parcel_count'] !== (int)$d->parcel_count) {
+                DB::table('driver_details')->where('user_id', $d->user_id)->update($new);
+                $healed++;
+            }
+        }
+        return $healed;
+    }
+
     /** Riders near here found nobody: offline drivers seen around lately are asked to come, at most twice a day each, by day. */
     public function callNear(float $lat, float $lng, string $where): int
     {

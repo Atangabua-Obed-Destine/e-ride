@@ -155,6 +155,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         // Requests nobody took yet: the next nearest drivers are rung.
         $job('driver-search:tick')->everyFifteenSeconds();
         // Phones silent for hours go offline.
+        $schedule->call(fn() => app(\Modules\UserManagement\Service\DriverPresence::class)->healCounts())->name('drivers:heal-counts')->everyTenMinutes()->withoutOverlapping(10);
         $schedule->call(fn() => app(\Modules\UserManagement\Service\DriverPresence::class)->dropSilent())->name('drivers:drop-silent')->everyTenMinutes()->withoutOverlapping(10);
         // Homes & spaces: the still-available policy, at 8:00 so reminders arrive in the morning.
         $job('listings:sweep')->dailyAt('08:00');
