@@ -21,8 +21,6 @@ Route::controller(\Modules\AuthManagement\Http\Controllers\Api\AuthController::c
             Route::post('firebase-otp-verification', 'firebaseOtpVerification');
             //send otp for otp login or reset
             Route::post('send-otp', 'sendOtp');
-            Route::post('external-registration', 'customerRegistrationFromMart');
-            Route::post('external-login', 'customerLoginFromMart');
 
         });
         Route::group(['middleware' => ['auth:api', 'maintenance_mode']], function () {

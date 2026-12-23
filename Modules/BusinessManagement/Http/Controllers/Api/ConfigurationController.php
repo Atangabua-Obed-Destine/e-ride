@@ -32,32 +32,4 @@ class ConfigurationController extends Controller
         return response()->json($configs);
     }
 
-    public function updateConfiguration(Request $request)
-    {
-        $this->externalConfigurationService->updateExternalConfiguration(data: $request->all());
-        return response()->json(['message' => 'Configuration updated successfully.']);
-    }
-
-    public function getExternalConfiguration(Request $request)
-    {
-        $validator = Validator::make($request->all(), [
-            'mart_base_url' => 'required',
-            'mart_token' => 'required',
-            'eride_token' => 'required',
-        ]);
-
-        if ($validator->fails()) {
-            return response()->json(['status' => false]);
-        }
-        $activationMode = externalConfig('activation_mode')?->value;
-        $martBaseUrl = externalConfig('mart_base_url')?->value;
-        $martToken = externalConfig('mart_token')?->value;
-        $systemSelfToken = externalConfig('system_self_token')?->value;
-        if ($activationMode == 1 && $request->mart_base_url == $martBaseUrl && $request->mart_token == $martToken && $request->eride_token == $systemSelfToken) {
-            return response()->json(['status' => true]);
-        }
-
-        return response()->json(['status' => false]);
-    }
-
 }

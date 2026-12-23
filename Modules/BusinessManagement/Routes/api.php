@@ -5,8 +5,6 @@ use Illuminate\Support\Facades\Route;
 
 Route::controller(\Modules\BusinessManagement\Http\Controllers\Api\ConfigurationController::class)->group(function () {
     Route::get('/configurations', 'getConfiguration');
-    Route::get('/get-external-configurations', 'getExternalConfiguration');
-    Route::post('/store-configurations', 'updateConfiguration');
 });
 
 Route::group(['prefix' => 'location', 'middleware' => ['auth:api', 'maintenance_mode']], function () {

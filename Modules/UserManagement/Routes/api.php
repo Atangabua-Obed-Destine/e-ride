@@ -37,7 +37,6 @@ Route::group(['prefix' => 'customer'], function () {
             Route::put('update/profile', 'updateProfile');
             Route::get('info', 'profileInfo');
             Route::post('get-data', 'getCustomer');
-            Route::post('external-update-data', 'externalUpdateCustomer')->withoutMiddleware('auth:api');
             Route::post('applied-coupon', 'applyCoupon');
             Route::post('change-language', 'changeLanguage');
             Route::get('referral-details', 'referralDetails');
@@ -57,7 +56,6 @@ Route::group(['prefix' => 'customer'], function () {
         Route::group(['prefix' => 'wallet'], function () {
             Route::controller(WalletTransferController::class)->group(function () {
                 Route::post('transfer-e-ride-to-mart', 'transferERideToMartWallet');
-                Route::post('transfer-e-ride-from-mart', 'transferERideFromMartWallet')->withoutMiddleware('auth:api');
             });
             Route::controller(WalletController::class)->group(function () {
                 Route::get('bonus-list', 'bonusList');

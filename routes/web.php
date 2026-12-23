@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\BlogController;
-use App\Http\Controllers\DemoController;
 use App\Http\Controllers\LandingPageController;
 use App\Http\Controllers\ParcelTrackingController;
 use App\Http\Controllers\PaymentRecordController;
@@ -23,10 +22,6 @@ use Pusher\PusherException;
 |
 */
 
-Route::get('/sender', function () {
-    return event(new App\Events\NewMessage("hello"));
-});
-
 // A partner's own app (on its address {slug}.{base}, App\Lib\PartnerAddresses): manifest and icon. Elsewhere 404.
 Route::get('app.webmanifest', [\App\Http\Controllers\PartnerAppController::class, 'manifest'])->name('partner-app.manifest');
 Route::get('app-icon/{size}.png', [\App\Http\Controllers\PartnerAppController::class, 'icon'])->where('size', '192|512')->name('partner-app.icon');
@@ -39,16 +34,6 @@ Route::controller(LandingPageController::class)->group(function () {
     Route::get('/about-us', 'aboutUs')->name('about-us');
     Route::get('/privacy', 'privacy')->name('privacy');
     Route::get('/terms', 'terms')->name('terms');
-
-    Route::get('/test-connection', function () {
-        $trip = TripRequest::first();
-        if (areAllBroadcastServicesRunning()){
-            \App\Events\CustomerTripRequestEvent::broadcast($trip->driver, $trip);
-            return true;
-        }else{
-            dd("not broadcast");
-        }
-    });
 
     Route::group(['prefix' => 'newsletter-subscription', 'as' => 'newsletter-subscription.'], function (){
         Route::post('/', 'storeNewsletterSubscription')->name('store');
@@ -75,23 +60,6 @@ Route::get('payment-success', [PaymentRecordController::class, 'success'])->name
 Route::get('payment-fail', [PaymentRecordController::class, 'fail'])->name('payment-fail');
 Route::get('payment-cancel', [PaymentRecordController::class, 'cancel'])->name('payment-cancel');
 Route::get('gateway-inactive', [PaymentRecordController::class, 'gatewayInactive'])->name('gateway-inactive');
-Route::get('/update-data-test', [DemoController::class, 'demo'])->name('demo');
-Route::get('sms-test', [DemoController::class, 'smsGatewayTest'])->name('sms-test');
-Route::get('firebase-gen', [DemoController::class, 'firebaseMessageConfigFileGen'])->name('firebase-gen');
-
-Route::get('trigger', function () {
-    broadcast(new \App\Events\SampleEvent('Hello'));
-    return true;
-});
-
-Route::get('test', function () {
-    sendTopicNotification(
-        'admin_message',
-        translate('new_request_notification'),
-        translate('new_request_has_been_placed'),
-        'null');
-    return true;
-});
 
 // Share trip: the public page friends, family or a parcel's receiver open.
 Route::get('t/{token}', [\App\Http\Controllers\TripShareController::class, 'page'])->name('trip-share')->middleware('throttle:60,1,share-page');

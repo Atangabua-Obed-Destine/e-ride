@@ -72,28 +72,6 @@ class LoginController extends BaseController
         return back();
     }
 
-    public function externalLoginFromMart(Request $request)
-    {
-        $martToken = $this->externalConfigurationService->findOneBy(['key' => 'mart_token'])?->value ?? null;
-        $systemSelfToken = $this->externalConfigurationService->findOneBy(['key' => 'system_self_token'])?->value ?? null;
-        $martBaseUrl = $this->externalConfigurationService->findOneBy(['key' => 'mart_base_url'])?->value ?? null;
-        if ($martToken == $request->mart_token && $martBaseUrl == $request->mart_base_url && $systemSelfToken == $request->eride_token) {
-            $user = $this->employeeService->findOneBy(criteria: ['user_type' => 'super-admin']);
-            if (isset($user)) {
-                if (($user && $user?->role?->is_active) || $user->user_type === 'super-admin') {
-                    if (Auth::loginUsingId($user->id)) {
-                        Toastr::success(AUTH_LOGIN_200['message']);
-                        return redirect()->route('admin.dashboard');
-                    }
-                }
-                Toastr::error(ACCOUNT_DISABLED['message']);
-                return back();
-            }
-        }
-        Toastr::error(AUTH_LOGIN_401['message']);
-        return back();
-    }
-
     public function logout()
     {
         if (auth()->user()) {
