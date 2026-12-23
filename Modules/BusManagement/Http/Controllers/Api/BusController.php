@@ -30,7 +30,8 @@ class BusController extends Controller
 
     /**
      * Whether bus booking is on, its numbers, and every "from" city with its destinations:
-     * the lowest fare to each, and how many departures it has in the coming week.
+     * the lowest fare to each, how many departures are still to leave in the coming week,
+     * and when the next one leaves.
      */
     public function meta(Request $request): JsonResponse
     {
@@ -38,19 +39,26 @@ class BusController extends Controller
         $routes = [];
         if ($settings['enabled']) {
             $live = $this->live()->pluck('origin_city', 'id');
+            $leaves = "CONCAT(date, ' ', COALESCE(delayed_to, time))";
             $departures = BusDeparture::whereIn('agency_id', $live->keys())->whereIn('status', BusDeparture::OPEN)->whereNotNull('vehicle_id')
-                ->whereBetween('date', [today()->toDateString(), today()->addDays(6)->toDateString()])
-                ->selectRaw('destination_id, count(*) as n')->groupBy('destination_id')->pluck('n', 'destination_id');
+                ->whereBetween('date', [today()->toDateString(), today()->addDays(max(7, (int)$settings['open_days']) - 1)->toDateString()])
+                ->whereRaw("$leaves > ?", [now()->toDateTimeString()])
+                ->selectRaw("destination_id, SUM(date <= ?) as n, MIN($leaves) as next_at", [today()->addDays(6)->toDateString()])
+                ->groupBy('destination_id')->toBase()->get()->keyBy('destination_id');
             BusDestination::with(['dropPoints' => fn($q) => $q->where('active', true)])->where('active', true)->whereIn('agency_id', $live->keys())->get()
                 ->each(function (BusDestination $d) use (&$routes, $live, $departures) {
                     $from = Cities::exact($live[$d->agency_id])['name'] ?? $live[$d->agency_id];
                     $d->city = Cities::exact($d->city)['name'] ?? $d->city;
                     $fares = $d->dropPoints->flatMap(fn($p) => array_filter([$p->fareFor('classic'), $p->fareFor('vip'), $p->fareFor('executive')]));
-                    $row = $routes[$from][$d->city] ?? ['city' => $d->city, 'from_fare' => null, 'departures' => 0];
+                    $row = $routes[$from][$d->city] ?? ['city' => $d->city, 'from_fare' => null, 'departures' => 0, 'next_at' => null];
                     if ($fares->isNotEmpty()) {
                         $row['from_fare'] = $row['from_fare'] === null ? $fares->min() : min($row['from_fare'], $fares->min());
                     }
-                    $row['departures'] += (int)($departures[$d->id] ?? 0);
+                    $row['departures'] += (int)($departures[$d->id]->n ?? 0);
+                    if ($next = $departures[$d->id]->next_at ?? null) {
+                        $next = Carbon::parse($next)->toIso8601String();
+                        $row['next_at'] = $row['next_at'] === null ? $next : min($row['next_at'], $next);
+                    }
                     $routes[$from][$d->city] = $row;
                 });
         }

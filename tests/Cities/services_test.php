@@ -223,6 +223,19 @@ run(function () {
     check('in Douala, the bus starts from the nearest city with buses', ($b['data']['from_default'] ?? null) !== null && ($b['data']['my_city'] ?? null) !== null, $b['data'] ?? $b);
     [, $b] = api('GET', '/api/customer/bus/meta', HERE, $rider);
     check('in Bamenda, from Bamenda', ($b['data']['from_default'] ?? null) === 'Bamenda', $b['data'] ?? $b);
+    $to = $bda->destinations()->where('city', 'Buea')->first();
+    $bus = \Modules\BusManagement\Entities\BusVehicle::create(['agency_id' => $bda->id, 'registration' => 'NW 1', 'class' => 'classic', 'status' => 'ready', 'total_seats' => 30]);
+    $leave = fn(\Illuminate\Support\Carbon $at) => \Modules\BusManagement\Entities\BusDeparture::create(['agency_id' => $bda->id, 'destination_id' => $to->id, 'class' => 'classic',
+        'date' => $at->toDateString(), 'time' => $at->format('H:i:s'), 'vehicle_id' => $bus->id, 'capacity' => 30, 'status' => 'scheduled']);
+    $row = function () use ($rider) {
+        [, $b] = api('GET', '/api/customer/bus/meta', HERE, $rider);
+        return collect(collect($b['data']['routes'] ?? [])->firstWhere('from', 'Bamenda')['to'] ?? [])->firstWhere('city', 'Buea');
+    };
+    $leave(now()->subMinutes(2));
+    check('a bus that already left is not counted, and there is no next one', ($r = $row()) && $r['departures'] === 0 && $r['next_at'] === null, $r);
+    $leave(now()->addDays(3)->setTime(9, 0));
+    $leave($soon = now()->addDay()->setTime(6, 0));
+    check('the next bus is the soonest one still to leave', ($r = $row()) && $r['departures'] === 2 && \Illuminate\Support\Carbon::parse($r['next_at'])->eq($soon), $r);
     check('"yde" and "Yaounde" find the same agency', BusAgency::query()->leavesFrom('yde')->pluck('name')->all() === ['Yde Express'] && BusAgency::query()->leavesFrom('Yaounde')->count() === 1);
 
     /* ---------------------------------------------------------------- banners, coupons, announcements */
