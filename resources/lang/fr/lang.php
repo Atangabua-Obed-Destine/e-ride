@@ -8685,4 +8685,7 @@
   'Taken from OpenStreetMap, not checked yet' => 'Pris sur OpenStreetMap, pas encore vérifié',
   'Customers see it near them, without the Verified mark. Call or visit, correct the name, the pin and the phone, then tick the box and save.' => 'Les clients le voient près d\'eux, sans la mention Vérifié. Appelez ou passez sur place, corrigez le nom, le point et le téléphone, puis cochez la case et enregistrez.',
   'E-Ride has checked this place' => 'E-Ride a vérifié ce lieu',
+  'Normal Bike' => 'Moto',
+  'Comfort Car' => 'Voiture confort',
+  'Pickup' => 'Pick-up',
 );

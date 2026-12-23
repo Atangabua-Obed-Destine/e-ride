@@ -208,6 +208,14 @@ run(function () {
     [, $b] = api('GET', '/api/customer/explore', ['latitude' => DOUALA['lat'], 'longitude' => DOUALA['lng']], $rider);
     check('it is called "Explore Douala" there', ($b['data']['label'] ?? '') === 'Explore Douala', $b['data']['label'] ?? $b);
 
+    /* ---------------------------------------------------------------- vehicle names */
+    $localeWas = app()->getLocale();
+    app()->setLocale('fr');
+    $vehicleNames = array_map([\Modules\VehicleManagement\Lib\VehicleNames::class, 'of'], ['Normal Bike', 'Comfort Car', 'My own name']);
+    app()->setLocale('en');
+    check('vehicle types in French; a name without French stays as typed; English untouched', $vehicleNames === ['Moto', 'Voiture confort', 'My own name'] && \Modules\VehicleManagement\Lib\VehicleNames::of('Normal Bike') === 'Normal Bike', $vehicleNames);
+    app()->setLocale($localeWas);
+
     /* ---------------------------------------------------------------- buses */
     $agency = function (string $name, string $city, array $to) {
         $a = BusAgency::create(['name' => $name, 'slug' => Str::slug($name) . Str::lower(Str::random(4)), 'origin_city' => $city, 'status' => 'live', 'webhook_code' => Str::random(12), 'fapshi_ok_at' => now()]);

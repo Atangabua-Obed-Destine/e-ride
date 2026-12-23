@@ -17,7 +17,7 @@ class VehicleCategoryResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'name' => $this->name,
+            'name' => \Modules\VehicleManagement\Lib\VehicleNames::of($this->name),
             'image' => $this->image,
             'type' => $this->type,
             // For E-Ride Move: what the vehicle fits ("A 2-bedroom flat").

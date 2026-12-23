@@ -70,7 +70,7 @@ class MoveController extends Controller
             'on_eride' => (bool)$listing->user_id,
             'vehicle_category' => $listing->vehicleCategory ? [
                 'id' => $listing->vehicleCategory->id,
-                'name' => $listing->vehicleCategory->name,
+                'name' => \Modules\VehicleManagement\Lib\VehicleNames::of($listing->vehicleCategory->name),
                 'type' => $listing->vehicleCategory->type,
                 'image' => $listing->vehicleCategory->image,
             ] : null,

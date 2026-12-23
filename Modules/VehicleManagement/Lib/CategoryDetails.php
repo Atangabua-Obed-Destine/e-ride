@@ -86,7 +86,7 @@ class CategoryDetails
             $gallery = array_values(array_filter((array)($category->gallery ?? [])));
             return [
                 'id' => $category->id,
-                'name' => $category->name,
+                'name' => VehicleNames::of($category->name),
                 'type' => $category->type,
                 'description' => trim((string)$category->description),
                 'image' => $category->image ? "$base/category/{$category->image}" : null,
