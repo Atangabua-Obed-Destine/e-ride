@@ -37,6 +37,7 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
     });
 
     // Every configuration in one place, in plain words, with what is set up and what is not.
+    Route::get('system-health', [\Modules\AdminModule\Http\Controllers\Web\Admin\HealthController::class, 'index'])->name('system-health');
     Route::get('settings-center', [\Modules\AdminModule\Http\Controllers\Web\Admin\SettingsCenterController::class, 'index'])->name('settings-center');
     // The business today and this week, and what needs someone (refreshed on the overview).
     Route::get('business-pulse', [\Modules\AdminModule\Http\Controllers\Web\Admin\SettingsCenterController::class, 'pulse'])->name('business-pulse');
@@ -88,3 +89,5 @@ Route::controller(SharedController::class)->group(function () {
     Route::get('lang/{locale}', 'lang')->name('lang');
 });
 
+// One word for an outside watcher (UptimeRobot and the like).
+Route::get('health', [\Modules\AdminModule\Http\Controllers\Web\Admin\HealthController::class, 'outside'])->middleware('throttle:60,1,health')->name('health');

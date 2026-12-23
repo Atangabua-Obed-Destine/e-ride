@@ -253,6 +253,8 @@ class BusinessPulse
         $add('revenue_share_flags', 'Revenue share lines flagged', 'Lines E-Ride questioned on a revenue share statement: check them against Fapshi\'s records and answer.', 'admin.revenue-share.index', ['transaction_view', 'transaction_export'], 'bi-flag', 3,
             $c(fn() => \Modules\TransactionManagement\Entities\RevenueShareLine::where('flag', 'open')->count()));
 
+        $add('system_health', 'Something is down on the server', 'Open System health to see which part, and since when.', 'admin.system-health', 'business', 'bi-hdd-stack', 1, $c(fn() => AdminCity::isManager() ? 0 : \App\Lib\Health::problems()));
+
         // Reports.
         $add('driver_reports', 'Driver reports to read', 'Customers reported something about a driver or a trip.', 'admin.driver-report.index', 'trip', 'bi-flag', 2,
             $c(fn() => \Modules\TripManagement\Entities\TripReport::where('status', 'open')->count()));

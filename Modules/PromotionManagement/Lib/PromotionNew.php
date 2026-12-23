@@ -342,6 +342,8 @@ function sendNotificationToHttp(array|null $data): bool|string|null
     ];
     try {
         $response = Http::withHeaders($headers)->post($url, $data);
+        // For System health: refused by Google (key, quota) is an outage; a phone that is gone is not.
+        \App\Lib\Health::push($response->successful() || in_array($response->status(), [400, 404], true), (string)$response->status());
         if ($response->successful()) {
             return true;
         }
@@ -397,9 +399,12 @@ function sendNotificationsToHttpBatch(array $payloads, int $chunkSize = 50): arr
                 );
             });
 
+            // One that could not be sent at all comes back as an exception, not an answer.
+            $answers = array_filter($responses, fn($r) => $r instanceof \Illuminate\Http\Client\Response);
             foreach ($responses as $response) {
-                $results[] = $response->successful();
+                $results[] = $response instanceof \Illuminate\Http\Client\Response && $response->successful();
             }
+            \App\Lib\Health::push(collect($answers)->contains(fn($r) => $r->successful() || in_array($r->status(), [400, 404], true)), $answers ? (string)reset($answers)->status() : 'no answer');
         } catch (\Exception $exception) {
             \Illuminate\Support\Facades\Log::error('Batch FCM Push failed', ['exception' => $exception]);
             $results = array_merge($results, array_fill(0, count($chunk), false));

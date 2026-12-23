@@ -32,6 +32,8 @@
                    href="{{route('admin.driver-report.index', ['status' => 'open'])}}"
                @elseif(in_array($notification->model, ['demand_gap', 'city']) && Route::has('admin.cities.show'))
                    href="{{route('admin.cities.show', ['city' => $notification->model_id])}}"
+               @elseif($notification->model == 'health' && Route::has('admin.system-health'))
+                   href="{{route('admin.system-health')}}"
                @elseif($notification->model == 'driver_permit' && Route::has('admin.cities.papers'))
                    href="{{route('admin.cities.papers')}}"
                @elseif($notification->model == 'store_order' && Route::has('admin.store-order.show'))

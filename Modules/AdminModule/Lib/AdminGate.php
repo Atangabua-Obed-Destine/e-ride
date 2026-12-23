@@ -103,6 +103,7 @@ class AdminGate
         'send-message-to-driver' => ['chatting_view', 'chatting_view'],
 
         'log' => ['super-admin', 'super-admin'],
+        'system-health' => ['business', 'business'],
         'business' => ['business', 'business'],
         // Keys and passwords of outside services are on these pages.
         'business/configuration' => ['business_edit', 'business_edit'],

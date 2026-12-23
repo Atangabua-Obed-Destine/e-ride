@@ -133,6 +133,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
             // A run killed midway (restart, out of memory) must not stop the job for a day.
             ->withoutOverlapping(10);
 
+        $job('eride:health')->everyMinute();
         $job('trip-request:cancel')->everyMinute();
         $job('app:process-scheduled-trips')->everyMinute();
         $job('driver:resume-paused')->everyMinute();

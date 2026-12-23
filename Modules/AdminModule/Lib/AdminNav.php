@@ -192,7 +192,8 @@ class AdminNav
                     ['title' => 'AI setup', 'route' => 'admin.business.configuration.ai-setup.index', 'active' => ['admin/business/configuration/ai-setup*'], 'setting' => true],
                     ['title' => 'Login settings', 'route' => 'admin.business.configuration.login-settings.index', 'params' => ['tab' => 'customer'], 'active' => ['admin/business/configuration/login-settings*'], 'words' => 'otp attempts', 'setting' => true],
                 ]],
-                ['title' => 'System', 'icon' => 'bi-hdd-stack', 'gate' => 'business', 'active' => ['admin/business/environment-setup*', 'admin/business/app-version-setup*', 'admin/business/clean-database*', 'admin/business/languages*', 'admin/business/deep-linking*'], 'children' => [
+                ['title' => 'System', 'icon' => 'bi-hdd-stack', 'gate' => 'business', 'active' => ['admin/business/environment-setup*', 'admin/business/app-version-setup*', 'admin/business/clean-database*', 'admin/business/languages*', 'admin/business/deep-linking*', 'admin/system-health'], 'children' => [
+                    ['title' => 'System health', 'route' => 'admin.system-health', 'active' => ['admin/system-health'], 'words' => 'server status down uptime google push backup disk', 'badge' => 'system_health'],
                     ['title' => 'App versions', 'route' => 'admin.business.app-version-setup.index', 'active' => ['admin/business/app-version-setup*'], 'words' => 'minimum update force', 'setting' => true],
                     ['title' => 'Languages', 'route' => 'admin.business.languages.index', 'active' => ['admin/business/languages*'], 'words' => 'french translation', 'setting' => true],
                     ['title' => 'Deep links', 'route' => 'admin.business.deep-linking.index', 'active' => ['admin/business/deep-linking*'], 'setting' => true],
