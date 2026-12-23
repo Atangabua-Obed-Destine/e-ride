@@ -10,6 +10,7 @@ use Modules\PromotionManagement\Service\Interfaces\CouponSetupServiceInterface;
 use Modules\PromotionManagement\Transformers\CouponResource;
 use Modules\TripManagement\Service\Interfaces\TripRequestServiceInterface;
 use Modules\UserManagement\Service\Interfaces\UserLevelServiceInterface;
+use Modules\ZoneManagement\Lib\Cities;
 
 class CouponSetupController extends Controller
 {
@@ -33,6 +34,7 @@ class CouponSetupController extends Controller
             'level_id' => $user->level->id,
             'is_active' => 1,
             'category_type' => $request->category_type ?? null,
+            'zone_id' => Cities::area(Cities::forRequest($request))['zone_id'] ?? null,
             'date' => date('Y-m-d')
         ];
         $coupons = $this->couponService->getUserCouponList(data: $criteria, limit: $request->limit, offset: $request->offset);

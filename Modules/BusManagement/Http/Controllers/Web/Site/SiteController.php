@@ -18,6 +18,7 @@ use Modules\BusManagement\Lib\BusSettings;
 use Modules\BusManagement\Lib\BusWebLinks;
 use Modules\BusManagement\Service\BookingService;
 use Modules\BusManagement\Transformers\BusPresenter;
+use Modules\ZoneManagement\Lib\Cities;
 
 /**
  * The public bus website, no account needed: search, departures, agencies, a departure's seat map.
@@ -33,7 +34,7 @@ class SiteController extends SiteBase
     {
         $t = $this->words($request);
         $data = BusSettings::enabled() ? Cache::remember('bus-web:home', 60, fn() => $this->homeData()) : ['origins' => [], 'routes' => [], 'agencies' => []];
-        return $this->page($request, 'home', $data + ['t' => $t, 'from' => $request->query('from', $data['origins'][0] ?? 'Bamenda')], index: true);
+        return $this->page($request, 'home', $data + ['t' => $t, 'from' => $request->query('from', $data['origins'][0] ?? (Cities::open()[0]['name'] ?? 'Bamenda'))], index: true);
     }
 
     /** Where people can go from each city this week, the lowest fares, and the agencies. */
@@ -47,6 +48,8 @@ class SiteController extends SiteBase
         BusDestination::with(['dropPoints' => fn($q) => $q->where('active', true)])->where('active', true)->whereIn('agency_id', $live->pluck('id'))->get()
             ->each(function (BusDestination $d) use (&$routes, $live, $counts) {
                 $from = $live->firstWhere('id', $d->agency_id)?->origin_city;
+                $from = Cities::exact($from)['name'] ?? $from;
+                $d->city = Cities::exact($d->city)['name'] ?? $d->city;
                 $fares = $d->dropPoints->flatMap(fn($p) => array_filter([$p->fareFor('classic'), $p->fareFor('vip'), $p->fareFor('executive')]));
                 $row = $routes[$from][$d->city] ?? ['to' => $d->city, 'fare' => null, 'departures' => 0, 'agencies' => []];
                 if ($fares->isNotEmpty()) {
@@ -81,7 +84,7 @@ class SiteController extends SiteBase
             'date' => 'nullable|date_format:Y-m-d',
             'class' => 'nullable|in:classic,vip,executive',
         ]);
-        $from = trim((string)($data['from'] ?? '')) ?: ($this->live()->value('origin_city') ?? 'Bamenda');
+        $from = trim((string)($data['from'] ?? '')) ?: ($this->live()->orderBy('origin_city')->value('origin_city') ?? Cities::open()[0]['name'] ?? 'Bamenda');
         $to = trim((string)($data['to'] ?? ''));
         $date = isset($data['date']) ? Carbon::parse($data['date'])->startOfDay() : today();
         if ($date->lt(today())) {
@@ -102,9 +105,9 @@ class SiteController extends SiteBase
 
     protected function searchData(string $from, string $to, Carbon $date, ?string $class): array
     {
-        $base = fn() => BusDeparture::whereIn('agency_id', $this->live()->where('origin_city', $from)->select('id'))
+        $base = fn() => BusDeparture::whereIn('agency_id', $this->live()->leavesFrom($from)->select('id'))
             ->whereIn('status', BusDeparture::OPEN)->whereNotNull('vehicle_id')
-            ->when($to !== '', fn($q) => $q->whereIn('destination_id', BusDestination::where('city', $to)->select('id')))
+            ->when($to !== '', fn($q) => $q->whereIn('destination_id', BusDestination::query()->goesTo($to)->select('id')))
             ->when($class, fn($q) => $q->where('class', $class));
         $departures = $base()->where('date', $date->toDateString())->with(['agency', 'vehicle', 'destination.dropPoints'])->orderBy('time')->get()
             ->filter(fn(BusDeparture $d) => $d->leavesAt()->isFuture())->values();
@@ -122,7 +125,7 @@ class SiteController extends SiteBase
     protected function cities(string $from): array
     {
         return Cache::remember('bus-web:cities:' . md5($from), 300, fn() => BusDestination::where('active', true)
-            ->whereIn('agency_id', $this->live()->where('origin_city', $from)->select('id'))->distinct()->orderBy('city')->pluck('city')->all());
+            ->whereIn('agency_id', $this->live()->leavesFrom($from)->select('id'))->distinct()->orderBy('city')->pluck('city')->all());
     }
 
     public function agency(Request $request, string $slug): Response

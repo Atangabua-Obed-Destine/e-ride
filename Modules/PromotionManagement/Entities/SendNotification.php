@@ -17,9 +17,11 @@ class SendNotification extends Model
         'targeted_users',
         'image',
         'is_active',
+        'cities',
     ];
 
     protected $casts = [
         'targeted_users' => 'array',
+        'cities' => 'array',
     ];
 }

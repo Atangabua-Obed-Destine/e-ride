@@ -231,7 +231,7 @@ class ConfigController extends Controller
             'stay_status' => \Modules\PlaceManagement\Lib\PlaceSettings::enabled(),
             'stay_label' => \Modules\PlaceManagement\Lib\PlaceSettings::all()['label'],
             'explore_status' => \Modules\PlaceManagement\Lib\PlaceSettings::enabled(),
-            'explore_label' => \Modules\PlaceManagement\Lib\PlaceSettings::all()['explore_label'],
+            'explore_label' => \Modules\PlaceManagement\Lib\PlaceSettings::label(Cities::forRequest(request()), request()->header('X-Localization') === 'fr' ? 'fr' : 'en'),
             // Landmarks first in the place search; fixed "drop" prices on popular routes.
             'landmarks_status' => \Modules\PlaceManagement\Lib\LocalSettings::landmarks(),
             'drop_fares_status' => \Modules\PlaceManagement\Lib\LocalSettings::dropFares(),

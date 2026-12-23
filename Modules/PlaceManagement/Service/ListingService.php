@@ -20,6 +20,7 @@ use Modules\PlaceManagement\Lib\ListingSettings;
 use Modules\UserManagement\Entities\User;
 use Modules\ZoneManagement\Service\Interfaces\ZoneServiceInterface;
 use Throwable;
+use Modules\ZoneManagement\Lib\Cities;
 
 /**
  * Homes & spaces: everything that changes a listing, a visit, a report or an
@@ -188,7 +189,14 @@ class ListingService
      */
     public function search(array $filters, int $offset, int $limit): array
     {
-        $query = Listing::with('photos')->where('status', Listing::LIVE)->where('units_available', '>', 0);
+        $query = Listing::with(['photos', 'owner'])->where('status', Listing::LIVE)->where('units_available', '>', 0);
+        /** @var \Modules\ZoneManagement\Lib\CityScope|null $where */
+        $where = $filters['where'] ?? null;
+        $elsewhere = null;
+        if ($where?->only) {
+            $elsewhere = (clone $query)->where(fn($q) => $q->whereNotIn('city_id', $where->ids())->orWhereNull('city_id'))->count();
+            $query->whereIn('city_id', $where->ids());
+        }
         if (!empty($filters['type'])) {
             $query->where('type', $filters['type']);
         }
@@ -213,12 +221,15 @@ class ListingService
             $items = $items->filter(fn(Listing $l) => $l->hasAmenities($required));
         }
         $now = now();
+        $mine = $where?->ids() ?? [];
         $items = $items->sortBy([
+            // The seeker's own city first.
+            fn(Listing $a, Listing $b) => $mine ? (int)in_array((int)$b->city_id, $mine, true) <=> (int)in_array((int)$a->city_id, $mine, true) : 0,
             fn(Listing $a, Listing $b) => (int)$b->isVerified($now) <=> (int)$a->isVerified($now),
             fn(Listing $a, Listing $b) => (int)$a->isLate($now) <=> (int)$b->isLate($now),
             fn(Listing $a, Listing $b) => ($b->last_confirmed_at?->timestamp ?? 0) <=> ($a->last_confirmed_at?->timestamp ?? 0),
         ])->values();
-        return ['total' => $items->count(), 'items' => $items->slice($offset, $limit)->values()];
+        return ['total' => $items->count(), 'items' => $items->slice($offset, $limit)->values(), 'elsewhere' => $elsewhere];
     }
 
     // ------------------------------------------------------------- visits
@@ -501,18 +512,27 @@ class ListingService
     /** Pushes to seekers whose saved search matches. Only verified-only alerts on a verification. */
     private function sendAlerts(Listing $listing, bool $verifiedNow = false): void
     {
-        ListingAlert::where('user_id', '!=', $listing->owner_id)
-            ->when($verifiedNow, fn($q) => $q->where('verified_only', 1))
-            ->get()
-            ->filter(fn(ListingAlert $alert) => $alert->matches($listing))
-            ->unique('user_id')
-            ->take(500)
-            ->each(function (ListingAlert $alert) use ($listing) {
-                $this->push(User::find($alert->user_id), 'listing_alert', 'A place matches your alert', '{type} in {area}: {rent}. Open Homes & spaces to see it.', [
-                    'type' => translate($listing->type), 'area' => $listing->neighbourhood,
-                    'rent' => getCurrencyFormat($listing->rent) . ' / ' . translate($listing->rent_period),
-                ], $listing);
-            });
+        // Once the answer has left: this may be hundreds of pushes.
+        \App\Lib\AfterAnswer::run(function () use ($listing, $verifiedNow) {
+            $city = Cities::get($listing->city_id);
+            $told = [];
+            ListingAlert::where('user_id', '!=', $listing->owner_id)
+                ->when($verifiedNow, fn($q) => $q->where('verified_only', 1))
+                // Somebody looking in Bamenda hears nothing of a room in Douala.
+                ->when($city, fn($q) => $q->where(fn($w) => $w->whereNull('city_id')->orWhereIn('city_id', Cities::together($city))))
+                ->chunkById(500, function ($alerts) use ($listing, &$told) {
+                    foreach ($alerts as $alert) {
+                        if (isset($told[$alert->user_id]) || !$alert->matches($listing)) {
+                            continue;
+                        }
+                        $told[$alert->user_id] = true;
+                        $this->push(User::find($alert->user_id), 'listing_alert', 'A place matches your alert', '{type} in {area}: {rent}. Open Homes & spaces to see it.', [
+                            'type' => translate($listing->type), 'area' => $listing->neighbourhood,
+                            'rent' => getCurrencyFormat($listing->rent) . ' / ' . translate($listing->rent_period),
+                        ], $listing);
+                    }
+                });
+        });
     }
 
     // ------------------------------------------------------------- the daily job

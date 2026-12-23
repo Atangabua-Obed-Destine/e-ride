@@ -14,6 +14,7 @@ use Modules\PlaceManagement\Entities\TourStop;
 use Modules\PlaceManagement\Transformers\PlacePresenter;
 use Modules\UserManagement\Entities\User;
 use Modules\ZoneManagement\Entities\Zone;
+use Modules\ZoneManagement\Lib\Cities;
 
 /**
  * E-Ride as a city and tour guide: place guides, riders' ratings, tours, and
@@ -264,9 +265,12 @@ class GuideService
      */
     public function picks(?float $lat, ?float $lng, string $language): array
     {
+        $city = Cities::at($lat, $lng);
         $zone = $lat !== null && $lng !== null ? $this->zoneAt($lat, $lng) : null;
         $cards = Place::where('is_active', 1)->whereIn('explore_category', PlaceCategory::THINGS)
-            ->when($zone, fn($q) => $q->where('zone_id', $zone->id))
+            // The city around the point; far from every city: nothing from the others.
+            ->when($city ?? $zone, fn($q) => $city ? $q->whereIn('city_id', Cities::together($city)) : $q->where('zone_id', $zone->id))
+            ->when(!$city && !$zone && $lat !== null, fn($q) => $q->whereRaw('1 = 0'))
             ->orderByDesc('is_featured')->orderBy('sort')->orderBy('name')->limit(60)->get()
             ->map(fn(Place $p) => PlacePresenter::verified($p, $lat, $lng))->values()->all();
         return $this->enrich($cards);
@@ -288,14 +292,15 @@ class GuideService
     public function tours(?float $lat, ?float $lng, string $language): array
     {
         $zone = $lat !== null && $lng !== null ? $this->zoneAt($lat, $lng) : null;
-        if (!$zone) {
+        $city = Cities::at($lat, $lng);
+        if (!$zone && !$city) {
             return ['city' => null, 'tours' => []];
         }
-        $tours = Tour::where('zone_id', $zone->id)->where('status', Tour::PUBLISHED)->with('stops.place')
+        $tours = Tour::where(fn($q) => $q->when($zone, fn($w) => $w->where('zone_id', $zone->id))->when($city, fn($w) => $w->orWhereIn('city_id', Cities::together($city))))->where('status', Tour::PUBLISHED)->with('stops.place')
             ->orderByDesc('is_featured')->orderBy('sort')->orderBy('title')->get()
             ->map(fn(Tour $t) => $this->tourCard($t, $language))
             ->filter(fn($t) => $t['stops_count'] > 0)->values()->all();
-        return ['city' => $zone->name, 'tours' => $tours];
+        return ['city' => Cities::label($city, $language) ?? $zone->name, 'tours' => $tours];
     }
 
     /** A tour as a card: title, stops, total time and the rides' estimated cost. */
@@ -415,7 +420,8 @@ class GuideService
 
     public function zoneAt(float $lat, float $lng): ?Zone
     {
-        return Zone::where('is_active', 1)->whereContains('coordinates', new Point($lat, $lng))->first();
+        $area = Cities::zoneAt($lat, $lng);
+        return $area ? Zone::find($area['id']) : null;
     }
 
     /** A url-safe slug, unique among tours. */

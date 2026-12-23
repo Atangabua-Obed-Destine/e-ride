@@ -37,15 +37,15 @@ run(function () {
 
     /* ---------------------------------------------------------------- points */
     foreach ([['Hospital Roundabout', 5.9597, 10.1460, 'Bamenda'], ['Bambili, inside the area', 6.03, 10.26, 'Bamenda'], ['Molyko', 4.1550, 9.2900, 'Buea'], ['Down Beach', 4.0060, 9.2140, 'Limbe'],
-                 ['Tiko airfield', 4.0790, 9.3600, 'Tiko'], ['Akwa', 4.0480, 9.6980, 'Douala'], ['Bonaberi', 4.0780, 9.6650, 'Douala'], ['Bastos', 3.8930, 11.5100, 'Yaounde'], ['Bafoussam market', 5.4780, 10.4180, 'Bafoussam']] as [$what, $lat, $lng, $city]) {
+                 ['Tiko airfield', 4.0790, 9.3600, 'Tiko'], ['Akwa', 4.0480, 9.6980, 'Douala'], ['Bonaberi', 4.0780, 9.6650, 'Douala'], ['Bastos', 3.8930, 11.5100, 'Yaoundé'], ['Bafoussam market', 5.4780, 10.4180, 'Bafoussam']] as [$what, $lat, $lng, $city]) {
         check("$what is in $city", (Cities::at($lat, $lng)['name'] ?? null) === $city, Cities::at($lat, $lng)['name'] ?? null);
     }
     check('open country is in no city', Cities::at(7.9, 12.4) === null, Cities::at(7.9, 12.4)['name'] ?? null);
     check('nonsense is in no city', Cities::at(null, null) === null && Cities::at('abc', '9') === null && Cities::at(0, 0) === null);
 
     /* ---------------------------------------------------------------- words */
-    foreach (['Yaounde' => 'Yaounde', 'Yaoundé' => 'Yaounde', 'YDE' => 'Yaounde', 'dla' => 'Douala', 'Douala Bonabéri' => 'Douala', 'Douala Bali' => 'Douala', 'Bali' => 'Bali', 'Buéa' => 'Buea', 'hotel in Limbé' => 'Limbe',
-                 'Commercial Avenue, Bamenda' => 'Bamenda', 'Ngaoundéré' => 'Ngaoundere', 'kye ossi' => 'Kye-Ossi', 'bus to douala tomorrow' => 'Douala'] as $text => $city) {
+    foreach (['Yaounde' => 'Yaoundé', 'Yaoundé' => 'Yaoundé', 'YDE' => 'Yaoundé', 'dla' => 'Douala', 'Douala Bonabéri' => 'Douala', 'Douala Bali' => 'Douala', 'Bali' => 'Bali', 'Buéa' => 'Buea', 'hotel in Limbé' => 'Limbe',
+                 'Commercial Avenue, Bamenda' => 'Bamenda', 'Ngaoundéré' => 'Ngaoundéré', 'kye ossi' => 'Kyé-Ossi', 'bus to douala tomorrow' => 'Douala'] as $text => $city) {
         check("\"$text\" is $city", (Cities::find($text)['name'] ?? null) === $city, Cities::find($text)['name'] ?? null);
     }
     foreach (['', null, 'Nkwen', 'embali', 'a dress'] as $text) {

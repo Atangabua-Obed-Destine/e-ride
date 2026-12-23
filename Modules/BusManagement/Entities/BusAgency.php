@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\ZoneManagement\Traits\InCity;
+use Modules\ZoneManagement\Lib\Cities;
 /**
  * A bus agency E-Ride verified. Every departure leaves from its one city (origin_city).
  * Passengers pay it through its own Fapshi account (fapshi, encrypted); E-Ride bills a % commission monthly.
@@ -123,5 +124,25 @@ class BusAgency extends Model
     {
         $f = $this->fapshi;
         return is_array($f) && filled($f['api_user'] ?? null) && filled($f['api_key'] ?? null) ? $f : null;
+    }
+
+    /** Leaving from this city, however it is written ("Yde", "Yaounde", "Yaoundé"). */
+    public function scopeLeavesFrom($q, ?string $city)
+    {
+        $known = Cities::find($city);
+        return $known ? $q->where('bus_agencies.city_id', $known['id']) : $q->where('bus_agencies.origin_city', (string)$city);
+    }
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $agency) {
+            // One spelling per city, and the region that goes with it (unless head office chose one).
+            if ($agency->isDirty('origin_city') && ($known = Cities::exact($agency->origin_city))) {
+                $agency->origin_city = $known['name'];
+            }
+            if ($agency->isDirty('origin_city') && !$agency->isDirty('region')) {
+                $agency->region = \Modules\BusManagement\Lib\CameroonRegions::of($agency->origin_city) ?? $agency->region;
+            }
+        });
     }
 }

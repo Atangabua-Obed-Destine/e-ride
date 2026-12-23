@@ -86,6 +86,9 @@ div@section('title', 'Banner Setup')
                                     value="{{ $banner->redirect_link }}" placeholder="Ex: www.google.com"
                                     required tabindex="3">
                                 </div>
+                                <div class="mt-3">
+                                    @include('zonemanagement::admin.city._cities-field', ['chosen' => $banner->cities])
+                                </div>
                             </div>
                             <div class="col lg-6 order-2 order-lg-1">
                                 <div class="text-capitalize">

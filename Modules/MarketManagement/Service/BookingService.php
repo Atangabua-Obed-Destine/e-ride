@@ -642,6 +642,11 @@ class BookingService
         if ($lat === null || $lng === null || !$address) {
             $this->fail('address', translate('Choose where the provider should come.'));
         }
+        $their = \Modules\ZoneManagement\Lib\Cities::get($item->shop?->city_id);
+        $here = \Modules\ZoneManagement\Lib\Cities::at($lat, $lng);
+        if ($their && $here && $their['area_id'] !== $here['area_id']) {
+            $this->fail('address', translate(key: 'This provider works in {city}. Choose somebody in your city, or a place there.', replace: ['city' => \Modules\ZoneManagement\Lib\Cities::label($their)]));
+        }
         return ['location' => 'client', 'lat' => $lat, 'lng' => $lng, 'address' => $address];
     }
 

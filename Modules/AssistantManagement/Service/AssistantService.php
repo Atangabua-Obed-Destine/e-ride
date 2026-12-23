@@ -15,6 +15,8 @@ use Modules\AssistantManagement\Lib\Providers\GrokClient;
 use Modules\AssistantManagement\Lib\Providers\ProviderUnavailable;
 use Modules\UserManagement\Entities\User;
 use Modules\UserManagement\Http\Controllers\Api\Customer\ActivityController;
+use Modules\ZoneManagement\Lib\Cities;
+use Modules\ZoneManagement\Lib\CitySettings;
 
 /**
  * Ask E-Ride. Answers in a line or two from the knowledge pack, the customer's
@@ -163,6 +165,9 @@ class AssistantService
     /** Where the customer's saved address is: the zone, for "in Bamenda". */
     protected ?string $zoneId = null;
 
+    /** The city they are in (Lib\Cities), or null. */
+    protected ?array $city = null;
+
     /**
      * @param array $history earlier turns of this conversation: [['q' => ..., 'a' => ...], ...]
      */
@@ -203,8 +208,12 @@ class AssistantService
         } else {
             $activity = app(ActivityController::class)->itemsFor($user->id);
             $services = array_values(array_intersect($services, array_filter(array_column(self::ACTIONS, 'service'))));
+            // Only what is on in the city they are in: no "book a ride" where E-Ride is not open yet.
+            $this->city = Cities::at($lat, $lng) ?? Cities::ofZone($zoneId) ?? Cities::get($user->city_id);
+            $services = array_values(array_filter($services, fn($s) => !in_array($s = $s === 'health' ? 'emergency' : $s, CitySettings::SERVICES, true)
+                || !Cities::all() || CitySettings::on($s, $this->city, \Modules\ZoneManagement\Lib\RideArea::tester($user))));
             try {
-                $this->catalog = CatalogSearch::search($question, $lat, $lng, $services, $lang);
+                $this->catalog = CatalogSearch::search($question, $lat, $lng, $services, $lang, $this->city);
             } catch (\Throwable $e) {
                 report($e);
             }
@@ -319,9 +328,12 @@ class AssistantService
             $lines[] = '- trusted contacts for safety: ' . \Modules\TripManagement\Entities\TrustedContact::where('user_id', $user->id)->count();
             $id = \Modules\UserManagement\Entities\IdVerification::where('user_id', $user->id)->latest()->first();
             $lines[] = '- E-Ride ID verified: ' . ($id?->isVerified() ? 'yes' : ($id ? 'sent, ' . $id->status : 'no'));
-            if ($this->zoneId) {
-                $zone = \Modules\ZoneManagement\Entities\Zone::whereKey($this->zoneId)->value('name');
-                $zone && $lines[] = '- area: ' . $zone;
+            if ($this->city) {
+                $off = array_filter(CitySettings::NEED_DRIVERS, fn($s) => !CitySettings::on($s, $this->city, \Modules\ZoneManagement\Lib\RideArea::tester($user)));
+                $lines[] = '- they are in: ' . $this->city['name'] . ($off ? ' (E-Ride is NOT open there yet: no ' . implode(', ', $off) . '; buses, the market, jobs, hotels and places work)' : ' (E-Ride is open there)');
+            }
+            if ($open = Cities::open()) {
+                $lines[] = '- cities where E-Ride rides work now: ' . implode(', ', array_column($open, 'name')) . '. Rides stay inside one city; between cities people take a bus (E-Ride sells the tickets).';
             }
         } catch (\Throwable $e) {
             report($e);
@@ -330,21 +342,31 @@ class AssistantService
     }
 
     /**
-     * Quarters and landmarks of the launch city plus the admin's landmarks
-     * (most used first), so a spoken "Nkwen" is not written "inquin".
+     * Quarters and landmarks people name in this city (the admin's landmarks, most used first), so
+     * a spoken "Nkwen" is not written "inquin". Another city's names would do harm here: the AI is
+     * told to write what it hears as one of these.
      */
-    protected function placeNames(): string
+    protected function placeNames(?array $city = null): string
     {
-        $names = ['Bamenda', 'Nkwen', 'Up Station', 'Commercial Avenue', 'Hospital Roundabout', 'Food Market', 'Main Market', 'Mile 2', 'Mile 3', 'Mile 4',
-            'Mile 90', 'Ntarikon', 'Mankon', 'Bambili', 'Bambui', 'Nkwen Market', 'City Chemist Roundabout', 'Old Town', 'Ntamulung', 'Azire', 'Atuakom',
-            'Foncha Street', 'Sonac Street', 'Finance Junction', 'Cow Street', 'Hospital Street', 'Small Mankon', 'Ngomgham', 'Bayelle', 'Alakuma', 'Mbengwi Road', 'Bali'];
+        $names = [];
+        // Where E-Ride began, before it had landmarks.
+        if (!$city || (Cities::area($city)['slug'] ?? '') === 'bamenda') {
+            $names = ['Bamenda', 'Nkwen', 'Up Station', 'Commercial Avenue', 'Hospital Roundabout', 'Food Market', 'Main Market', 'Mile 2', 'Mile 3', 'Mile 4',
+                'Mile 90', 'Ntarikon', 'Mankon', 'Bambili', 'Bambui', 'Nkwen Market', 'City Chemist Roundabout', 'Old Town', 'Ntamulung', 'Azire', 'Atuakom',
+                'Foncha Street', 'Sonac Street', 'Finance Junction', 'Cow Street', 'Hospital Street', 'Small Mankon', 'Ngomgham', 'Bayelle', 'Alakuma', 'Mbengwi Road', 'Bali'];
+        } else {
+            $names = array_map(fn($id) => Cities::get($id)['name'], Cities::together($city));
+            $quarters = CitySettings::get('neighbourhoods', $city);
+            $names = array_merge($names, is_array($quarters) ? $quarters : preg_split('/[\r\n,]+/', (string)$quarters));
+        }
         try {
-            $names = array_merge($names, Cache::remember('assistant_voice_places', 3600, fn() => \Modules\PlaceManagement\Entities\Landmark::where('is_active', 1)
+            $names = array_merge($names, Cache::remember('assistant_voice_places:' . ($city['area_id'] ?? 0), 3600, fn() => \Modules\PlaceManagement\Entities\Landmark::where('is_active', 1)->inCity($city)
                 ->orderByDesc('uses')->limit(120)->get(['name', 'area'])
                 ->flatMap(fn($l) => [$l->name, $l->area])->filter()->map(fn($n) => trim((string)$n))->all()));
         } catch (\Throwable $e) {
             report($e);
         }
+        $names = array_filter(array_map(fn($n) => trim((string)$n), $names));
         return implode(', ', array_slice(array_values(array_unique($names)), 0, 150));
     }
 
@@ -576,14 +598,18 @@ PROMPT;
         }
         $categories = implode(', ', array_map(fn($c) => '"' . mb_substr(trim((string)$c), 0, 60) . '"', array_slice($parcelCategories, 0, 30)));
         $what = $kind === 'parcel' ? 'sending a parcel' : 'booking a ride';
-        $places = $this->placeNames();
+        $city = Cities::get($user->city_id);
+        $places = $this->placeNames($city);
+        // Examples from the same list: a name of another city in the instructions would be heard everywhere.
+        $some = array_slice(array_values(array_filter(array_map('trim', explode(',', $places)))), 1, 3) + ['the main market', 'the hospital', 'the bus station'];
+        $examples = '"' . implode('" or "', $some) . '"';
         $system = <<<PROMPT
 You listen to a voice note that a customer of E-Ride, a ride-hailing and delivery app in Cameroon, recorded while {$what}. The note is for the driver. People speak English, French, Cameroonian Pidgin, or mix them, and name local places: quarters, junctions, churches, schools, markets, shops, filling stations.
 Answer with JSON only:
 {"understood": true, "transcript": "...", "pickup": "...", "destination": "...", "note": "...", "parcel": null}
 - transcript: what they said, word for word, in the language they used (write Pidgin as spoken), at most 400 characters.
 - pickup: how the driver finds them where they are now (landmarks, the gate, colours, what is opposite, which side of the road), in their own words and language, at most 200 characters. "" if they did not say.
-- destination: where they want to go (a ride) or where the parcel goes, as words to search on a map: the place and its area, e.g. "Up Station" or "Total Nkwen" or "Hospital Roundabout". "" if they did not say. Never guess.
+- destination: where they want to go (a ride) or where the parcel goes, as words to search on a map: the place and its area, e.g. {$examples}. "" if they did not say. Never guess.
 - note: anything else the driver should know (bags, waiting inside a shop, call on arrival), at most 120 characters, their language. "" if nothing.
 - parcel: only when sending a parcel, else null: {"what": "what is sent", "weight_kg": number or null, "fragile": true or false, "receiver_name": "" , "receiver_phone": "", "category": one of [{$categories}] or ""}.
 - understood: false when the recording is silent, only noise, or not about the trip; then every other field is "" or null.

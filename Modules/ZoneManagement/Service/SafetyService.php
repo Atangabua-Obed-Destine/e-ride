@@ -428,13 +428,13 @@ class SafetyService
             });
     }
 
-    /** A whole zone: every rider and driver (topics). A circle: those whose live position is in or near it. */
+    /** A whole zone: every rider and driver of its city. A circle: those whose live position is in or near it. */
     protected function broadcast(SafetyArea $area, string $action, string $title, string $body): void
     {
         if ($area->zone_id) {
-            foreach (['customers_send_notification', 'drivers_send_notification'] as $topic) {
-                $this->safely(fn() => sendTopicNotification(topic: $topic, title: $title, description: $body, type: 'safety', action: $action));
-            }
+            // The people of that city, not the whole country.
+            $city = \Modules\ZoneManagement\Lib\Cities::ofZone($area->zone_id);
+            CityBroadcast::send($city ? [$city['id']] : null, ['customers', 'drivers'], $title, $body, null, 'safety', $action);
             return;
         }
         $reach = $area->radius_m + SafetySettings::all()['banner_radius_km'] * 1000;

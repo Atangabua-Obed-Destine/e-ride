@@ -31,6 +31,8 @@ class BannerSetupStoreUpdateRequest extends FormRequest
             'short_desc' => 'required|max:900',
             'time_period' => 'required',
             'redirect_link' => 'required|max:255',
+            'cities' => 'nullable|array',
+            'cities.*' => 'integer|exists:cities,id',
             'start_date' => 'exclude_if:time_period,all_time|required|after_or_equal:today',
             'end_date' => 'exclude_if:time_period,all_time|required|after_or_equal:start_date',
             'banner_image' => [

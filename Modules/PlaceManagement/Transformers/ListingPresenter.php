@@ -22,10 +22,11 @@ class ListingPresenter
         $now = now();
         $mine = $viewerId && $viewerId === $listing->owner_id;
         $landmark = null;
-        if ($settings['landmark_name'] !== '' && $settings['landmark_latitude'] !== null && $settings['landmark_longitude'] !== null) {
+        // The landmark of the home's own city: a room in Douala is not measured from the UBa gate.
+        if ($from = ListingSettings::landmark(\Modules\ZoneManagement\Lib\Cities::get($listing->city_id))) {
             $landmark = [
-                'name' => $settings['landmark_name'],
-                'distance_m' => (int)round(haversineDistance((float)$listing->latitude, (float)$listing->longitude, $settings['landmark_latitude'], $settings['landmark_longitude'])),
+                'name' => $from['name'],
+                'distance_m' => (int)round(haversineDistance((float)$listing->latitude, (float)$listing->longitude, $from['latitude'], $from['longitude'])),
             ];
         }
         $verification = $listing->isVerified($now)
@@ -75,7 +76,8 @@ class ListingPresenter
                 'taken_at' => $p->taken_at?->toIso8601String(),
             ])->values()->all(),
             'landmark' => $landmark,
-            'zone_served' => (bool)$listing->zone_id,
+            // Can E-Ride bring somebody there now (its city is open).
+            'zone_served' => \Modules\ZoneManagement\Lib\RideArea::at($listing->latitude, $listing->longitude) !== null,
             'is_mine' => $mine,
             // Reservation money: shown only while seekers can reserve this place now.
             'reservation' => $listing->takesReservations() ? [

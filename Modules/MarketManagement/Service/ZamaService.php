@@ -90,11 +90,21 @@ class ZamaService
         if (!empty($filters['category'])) {
             $query->where('category', $filters['category']);
         }
+        /** @var \Modules\ZoneManagement\Lib\CityScope|null $where the reseller's city first: they collect or send buyers there */
+        $where = $filters['where'] ?? null;
+        if ($where?->only) {
+            $query->whereHas('shop', fn($s) => $s->whereIn('city_id', $where->ids()));
+        } elseif ($where && $where->ids()) {
+            $where->apply($query, '(select s.city_id from market_shops s where s.id = market_items.shop_id)');
+        }
         if (($q = trim((string)($filters['q'] ?? ''))) !== '') {
             // Same search as the Market: best matches first, newest among equals.
             $search = FeedService::search($q);
             $search->constrain($query, ['title', 'description', 'tags_search'], ['shop' => ['name']]);
             $ranked = FeedService::ranked($search, $query->latest()->take(\App\Lib\SmartSearch::CANDIDATES)->get());
+            if ($where && !$where->only && ($ids = $where->ids())) {
+                $ranked = $ranked->sortBy(fn(MarketItem $i) => in_array((int)$i->shop?->city_id, $ids, true) ? 0 : 1)->values();
+            }
             return ['total' => $ranked->count(), 'items' => $ranked->slice($offset, $limit)->values()];
         }
         $total = (clone $query)->count();

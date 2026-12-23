@@ -57,6 +57,9 @@
                                         </div>
                                     </div>
                                     <div class="col-12">
+                                        @include('zonemanagement::admin.city._cities-field')
+                                    </div>
+                                    <div class="col-12">
                                         <div class="mb-0 character-count">
                                             <label for="business_address" class="mb-2 form-label">
                                                 {{ translate('Description') }}
@@ -186,7 +189,7 @@
                                             {{ $desc ?? 'No description' }}
                                         </span>
                                         </td>
-                                        <td>{{ ucwords(implode(', ', $notification->targeted_users)) }}</td>
+                                        <td>{{ ucwords(implode(', ', $notification->targeted_users)) }}@if($notification->cities)<br><small class="text-muted">{{ collect($notification->cities)->map(fn($id) => \Modules\ZoneManagement\Lib\Cities::get($id)['name'] ?? null)->filter()->implode(', ') }}</small>@endif</td>
                                         <td class="status">
                                             <label class="switcher mx-auto">
                                                 <input class="switcher_input status-change"

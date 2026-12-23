@@ -13,6 +13,7 @@ use Modules\BusManagement\Entities\BusDropPoint;
 use Modules\BusManagement\Entities\BusSeatClaim;
 use Modules\BusManagement\Entities\BusVehicle;
 use Modules\BusManagement\Lib\SeatPlan;
+use Modules\ZoneManagement\Lib\Cities;
 
 /**
  * An agency's buses (with their seat plans) and its destinations (with drop-off points and fares).
@@ -128,7 +129,7 @@ class FleetService
         ], [], ['city' => translate('destination')])->validate();
 
         $city = trim($data['city']);
-        if (mb_strtolower($city) === mb_strtolower(trim($agency->origin_city))) {
+        if (Cities::same($city, $agency->origin_city)) {
             $this->fail('city', translate(key: 'Your departures leave from {city}: choose another city.', replace: ['city' => $agency->origin_city]));
         }
         foreach ($data['points'] as $i => $p) {

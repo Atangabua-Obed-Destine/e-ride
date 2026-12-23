@@ -5,6 +5,7 @@ namespace Modules\PromotionManagement\Repository\Eloquent;
 use App\Repository\Eloquent\BaseRepository;
 use Modules\PromotionManagement\Entities\BannerSetup;
 use Modules\PromotionManagement\Repository\BannerSetupRepositoryInterface;
+use Modules\ZoneManagement\Lib\Cities;
 
 class BannerSetupRepository extends BaseRepository implements BannerSetupRepositoryInterface
 {
@@ -14,7 +15,15 @@ class BannerSetupRepository extends BaseRepository implements BannerSetupReposit
     }
     public function list($data, $limit, $offset)
     {
+        // Those for everywhere, and those for the person's city.
+        $ids = Cities::together(Cities::forRequest(request()));
         return $this->model->where('is_active', 1)
+            ->where(function ($query) use ($ids) {
+                $query->whereNull('cities');
+                foreach ($ids as $id) {
+                    $query->orWhereJsonContains('cities', $id);
+                }
+            })
             ->where(function ($query) use ($data) {
                 $query->where('time_period', '!=', 'period') // Exclude rows where time_period is not "period"
                     ->orWhere(function ($periodQuery) use ($data) {

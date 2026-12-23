@@ -10,6 +10,7 @@ use Modules\StoreManagement\Lib\StoreBranches;
 use Modules\StoreManagement\Lib\StoreLinks;
 use Modules\StoreManagement\Lib\StoreSettings;
 use Modules\StoreManagement\Transformers\StorePresenter;
+use Modules\ZoneManagement\Lib\CityWords;
 
 /**
  * A partner's public store page ([domain]/f/<slug>), opened from WhatsApp
@@ -93,7 +94,7 @@ class StorePageController extends Controller
             'get_title' => 'Order from :store in the E-Ride app',
             'get_body' => 'Install E-Ride, sign in with your phone number, and :store opens by itself. Order for delivery, to eat there, or to collect.',
             'get_also' => 'With E-Ride you also get',
-            'get_rides' => 'Rides in Bamenda, now or booked ahead',
+            'get_rides' => CityWords::rides(null, 'en'),
             'get_market' => 'E-Ride Market: things to buy near you',
             'get_parcel' => 'Parcels sent across town',
             'get_play' => 'Get it on Google Play',
@@ -125,7 +126,7 @@ class StorePageController extends Controller
             'get_title' => 'Commandez chez :store dans l\'appli E-Ride',
             'get_body' => 'Installez E-Ride, connectez-vous avec votre numéro, et :store s\'ouvre tout seul. Commandez en livraison, sur place ou à emporter.',
             'get_also' => 'Avec E-Ride vous avez aussi',
-            'get_rides' => 'Des courses à Bamenda, tout de suite ou à l\'avance',
+            'get_rides' => CityWords::rides(null, 'fr'),
             'get_market' => 'E-Ride Market : des achats près de chez vous',
             'get_parcel' => 'Des colis envoyés en ville',
             'get_play' => 'Disponible sur Google Play',

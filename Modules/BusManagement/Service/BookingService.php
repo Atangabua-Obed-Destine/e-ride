@@ -699,7 +699,9 @@ class BookingService
     {
         $now ??= now();
         $closed = 0;
-        BusDeparture::whereIn('status', BusDeparture::OPEN)->where('date', '<=', $now->toDateString())->limit(500)->get()
+        BusDeparture::whereIn('status', BusDeparture::OPEN)->where('date', '<=', $now->toDateString())
+            // The oldest first, so a long list never keeps one open for ever.
+            ->orderBy('date')->orderBy('time')->limit(500)->get()
             ->each(function (BusDeparture $d) use ($now, &$closed) {
                 if ($d->leavesAt()->addHours(self::AUTO_DEPART_HOURS)->lt($now)) {
                     $d->update(['status' => BusDeparture::DEPARTED, 'departed_at' => $d->leavesAt()]);
@@ -739,8 +741,8 @@ class BookingService
             ->where(fn($q) => $q->whereNull('via')->orWhere('via', '!=', BusBooking::WEB))
             ->where(fn($q) => $q->whereNull('reminded_at')->orWhereNull('eve_reminded_at'))
             ->whereIn('departure_id', BusDeparture::whereIn('status', BusDeparture::OPEN)->whereBetween('date', [$now->toDateString(), $tomorrow])->select('id'))
-            ->limit(500)->get()
-            ->each(function (BusBooking $b) use ($now, $evening, $tomorrow, &$sent) {
+            // Every one, however many: a passenger past the 500th must not miss the bus.
+            ->chunkById(300, fn($rows) => $rows->each(function (BusBooking $b) use ($now, $evening, $tomorrow, &$sent) {
                 $d = $b->departure;
                 if (!$d || !$b->customer || !$b->agency) {
                     return;
@@ -800,7 +802,7 @@ class BookingService
                         $words, ['bus_booking_id' => $b->id]);
                     $sent++;
                 }
-            });
+            }));
         return $sent;
     }
 
@@ -812,8 +814,7 @@ class BookingService
         BusBooking::with(['agency', 'departure.destination', 'customer', 'tickets'])->where('source', BusBooking::APP)->where('status', BusBooking::PAID)
             ->whereNull('collect_reminded_at')
             ->whereIn('departure_id', BusDeparture::whereIn('status', BusDeparture::OPEN)->whereBetween('date', [$now->copy()->subDay()->toDateString(), $now->copy()->addDay()->toDateString()])->select('id'))
-            ->limit(300)->get()
-            ->each(function (BusBooking $b) use ($now, &$sent) {
+            ->chunkById(300, fn($rows) => $rows->each(function (BusBooking $b) use ($now, &$sent) {
                 if (BusSettings::rules($b->agency?->rules)['tickets'] !== 'collect' || !$b->departure) {
                     return;
                 }
@@ -828,7 +829,7 @@ class BookingService
                     ['agency' => $b->agency->displayName(), 'code' => $b->code, 'time' => $leaves->copy()->subMinutes(30)->format('H:i'),
                         'city' => $b->departure->destination?->city, 'leaves' => $leaves->format('H:i')], ['bus_booking_id' => $b->id]);
                 $sent++;
-            });
+            }));
         return $sent;
     }
 

@@ -8,6 +8,7 @@ use Modules\MarketManagement\Entities\MarketBlock;
 use Modules\MarketManagement\Entities\MarketFollow;
 use Modules\MarketManagement\Entities\MarketItem;
 use Modules\MarketManagement\Entities\MarketShop;
+use Modules\ZoneManagement\Lib\CityScope;
 
 /** Browsing: newest public items, by category, search, followed shops, nearest first. Blocked shops never show. */
 class FeedService
@@ -69,11 +70,22 @@ class FeedService
             $search = self::search($q);
             $search->constrain($query, ['market_items.title', 'market_items.description', 'market_items.tags_search'], ['shop' => ['name']]);
         }
+        /** @var CityScope|null $where */
+        $where = $filters['where'] ?? null;
+        $elsewhere = null;
+        if ($where?->only) {
+            $elsewhere = (clone $query)->whereHas('shop', fn($s) => $s->whereNotIn('city_id', $where->ids())->orWhereNull('city_id'))->count();
+            $query->whereHas('shop', fn($s) => $s->whereIn('city_id', $where->ids()));
+        }
         $total = $search ? 0 : (clone $query)->count();
         // Shops that let orders expire again and again go after the others for a week.
         $query->join('market_shops as rank_shop', 'rank_shop.id', '=', 'market_items.shop_id')
             ->select('market_items.*')
             ->orderByRaw('CASE WHEN rank_shop.demoted_until IS NOT NULL AND rank_shop.demoted_until > ? THEN 1 ELSE 0 END', [now()]);
+        if ($where && !$where->only) {
+            // The person's own city first, the others after.
+            $where->apply($query, 'rank_shop.city_id');
+        }
         if (isset($filters['lat'], $filters['lng'])) {
             // Nearest shops first (their pickup point), then newest.
             $query->join('market_shops as near', 'near.id', '=', 'market_items.shop_id')
@@ -86,10 +98,15 @@ class FeedService
         if ($search) {
             // The best matches first; nearest and newest among equals (the order above).
             $ranked = self::ranked($search, $query->take(SmartSearch::CANDIDATES)->get());
-            return ['total' => $ranked->count(), 'items' => $ranked->slice($offset, $limit)->values()];
+            if ($where && !$where->only && $where->ids()) {
+                // Among what matches, the own city still comes first (a stable sort keeps the order within each).
+                $ids = $where->ids();
+                $ranked = $ranked->sortBy(fn(MarketItem $i) => in_array((int)$i->shop?->city_id, $ids, true) ? 0 : 1)->values();
+            }
+            return ['total' => $ranked->count(), 'items' => $ranked->slice($offset, $limit)->values(), 'elsewhere' => $elsewhere];
         }
         $items = $query->skip($offset)->take($limit)->get();
-        return ['total' => $total, 'items' => $items];
+        return ['total' => $total, 'items' => $items, 'elsewhere' => $elsewhere];
     }
 
     /** A Market search, with the words of live posts to forgive typos. */

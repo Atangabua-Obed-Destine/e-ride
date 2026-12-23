@@ -11,6 +11,7 @@ use Modules\MarketManagement\Entities\MarketShop;
 use Modules\MarketManagement\Lib\MarketLinks;
 use Modules\MarketManagement\Lib\MarketSettings;
 use Modules\MarketManagement\Service\ShopService;
+use Modules\ZoneManagement\Lib\CityWords;
 
 /**
  * The pages a WhatsApp link opens: a shop, an item, and "get the app". Light, server-made,
@@ -216,7 +217,7 @@ class MarketPageController extends Controller
             'get_body' => 'Install E-Ride, sign in with your phone number, and this item opens by itself so you can chat with the seller.',
             'get_also' => 'With E-Ride you also get',
             'get_delivery' => 'Delivery of what you buy, by an E-Ride driver',
-            'get_rides' => 'Rides in Bamenda, now or booked ahead',
+            'get_rides' => CityWords::rides(null, 'en'),
             'get_shop' => 'Your own shop, free to open',
             'get_play' => 'Get it on Google Play',
             'get_have' => 'I already have E-Ride: open the item',
@@ -320,7 +321,7 @@ class MarketPageController extends Controller
             'get_body' => 'Installez E-Ride, connectez-vous avec votre numéro, et cet article s’ouvre tout seul pour que vous discutiez avec le vendeur.',
             'get_also' => 'Avec E-Ride, vous avez aussi',
             'get_delivery' => 'La livraison de vos achats par un chauffeur E-Ride',
-            'get_rides' => 'Des courses à Bamenda, tout de suite ou programmées',
+            'get_rides' => CityWords::rides(null, 'fr'),
             'get_shop' => 'Votre propre boutique, gratuite',
             'get_play' => 'Télécharger sur Google Play',
             'get_have' => 'J’ai déjà E-Ride : ouvrir l’article',

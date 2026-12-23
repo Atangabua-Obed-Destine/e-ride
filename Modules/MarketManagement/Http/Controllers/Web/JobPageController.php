@@ -10,6 +10,7 @@ use Modules\MarketManagement\Lib\JobSettings;
 use Modules\MarketManagement\Lib\MarketLinks;
 use Modules\MarketManagement\Service\JobService;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Modules\ZoneManagement\Lib\CityWords;
 
 /**
  * The job page people open from WhatsApp ([domain]/j/<code>), the "get the app" page,
@@ -112,7 +113,7 @@ class JobPageController extends MarketPageController
             'type_full_time' => 'Full-time', 'type_part_time' => 'Part-time', 'type_day_job' => 'Day job', 'type_internship' => 'Internship',
             'get_title_job' => 'Apply to :job in the E-Ride app',
             'get_body_job' => 'Install E-Ride, sign in with your phone number, and this job opens by itself. Make your Work Card once and apply in one tap.',
-            'get_also_rides' => 'Rides in Bamenda, to get to work on time',
+            'get_also_rides' => CityWords::rides(null, 'en', 'to get to work on time'),
             'get_also_alerts' => 'Alerts when a verified job fits you',
             'get_have_job' => 'I already have E-Ride: open the job',
             'back_job' => 'Back to the job',
@@ -136,7 +137,7 @@ class JobPageController extends MarketPageController
             'type_full_time' => 'Temps plein', 'type_part_time' => 'Temps partiel', 'type_day_job' => 'À la journée', 'type_internship' => 'Stage',
             'get_title_job' => 'Postulez à :job dans l’app E-Ride',
             'get_body_job' => 'Installez E-Ride, connectez-vous avec votre numéro, et cette offre s’ouvre toute seule. Créez votre Carte Travail une fois et postulez en un geste.',
-            'get_also_rides' => 'Des trajets dans Bamenda, pour arriver au travail à l’heure',
+            'get_also_rides' => CityWords::rides(null, 'fr', 'pour arriver au travail à l’heure'),
             'get_also_alerts' => 'Des alertes quand une offre vérifiée vous correspond',
             'get_have_job' => 'J’ai déjà E-Ride : ouvrir l’offre',
             'back_job' => 'Retour à l’offre',

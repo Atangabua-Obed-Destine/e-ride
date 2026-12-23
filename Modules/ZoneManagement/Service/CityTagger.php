@@ -53,6 +53,10 @@ class CityTagger
                 }
             });
         }
+        // Shops without a pickup point: where their owner is.
+        if (Schema::hasColumn('market_shops', 'city_id') && Schema::hasColumn('users', 'city_id')) {
+            $changed['market_shops'] = ($changed['market_shops'] ?? 0) + DB::table('market_shops as s')->join('users as u', 'u.id', '=', 's.user_id')->whereNull('s.city_id')->whereNotNull('u.city_id')->update(['s.city_id' => DB::raw('u.city_id')]);
+        }
         // People: where they were last seen. Tours: where their area is.
         if (Schema::hasColumn('users', 'city_id')) {
             $changed['users'] = DB::table('users')->join('user_last_locations as l', 'l.user_id', '=', 'users.id')

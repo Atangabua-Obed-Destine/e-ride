@@ -14,6 +14,7 @@ use Modules\PlaceManagement\Repository\PlaceRepositoryInterface;
 use Modules\PlaceManagement\Service\Interfaces\PlaceServiceInterface;
 use Modules\PlaceManagement\Transformers\PlacePresenter;
 use Modules\ZoneManagement\Service\Interfaces\ZoneServiceInterface;
+use Modules\ZoneManagement\Lib\Cities;
 
 class PlaceService extends BaseService implements PlaceServiceInterface
 {
@@ -149,7 +150,9 @@ class PlaceService extends BaseService implements PlaceServiceInterface
     {
         $settings = PlaceSettings::all();
         $category = PlaceCategory::where('key', $categoryKey)->where('is_active', 1)->first();
-        $verified = Place::where('is_active', 1)->where('explore_category', $categoryKey)->orderBy('sort')->orderBy('name')->get()
+        $city = Cities::at($latitude, $longitude);
+        $radius = PlaceSettings::radiusKm($city);
+        $verified = $this->around(Place::where('is_active', 1)->where('explore_category', $categoryKey), $city, $latitude, $longitude, $radius)->orderBy('sort')->orderBy('name')->get()
             ->map(fn(Place $p) => PlacePresenter::verified($p, $latitude, $longitude))
             // On duty first (pharmacies), then featured, then nearest. Unknown distance goes last.
             ->sortBy(fn($p) => [$p['on_duty'] ? 0 : 1, $p['is_featured'] ? 0 : 1, $p['distance_km'] ?? PHP_INT_MAX])
@@ -159,12 +162,12 @@ class PlaceService extends BaseService implements PlaceServiceInterface
         if ($category && $settings['google_status'] && $latitude !== null && $longitude !== null) {
             $query = PlaceCategory::TEXT_SEARCH[$categoryKey] ?? null;
             $google = $query
-                ? $this->google->text($query, $latitude, $longitude, $settings['radius_km'], $language)
-                : $this->google->nearby($category->google_types ?? [], $latitude, $longitude, $settings['radius_km'], $language);
+                ? $this->google->text($query, $latitude, $longitude, $radius, $language)
+                : $this->google->nearby($category->google_types ?? [], $latitude, $longitude, $radius, $language);
             if ($query && $google !== null) {
                 // A text search only leans toward the area: keep what is really around.
                 $google = array_values(array_filter($google, fn($g) => isset($g['location']['latitude'])
-                    && PlacePresenter::distance($latitude, $longitude, (float)$g['location']['latitude'], (float)$g['location']['longitude']) <= $settings['radius_km']));
+                    && PlacePresenter::distance($latitude, $longitude, (float)$g['location']['latitude'], (float)$g['location']['longitude']) <= $radius));
             }
         }
 
@@ -206,6 +209,7 @@ class PlaceService extends BaseService implements PlaceServiceInterface
 
         return [
             'enabled' => $settings['status'] && $category !== null,
+            'city' => \Modules\ZoneManagement\Lib\RideArea::city($city),
             'label' => $settings['label'],
             'category' => $category ? [
                 'key' => $category->key, 'name' => $category->localName($language), 'icon' => $category->icon, 'has_price' => $category->has_price,
@@ -213,23 +217,42 @@ class PlaceService extends BaseService implements PlaceServiceInterface
             // Pharmacies on duty today (pharmacie de garde), from E-Ride's own listings.
             'on_duty' => array_values(array_filter($verified, fn($p) => $p['on_duty'])),
             // Shown on the health category when the admin set one, e.g. emergency numbers.
-            'notice' => $categoryKey === 'health' && filled($settings['emergency_note']) ? $settings['emergency_note'] : null,
+            'notice' => $categoryKey === 'health' && filled(PlaceSettings::emergencyNote($city)) ? PlaceSettings::emergencyNote($city) : null,
             'verified' => $verified,
             'top_rated' => $topRated,
             'nearby' => $nearby,
             // False when Google was off, capped or failed: the app says so instead of showing an empty list.
             'google_available' => $google !== null,
-            'radius_km' => $settings['radius_km'],
+            'radius_km' => $radius,
         ];
     }
 
-    /** Admin: the on-duty (garde) pharmacies for a date range. Pharmacies left out lose any current dates. */
-    public function setOnDuty(array $placeIds, string $from, string $until): int
+    /**
+     * Places of the city the person is in, and those just around them; never another city's:
+     * the pharmacy on duty in Bamenda is no help in Douala. Nobody knows where they are: all.
+     */
+    private function around($query, ?array $city, ?float $latitude, ?float $longitude, float $radiusKm)
     {
+        if ($latitude === null || $longitude === null) {
+            return $query;
+        }
+        $lat = $radiusKm / 110.5;
+        $lng = $radiusKm / 105;
+        return $query->where(fn($q) => $q
+            ->where(fn($w) => $w->whereBetween('latitude', [$latitude - $lat, $latitude + $lat])->whereBetween('longitude', [$longitude - $lng, $longitude + $lng]))
+            ->when($city, fn($w) => $w->orWhereIn('city_id', Cities::together($city))));
+    }
+
+    /** Admin: the on-duty (garde) pharmacies for a date range. Pharmacies left out lose any current dates. */
+    public function setOnDuty(array $placeIds, string $from, string $until, ?array $city = null): int
+    {
+        // One city's rota: the pharmacies of the others keep theirs.
         Place::where('explore_category', 'pharmacy')->whereNotIn('id', $placeIds)
+            ->when($city, fn($q) => $q->whereIn('city_id', Cities::together($city)))
             ->whereNotNull('on_duty_until')->where('on_duty_until', '>=', now()->toDateString())
             ->update(['on_duty_from' => null, 'on_duty_until' => null]);
         return Place::where('explore_category', 'pharmacy')->whereIn('id', $placeIds)
+            ->when($city, fn($q) => $q->whereIn('city_id', Cities::together($city)))
             ->update(['on_duty_from' => $from, 'on_duty_until' => $until]);
     }
 

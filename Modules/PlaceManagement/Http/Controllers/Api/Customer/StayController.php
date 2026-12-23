@@ -39,7 +39,8 @@ class StayController extends Controller
         $language = substr((string)$request->header('X-Localization', 'en'), 0, 2);
         return response()->json(responseFormatter(DEFAULT_200, [
             'enabled' => $settings['status'],
-            'label' => $settings['explore_label'],
+            'label' => PlaceSettings::label($city = \Modules\ZoneManagement\Lib\Cities::forRequest($request), $language),
+            'city' => \Modules\ZoneManagement\Lib\RideArea::city($city),
             'categories' => $settings['status'] ? $this->places->categories($language) : [],
             // Apps with the tour guide show these as one "Things to do" tile instead of one tile each.
             'things' => $settings['status'] ? \Modules\PlaceManagement\Entities\PlaceCategory::THINGS : [],

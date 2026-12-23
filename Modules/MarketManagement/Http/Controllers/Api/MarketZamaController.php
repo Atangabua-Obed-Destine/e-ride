@@ -13,6 +13,7 @@ use Modules\MarketManagement\Entities\MarketZamaDeal;
 use Modules\MarketManagement\Lib\MarketSettings;
 use Modules\MarketManagement\Service\ZamaService;
 use Modules\MarketManagement\Transformers\MarketPresenter;
+use Modules\ZoneManagement\Lib\CityScope;
 
 /**
  * Zama (reselling) for the customer app: the catalogue of items open to zama, adding one
@@ -35,12 +36,13 @@ class MarketZamaController extends Controller
         ]);
         $viewer = $request->user()->id;
         $offset = (int)($data['offset'] ?? 0);
-        $result = $this->zama->catalogue($request->user(), $data, $offset, (int)($data['limit'] ?? 20));
+        $where = CityScope::from($request);
+        $result = $this->zama->catalogue($request->user(), $data + ['where' => $where], $offset, (int)($data['limit'] ?? 20));
         return response()->json(responseFormatter(DEFAULT_200, [
             'enabled' => MarketSettings::all()['zama_enabled'],
             'total' => $result['total'],
             'offset' => $offset,
-            'items' => $result['items']->map(fn(MarketItem $i) => MarketPresenter::zamaSource($i, $viewer))->all(),
+            'items' => $result['items']->map(fn(MarketItem $i) => MarketPresenter::zamaSource($i, $viewer) + $where->row($i->shop?->city_id))->all(),
             'counts' => $this->zama->counts($request->user()),
         ]));
     }

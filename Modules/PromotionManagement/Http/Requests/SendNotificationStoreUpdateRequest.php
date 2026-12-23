@@ -20,6 +20,8 @@ class SendNotificationStoreUpdateRequest extends FormRequest
                 'array',
                 Rule::in(['customers', 'drivers'])
             ],
+            'cities' => 'nullable|array',
+            'cities.*' => 'integer|exists:cities,id',
             'image' => [
                 'image',
                 'mimes:' . str_replace(['.', ' '], '', IMAGE_ACCEPTED_EXTENSIONS),

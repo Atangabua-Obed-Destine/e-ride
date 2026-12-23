@@ -87,6 +87,9 @@
                         <option value="drivers" {{ in_array('drivers', $sendNotification->targeted_users) ? 'selected' : '' }}>Drivers</option>
                     </select>
                 </div>
+                <div class="mb-3">
+                    @include('zonemanagement::admin.city._cities-field', ['chosen' => $sendNotification->cities, 'class' => 'js-select-offcanvas'])
+                </div>
             </div>
         </div>
     </div>

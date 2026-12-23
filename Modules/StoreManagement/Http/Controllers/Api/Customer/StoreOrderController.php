@@ -16,6 +16,9 @@ use Modules\StoreManagement\Lib\StoreBranches;
 use Modules\StoreManagement\Lib\StoreSettings;
 use Modules\StoreManagement\Service\Interfaces\StoreOrderServiceInterface;
 use Modules\StoreManagement\Transformers\StorePresenter;
+use Modules\ZoneManagement\Lib\Cities;
+use Modules\ZoneManagement\Lib\CitySettings;
+use Modules\ZoneManagement\Lib\RideArea;
 
 /** Customer app: browse stores, quote a cart, place, pay, follow and cancel orders. */
 class StoreOrderController extends Controller
@@ -31,14 +34,17 @@ class StoreOrderController extends Controller
         if (!StoreSettings::enabled()) {
             return response()->json(responseFormatter(DEFAULT_200, ['stores' => [], 'enabled' => false]));
         }
-        $zoneId = $request->header('zoneId');
+        [$zoneId, $city, $problem] = $this->where($request, $lat, $lng);
+        if ($problem) {
+            return response()->json(responseFormatter(DEFAULT_200, ['stores' => [], 'enabled' => $problem !== 'off', 'label' => StoreSettings::all()['service_label'], 'city' => RideArea::city($city), 'why_empty' => $problem]));
+        }
         // One card per brand, showing the branch that would serve this customer.
-        $stores = Store::where('is_active', 1)->whereNull('parent_id')
+        $stores = $this->brandsIn($zoneId)
             ->with('branches')
             ->orderBy('sort')->orderBy('name')
             ->get()
             ->map(function (Store $brand) use ($lat, $lng, $zoneId) {
-                $kitchens = $brand->kitchens(true)->filter(fn(Store $k) => $k->zone_id && (!$zoneId || $k->zone_id === $zoneId));
+                $kitchens = $brand->kitchens(true)->filter(fn(Store $k) => $k->zone_id === $zoneId);
                 if ($kitchens->isEmpty()) {
                     return null;
                 }
@@ -53,7 +59,41 @@ class StoreOrderController extends Controller
             // Open first, then nearest.
             ->sortBy(fn($s) => [$s['open_now'] ? 0 : 1, $s['distance_km'] ?? 0])
             ->values();
-        return response()->json(responseFormatter(DEFAULT_200, ['stores' => $stores, 'enabled' => true, 'label' => StoreSettings::all()['service_label']]));
+        return response()->json(responseFormatter(DEFAULT_200, ['stores' => $stores, 'enabled' => true, 'label' => StoreSettings::all()['service_label'], 'city' => RideArea::city($city)]));
+    }
+
+    /**
+     * The ride area whose shops this customer can have, from where the food goes: the point,
+     * else the area the app names, else the city they were last seen in, else the only open one.
+     * @return array{0:?string,1:?array,2:?string} area, city, and why there is none: not_open | off | choose_address
+     */
+    private function where(Request $request, ?float $lat, ?float $lng): array
+    {
+        $user = auth('api')->user();
+        $zone = Cities::zoneAt($lat, $lng);
+        $city = Cities::forRequest($request, $lat, $lng);
+        if (!$zone && $lat === null) {
+            $id = $city ? Cities::area($city)['zone_id'] : null;
+            $id = $id ?: (count(Cities::open()) === 1 ? Cities::open()[0]['zone_id'] : null);
+            $header = (string)$request->header('zoneId');
+            $id = $id ?: ($header !== '' && $header !== 'null' ? $header : null);
+            $zone = $id ? ['id' => $id] : null;
+        }
+        if (!$zone) {
+            return [null, $city, $city || $lat !== null ? 'not_open' : 'choose_address'];
+        }
+        $of = Cities::ofZone($zone['id']) ?? $city;
+        if ($of && !CitySettings::on('food', $of, RideArea::tester($user))) {
+            return [null, $city ?? $of, Cities::area($of)['status'] === \Modules\ZoneManagement\Entities\City::OPEN ? 'off' : 'not_open'];
+        }
+        return [$zone['id'], $city ?? $of, null];
+    }
+
+    /** Brands with a kitchen in this area, their own or a branch: chosen in the database, not by loading every menu in the country. */
+    private function brandsIn(string $zoneId): \Illuminate\Database\Eloquent\Builder
+    {
+        return Store::where('is_active', 1)->whereNull('parent_id')
+            ->where(fn($q) => $q->where('zone_id', $zoneId)->orWhereHas('branches', fn($b) => $b->where('zone_id', $zoneId)));
     }
 
     /**
@@ -69,16 +109,19 @@ class StoreOrderController extends Controller
         }
         $lat = $request->filled('latitude') ? (float)$request->query('latitude') : null;
         $lng = $request->filled('longitude') ? (float)$request->query('longitude') : null;
-        $zoneId = $request->header('zoneId');
+        [$zoneId, , $problem] = $this->where($request, $lat, $lng);
+        if ($problem) {
+            return response()->json(responseFormatter(DEFAULT_200, ['results' => [], 'why_empty' => $problem]));
+        }
         // Any word order, English or French ("savon" finds soap), plurals, one typo forgiven.
         $search = \App\Lib\SmartSearch::parse($data['q'], 'food', fn() => \Modules\StoreManagement\Entities\StoreItem::pluck('name')
             ->merge(Store::where('is_active', 1)->pluck('name')));
         if ($search->isEmpty()) {
             return response()->json(responseFormatter(DEFAULT_200, ['results' => []]));
         }
-        $results = Store::where('is_active', 1)->whereNull('parent_id')->with(['branches', 'categories', 'items'])->get()
+        $results = $this->brandsIn($zoneId)->with(['branches', 'categories', 'items'])->get()
             ->map(function (Store $brand) use ($search, $lat, $lng, $zoneId) {
-                $kitchens = $brand->kitchens(true)->filter(fn(Store $k) => $k->zone_id && (!$zoneId || $k->zone_id === $zoneId));
+                $kitchens = $brand->kitchens(true)->filter(fn(Store $k) => $k->zone_id === $zoneId);
                 if ($kitchens->isEmpty()) {
                     return null;
                 }
@@ -110,7 +153,7 @@ class StoreOrderController extends Controller
                 ];
             })
             ->filter()
-            ->sortBy(fn($r) => [$r['name_match'] ? 0 : 1, $r['store']['open_now'] ? 0 : 1, -$r['count']])
+            ->sortBy(fn($r) => [$r['name_match'] ? 0 : 1, $r['store']['open_now'] ? 0 : 1, -$r['count'], $r['store']['distance_km'] ?? 0])
             ->take(15)->values();
         return response()->json(responseFormatter(DEFAULT_200, ['results' => $results]));
     }

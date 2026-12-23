@@ -152,7 +152,7 @@ run(function () {
     };
     check('arriving in Douala: told that E-Ride is open there', str_contains((string)$drive(4.05, 9.70), 'open in Douala: you get'), $drive(4.05, 9.70));
     check('told once', DB::table('app_notifications')->where('user_id', $mover->id)->where('action', 'driver_city')->count() === 1);
-    check('in Yaounde: not open there', str_contains((string)$drive(3.866, 11.517), 'not open in Yaounde'));
+    check('in Yaounde: not open there', str_contains((string)$drive(3.866, 11.517), 'not open in Yaoundé'));
     $doualaTrip = $book(person('Rider Douala'), 4.05, 9.70);
     check('a visiting driver is rung where he is', (function () use ($drive, $book, $rung) {
         $drive(4.051, 9.701);

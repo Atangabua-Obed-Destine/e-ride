@@ -22,6 +22,9 @@ class HotelController extends Controller
     {
     }
 
+    /** How near a partner hotel must be to come before the others (km). */
+    private const PARTNER_FIRST_KM = 10;
+
     /**
      * Adds the partner part (free rooms for the dates, answer time) to verified places to stay, partners
      * first. Called by the Explore list for "stay". Without dates: tonight.
@@ -37,7 +40,9 @@ class HotelController extends Controller
             $hotel = $hotels[(string)$place['id']] ?? null;
             $verified[$i]['partner'] = $hotel ? HotelPresenter::partner($hotel, $from, $to) : null;
         }
-        usort($verified, fn($a, $b) => ($a['partner'] ? 0 : 1) <=> ($b['partner'] ? 0 : 1));
+        // Partners first, when they are around: not a partner across the city before the hotel next door.
+        $first = fn($p) => $p['partner'] && (($p['distance_km'] ?? null) === null || $p['distance_km'] <= self::PARTNER_FIRST_KM) ? 0 : 1;
+        usort($verified, fn($a, $b) => [$first($a), $a['distance_km'] ?? PHP_INT_MAX] <=> [$first($b), $b['distance_km'] ?? PHP_INT_MAX]);
         return $verified;
     }
 

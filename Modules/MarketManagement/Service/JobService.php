@@ -192,7 +192,8 @@ class JobService
         MarketPush::send($employer->user, 'job_live', '{job} is live', 'Share it on WhatsApp. You get a notification for each application.',
             ['job' => $job->title], ['job_code' => $job->code]);
         if ($first) {
-            $this->sendAlerts($job->fresh('employer'));
+            // Once the answer has left: hundreds of pushes must not keep the admin's page waiting.
+            \App\Lib\AfterAnswer::run(fn() => $this->sendAlerts($job->fresh('employer')));
         }
         return $job;
     }
@@ -262,6 +263,9 @@ class JobService
         if (!empty($filters['saved'])) {
             $query->whereIn('id', JobSave::where('user_id', $viewer->id)->select('job_id'));
         }
+        /** @var \Modules\ZoneManagement\Lib\CityScope|null $where the viewer's city first */
+        $where = $filters['where'] ?? null;
+        $where?->apply($query, 'job_posts.city_id');
         $q = trim((string)($filters['q'] ?? ''));
         if ($q !== '') {
             // Any word order, English, French or Pidgin ("chauffeur" finds "driver"), one typo forgiven.
@@ -274,6 +278,9 @@ class JobService
                 (string)$j->area_label => 1.5,
                 (string)$j->description => 1,
             ]);
+            if ($where && !$where->only && ($ids = $where->ids())) {
+                $ranked = $ranked->sortBy(fn(JobPost $j) => in_array((int)$j->city_id, $ids, true) ? 0 : 1)->values();
+            }
             $page = max(1, $page);
             return new LengthAwarePaginator($ranked->slice(($page - 1) * 20, 20)->values(), $ranked->count(), 20, $page, ['pageName' => 'page']);
         }
@@ -337,9 +344,11 @@ class JobService
         return JobAlert::where('user_id', $user->id)->first();
     }
 
-    public function saveAlert(User $user, array $categories, array $types, bool $enabled): JobAlert
+    public function saveAlert(User $user, array $categories, array $types, bool $enabled, ?int $cityId = null): JobAlert
     {
         return JobAlert::updateOrCreate(['user_id' => $user->id], [
+            // Where they want to work: the city they chose, else the one they are in now.
+            'city_id' => $cityId ?? $user->city_id,
             'categories' => array_values(array_intersect(JobPost::CATEGORIES, $categories)),
             'types' => array_values(array_intersect(JobPost::TYPES, $types)),
             'enabled' => $enabled,

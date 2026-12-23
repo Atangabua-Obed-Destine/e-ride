@@ -32,6 +32,7 @@ class BannerSetupService extends BaseService implements Interfaces\BannerSetupSe
             'banner_group'=>$data['banner_group'] ?? null,
             'start_date'=>$data['start_date'] ?? null,
             'end_date'=>$data['end_date'] ?? null,
+            'cities' => array_values(array_map('intval', $data['cities'] ?? [])) ?: null,
             'image'=>fileUploader('promotion/banner/', APPLICATION_IMAGE_FORMAT, $data['banner_image']),
         ];
         return parent::create($storeData);
@@ -49,6 +50,7 @@ class BannerSetupService extends BaseService implements Interfaces\BannerSetupSe
             'banner_group'=>$data['banner_group'] ?? null,
             'start_date'=>$data['start_date'] ?? null,
             'end_date'=>$data['end_date'] ?? null,
+            'cities' => array_values(array_map('intval', $data['cities'] ?? [])) ?: null,
         ];
         if (array_key_exists('banner_image', $data)) {
             $updateData = array_merge($updateData,[

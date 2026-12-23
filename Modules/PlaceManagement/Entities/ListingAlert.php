@@ -9,7 +9,7 @@ class ListingAlert extends Model
 {
     public const MAX_PER_USER = 5;
 
-    protected $fillable = ['user_id', 'type', 'neighbourhood', 'max_monthly_rent', 'verified_only', 'amenities'];
+    protected $fillable = ['city_id', 'user_id', 'type', 'neighbourhood', 'max_monthly_rent', 'verified_only', 'amenities'];
 
     protected $casts = [
         'max_monthly_rent' => 'float',

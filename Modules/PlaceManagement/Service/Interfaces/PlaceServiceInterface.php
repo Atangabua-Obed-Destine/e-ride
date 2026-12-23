@@ -26,7 +26,7 @@ interface PlaceServiceInterface extends BaseServiceInterface
     public function explore(string $categoryKey, ?float $latitude, ?float $longitude, string $language = 'en'): array;
 
     /** Admin: mark the pharmacies on duty (garde) for a date range. */
-    public function setOnDuty(array $placeIds, string $from, string $until): int;
+    public function setOnDuty(array $placeIds, string $from, string $until, ?array $city = null): int;
 
     /** Admin: what customers around a point see from Google, with each place's status. */
     public function googlePreview(float $latitude, float $longitude, string $categoryKey = 'stay'): ?array;

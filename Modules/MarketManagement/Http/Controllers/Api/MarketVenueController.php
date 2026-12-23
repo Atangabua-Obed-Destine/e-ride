@@ -9,6 +9,7 @@ use Modules\MarketManagement\Entities\MarketShop;
 use Modules\MarketManagement\Entities\MarketVenue;
 use Modules\MarketManagement\Service\VenueService;
 use Modules\MarketManagement\Transformers\MarketPresenter;
+use Modules\ZoneManagement\Lib\CityScope;
 
 /** Markets (Bamenda Main Market...) and the sheds inside them, for buyers and for shop owners choosing theirs. */
 class MarketVenueController extends Controller
@@ -21,8 +22,12 @@ class MarketVenueController extends Controller
     {
         $lat = is_numeric($request->query('lat')) ? (float)$request->query('lat') : null;
         $lng = is_numeric($request->query('lng')) ? (float)$request->query('lng') : null;
+        $where = CityScope::from($request, $lat, $lng);
+        $venues = $this->venues->list($lat, $lng);
         return response()->json(responseFormatter(DEFAULT_200, [
-            'venues' => $this->venues->list($lat, $lng)->map(fn(MarketVenue $v) => MarketPresenter::venue($v))->values()->all(),
+            'venues' => ($where->only ? $venues->whereIn('city_id', $where->ids()) : $venues->sortBy(fn($v) => in_array((int)$v->city_id, $where->ids(), true) || !$where->city ? 0 : 1))
+                ->map(fn(MarketVenue $v) => MarketPresenter::venue($v) + $where->row($v->city_id))->values()->all(),
+            'where' => $where->answer(),
         ]));
     }
 

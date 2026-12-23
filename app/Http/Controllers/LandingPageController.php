@@ -11,6 +11,8 @@ use Modules\BusinessManagement\Http\Requests\NewsletterSubscriptionStoreOrUpdate
 use Modules\BusinessManagement\Service\Interfaces\BusinessSettingServiceInterface;
 use Modules\BusinessManagement\Service\Interfaces\LandingPageSectionServiceInterface;
 use Modules\UserManagement\Service\Interfaces\NewsletterSubscriptionServiceInterface;
+use Modules\ZoneManagement\Lib\Cities;
+use Modules\ZoneManagement\Lib\CitySettings;
 
 class LandingPageController extends Controller
 {
@@ -107,7 +109,8 @@ class LandingPageController extends Controller
         $data = $request->validate(['lat' => 'required|numeric|between:-90,90', 'lng' => 'required|numeric|between:-180,180']);
         $zone = \Modules\ZoneManagement\Entities\Zone::where('is_active', 1)
             ->whereContains('coordinates', new \MatanYadaev\EloquentSpatial\Objects\Point((float)$data['lat'], (float)$data['lng']))->first();
-        return response()->json(['city' => $zone?->name]);
+        $city = Cities::ofZone($zone?->id);
+        return response()->json(['city' => $city ? (CitySettings::on('ride', $city) ? Cities::label($city) : null) : $zone?->name]);
     }
 
     /** /get-app: the QR code and shared links. iPhones go to the App Store (when it is set), other phones to Google Play. */
@@ -176,13 +179,16 @@ class LandingPageController extends Controller
             ->where('is_active', 1)->orderBy('sort')->get(['key', 'name', 'name_fr'])->map(fn($c) => (array)$c)->all());
         $exploreLabel = (string)(businessConfig('explore_label')?->value ?: 'Explore Bamenda');
         // Cities where E-Ride is set up (active service zones): the city guide follows the visitor's.
-        $cities = \Illuminate\Support\Facades\Cache::remember('landing:zones', 300, fn() => \Modules\ZoneManagement\Entities\Zone::where('is_active', 1)
-            ->orderBy('name')->pluck('name')->all());
+        $cities = array_map(fn($c) => Cities::label($c), Cities::open());
+        if (!$cities) {
+            $cities = \Illuminate\Support\Facades\Cache::remember('landing:zones', 300, fn() => \Modules\ZoneManagement\Entities\Zone::where('is_active', 1)
+                ->orderBy('name')->pluck('name')->all());
+        }
         $listings = self::listings();
         $qrDriver = (string)\SimpleSoftwareIO\QrCode\Facades\QrCode::format('svg')->size(144)->margin(0)->errorCorrection('M')->generate(route('get-app', ['app' => 'driver']));
         // The hero's bus search: the cities agencies leave from, and where they go.
         $busSearch = $busWeb ? \Illuminate\Support\Facades\Cache::remember('landing:bus-cities', 300, function () {
-            $live = \Modules\BusManagement\Entities\BusAgency::where('status', 'live')->whereNotNull('fapshi_ok_at');
+            $live = \Modules\BusManagement\Entities\BusAgency::query()->bookable();
             return [
                 'from' => (clone $live)->distinct()->orderBy('origin_city')->pluck('origin_city')->all(),
                 'to' => \Modules\BusManagement\Entities\BusDestination::where('active', true)->whereIn('agency_id', (clone $live)->select('id'))->distinct()->orderBy('city')->pluck('city')->all(),

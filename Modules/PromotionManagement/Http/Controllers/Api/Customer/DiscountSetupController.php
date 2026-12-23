@@ -7,6 +7,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\PromotionManagement\Service\Interfaces\DiscountSetupServiceInterface;
 use Modules\PromotionManagement\Transformers\DiscountResource;
+use Modules\ZoneManagement\Lib\Cities;
 
 class DiscountSetupController extends Controller
 {
@@ -22,6 +23,7 @@ class DiscountSetupController extends Controller
             'user_id' => $user->id,
             'level_id' => $user->level->id,
             'is_active' => 1,
+            'zone_id' => Cities::area(Cities::forRequest($request))['zone_id'] ?? null,
             'date' => date('Y-m-d')
         ];
         $discounts = $this->discountSetupService->getUserDiscountList(data: $criteria, limit: $request->limit, offset: $request->offset);

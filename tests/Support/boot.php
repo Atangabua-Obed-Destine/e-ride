@@ -53,6 +53,7 @@ function api(string $method, string $uri, array $data = [], ?User $as = null, ar
         Auth::guard($guard)->forgetUser();
     }
     app('auth')->forgetGuards();
+    app()->setLocale('en'); // a new request, not the last one's language
     $server = ['HTTP_ACCEPT' => 'application/json'];
     foreach ($headers as $k => $v) {
         $server['HTTP_' . strtoupper(str_replace('-', '_', $k))] = $v;

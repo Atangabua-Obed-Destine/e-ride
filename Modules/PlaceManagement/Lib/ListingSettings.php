@@ -2,6 +2,9 @@
 
 namespace Modules\PlaceManagement\Lib;
 
+use Modules\ZoneManagement\Lib\Cities;
+use Modules\ZoneManagement\Lib\CitySettings;
+
 /** Homes & spaces settings (Explore Bamenda > Homes & spaces > Settings), with defaults. */
 class ListingSettings
 {
@@ -56,5 +59,33 @@ class ListingSettings
             'landmark_latitude' => is_numeric($lat) ? (float)$lat : null,
             'landmark_longitude' => is_numeric($lng) ? (float)$lng : null,
         ];
+    }
+
+    /** The neighbourhoods to choose from in this city: its own list, else the global one where E-Ride began (Bamenda), else none (typed freely). */
+    public static function neighbourhoods(?array $city): array
+    {
+        $own = CitySettings::get('neighbourhoods', $city);
+        if ($own) {
+            return array_values(array_filter(array_map('trim', is_array($own) ? $own : preg_split('/[\r\n,]+/', (string)$own))));
+        }
+        return self::firstCity($city) ? self::all()['neighbourhoods'] : [];
+    }
+
+    /** The place seekers measure from in this city, or null. @return array{name:string,latitude:float,longitude:float}|null */
+    public static function landmark(?array $city): ?array
+    {
+        $own = CitySettings::get('landmark', $city);
+        if (is_array($own) && filled($own['name'] ?? null) && is_numeric($own['latitude'] ?? null) && is_numeric($own['longitude'] ?? null)) {
+            return ['name' => $own['name'], 'latitude' => (float)$own['latitude'], 'longitude' => (float)$own['longitude']];
+        }
+        $all = self::all();
+        return self::firstCity($city) && $all['landmark_name'] !== '' && $all['landmark_latitude'] !== null && $all['landmark_longitude'] !== null
+            ? ['name' => $all['landmark_name'], 'latitude' => $all['landmark_latitude'], 'longitude' => $all['landmark_longitude']] : null;
+    }
+
+    /** The global lists were written for the first city; without cities they are everybody's, as before. */
+    private static function firstCity(?array $city): bool
+    {
+        return !$city || !Cities::all() || (Cities::area($city)['slug'] ?? '') === 'bamenda';
     }
 }

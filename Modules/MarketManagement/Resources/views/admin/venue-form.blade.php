@@ -17,16 +17,16 @@
                         <div class="card mb-3"><div class="card-body">
                             <div class="mb-3">
                                 <label class="form-label">{{ translate('Name') }}</label>
-                                <input name="name" class="form-control" required maxlength="80" value="{{ old('name', $venue->name) }}" placeholder="Bamenda Main Market">
+                                <input name="name" class="form-control" required maxlength="80" value="{{ old('name', $venue->name) }}" placeholder="{{ translate('For example') }}: Main Market">
                             </div>
                             <div class="row g-3 mb-3">
                                 <div class="col-sm-6">
                                     <label class="form-label">{{ translate('City') }}</label>
-                                    <input name="city" class="form-control" maxlength="60" value="{{ old('city', $venue->city) }}">
+                                    <input name="city" class="form-control" maxlength="60" value="{{ old('city', $venue->city) }}" placeholder="{{ translate('Found from the position') }}">
                                 </div>
                                 <div class="col-sm-6">
                                     <label class="form-label">{{ translate('Area') }}</label>
-                                    <input name="area_label" class="form-control" maxlength="120" value="{{ old('area_label', $venue->area_label) }}" placeholder="Commercial Avenue, Bamenda">
+                                    <input name="area_label" class="form-control" maxlength="120" value="{{ old('area_label', $venue->area_label) }}" placeholder="{{ translate('For example') }}: Commercial Avenue">
                                 </div>
                             </div>
                             <div class="mb-3">

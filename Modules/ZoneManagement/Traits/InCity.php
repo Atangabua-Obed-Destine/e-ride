@@ -33,6 +33,10 @@ trait InCity
         $byPoint = $lat ? Cities::at($this->getAttribute($lat), $this->getAttribute($lng)) : null;
         $byText = $text ? Cities::find($this->getAttribute($text)) : null;
         $city = ($this->cityTextFirst ?? false) ? ($byText ?? $byPoint) : ($byPoint ?? $byText);
+        // Nothing says where it is: where its owner was last seen (a private seller with no pin).
+        if (!$city && method_exists($this, 'cityOwnerId') && ($owner = $this->cityOwnerId())) {
+            $city = Cities::get(\Illuminate\Support\Facades\DB::table('users')->where('id', $owner)->value('city_id'));
+        }
         if ($city || $this->city_id !== null) {
             $this->city_id = $city['id'] ?? null;
         }

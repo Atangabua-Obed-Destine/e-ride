@@ -102,6 +102,17 @@ class MarketOrderService
         if ($needsPoint && (!isset($input['drop_lat'], $input['drop_lng']) || !is_numeric($input['drop_lat']) || !is_numeric($input['drop_lng']))) {
             $this->fail('drop', translate('Choose where to deliver.'));
         }
+        // An E-Ride rider brings it: only where a rider can. Said now, not after the seller has prepared it.
+        if ($fulfilment === 'eride' && \Modules\ZoneManagement\Lib\Cities::all()) {
+            // No pickup point yet (the seller sets it before sending): its city stands for it.
+            $city = \Modules\ZoneManagement\Lib\Cities::get($shop->city_id);
+            $from = is_numeric($shop->pickup_lat) && is_numeric($shop->pickup_lng) ? [(float)$shop->pickup_lat, (float)$shop->pickup_lng]
+                : ($city ? [$city['lat'], $city['lng']] : [(float)$input['drop_lat'], (float)$input['drop_lng']]);
+            $trip = \Modules\ZoneManagement\Lib\RideArea::trip($from[0], $from[1], (float)$input['drop_lat'], (float)$input['drop_lng'], $buyer, 'parcel');
+            if (isset($trip['problem'])) {
+                $this->fail('fulfilment', translate('E-Ride cannot deliver from this shop to your address. Collect it, or agree the delivery with the seller.'));
+            }
+        }
 
         $wanted = $this->mergeLines($lines);
         if ($wanted === []) {

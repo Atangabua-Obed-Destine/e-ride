@@ -27,7 +27,7 @@ class MarketVenueAdminController extends Controller
 
     public function form(?MarketVenue $venue = null): View
     {
-        return view('marketmanagement::admin.venue-form', ['venue' => $venue ?? new MarketVenue(['city' => 'Bamenda', 'is_active' => true])]);
+        return view('marketmanagement::admin.venue-form', ['venue' => $venue ?? new MarketVenue(['is_active' => true])]);
     }
 
     public function save(Request $request, ?MarketVenue $venue = null): RedirectResponse
@@ -45,6 +45,9 @@ class MarketVenueAdminController extends Controller
             'is_active' => 'nullable|boolean',
             'sort' => 'nullable|integer|min:0|max:999',
         ]);
+        if (blank($data['city'] ?? null) && !\Modules\ZoneManagement\Lib\Cities::at($data['latitude'], $data['longitude'])) {
+            return back()->withInput()->withErrors(['city' => translate('We do not know this place yet. Write the city.')]);
+        }
         $data['is_active'] = $request->boolean('is_active');
         $this->venues->save($venue, $data);
         Toastr::success(translate('Market saved'));

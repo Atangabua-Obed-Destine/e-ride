@@ -72,6 +72,8 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
     public const QUOTE_MINUTES = 15;
     public const MAX_QTY = 50;
     public const ADMIN_ALERT_AFTER_ATTEMPTS = 3;
+    /** Tries at once before it is only tried every hour. */
+    public const SLOW_AFTER_ATTEMPTS = 6;
 
     public function __construct(
         protected StoreOrderRepositoryInterface $orderRepository,
@@ -298,9 +300,11 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         if (!$zone) {
             $fail(translate('This store is outside our delivery area right now.'));
         }
-        $pickup = new Point($store->latitude, $store->longitude);
-        $dropPoint = new Point($lat, $lng);
-        if (!$this->zoneService->getZoneContainingBothPoints($zone->id, $pickup, $dropPoint)) {
+        $city = \Modules\ZoneManagement\Lib\Cities::ofZone($zone->id);
+        if ($city && !\Modules\ZoneManagement\Lib\CitySettings::on('food', $city, \Modules\ZoneManagement\Lib\RideArea::tester(auth('api')->user()))) {
+            $fail(translate(key: 'Food and shop orders are not available in {city} right now.', replace: ['city' => \Modules\ZoneManagement\Lib\Cities::label($city)]));
+        }
+        if (!\Modules\ZoneManagement\Lib\Cities::inZone($zone->id, (float)$store->latitude, (float)$store->longitude) || !\Modules\ZoneManagement\Lib\Cities::inZone($zone->id, $lat, $lng)) {
             $fail(translate('This address is outside the delivery area of this store.'));
         }
 
@@ -330,6 +334,10 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         );
         if (array_key_exists('error', $routes)) {
             $fail(translate('We could not find a route to this address.'));
+        }
+        $most = \Modules\StoreManagement\Lib\StoreBranches::maxKm($zone->id);
+        if ((float)$routes[0]['distance'] > $most) {
+            $fail(translate(key: 'This address is {km} km away. This store delivers up to {most} km.', replace: ['km' => round($routes[0]['distance'], 1), 'most' => rtrim(rtrim(number_format($most, 1), '0'), '.')]));
         }
 
         $estimate = (new class {
@@ -1387,6 +1395,15 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                 return $order;
             }
         }
+        // Six tries and nobody: once an hour from now on, for a day (tick). Staff know since the third.
+        if ($order->rider_attempts >= self::SLOW_AFTER_ATTEMPTS && $order->rider_requested_at?->gt(now()->subHour())) {
+            if ($order->trip_request_id) {
+                $order->trip_request_id = null;
+                $order->status = StoreOrder::ACCEPTED;
+                $order->save();
+            }
+            return $order;
+        }
 
         $store = $order->store;
         $quote = $order->delivery_quote ?? [];
@@ -1712,6 +1729,8 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             ->where('delivered_by', '!=', StoreOrder::BY_STORE)
             ->whereNull('trip_request_id')
             ->where('ready_at', '<=', now()->addMinutes($settings['rider_lead_minutes']))
+            ->where(fn($q) => $q->where('rider_attempts', '<', self::SLOW_AFTER_ATTEMPTS)
+                ->orWhere(fn($w) => $w->where('rider_requested_at', '<=', now()->subHour())->where('placed_at', '>', now()->subDay())))
             ->get()->each($this->alone(function (StoreOrder $order) use (&$counts) {
                 $this->requestRider($order);
                 $counts['riders']++;

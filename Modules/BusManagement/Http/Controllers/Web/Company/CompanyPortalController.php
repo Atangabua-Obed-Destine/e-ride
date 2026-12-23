@@ -27,6 +27,7 @@ use Modules\BusManagement\Service\CompanyService;
 use Modules\BusManagement\Service\ScheduleService;
 use Modules\BusManagement\Service\StatementService;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Modules\ZoneManagement\Lib\Cities;
 
 /**
  * A bus company's head office: every branch live today, reports by branch, route, agent and day, and a few
@@ -296,7 +297,7 @@ class CompanyPortalController extends Controller
             foreach ($list as $d) {
                 [$start, $end] = ScheduleService::busyWindow($d);
                 $clash = $prev && $start->lt($prev['end']);
-                $elsewhere = $prev && $prev['to'] && strcasecmp($prev['to'], (string)$d->agency?->origin_city) !== 0;
+                $elsewhere = $prev && $prev['to'] && !Cities::same($prev['to'], (string)$d->agency?->origin_city);
                 $row = ['d' => $d, 'start' => $start, 'end' => $end, 'from' => $d->agency?->origin_city, 'to' => $d->destination?->city,
                     'branch' => $d->agency?->branchLabel(), 'clash' => $clash, 'elsewhere' => $elsewhere ? $prev['to'] : null];
                 $rows[] = $row;

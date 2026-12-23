@@ -4,6 +4,7 @@ namespace Modules\AssistantManagement\Lib;
 
 use Illuminate\Support\Str;
 use Throwable;
+use Modules\ZoneManagement\Lib\Cities;
 
 /**
  * What E-Ride really has for a question: Market items and services, Market
@@ -18,6 +19,27 @@ class CatalogSearch
 {
     public const MAX_RESULTS = 8;
     private const PER_SOURCE = 4;
+
+    /** The city asked about, and the one written in the question, for this search. */
+    private static ?array $city = null;
+    private static ?array $named = null;
+
+    /** @return int[] ids of the city asked about and the towns served with it; empty: anywhere */
+    private static function here(): array
+    {
+        return Cities::together(self::$city);
+    }
+
+    /** Something in another city counts less, and says where it is. */
+    private static function place(array $row, int|string|null $cityId): array
+    {
+        $its = Cities::get($cityId);
+        if ($its && self::$city && $its['area_id'] !== self::$city['area_id']) {
+            $row['subtitle'] = trim($row['subtitle'] . ' · ' . Cities::label($its), ' ·');
+            $row['score'] = $row['score'] > 0 ? max(1, $row['score'] - 2) : 0;
+        }
+        return $row;
+    }
 
     /** Words that say "I am looking for" rather than what, in English, French and Pidgin. */
     private const STOP = [
@@ -112,10 +134,16 @@ class CatalogSearch
      *
      * @param string[] $services the services switched on in the app
      */
-    public static function search(string $question, ?float $lat, ?float $lng, array $services, string $lang = 'en'): array
+    public static function search(string $question, ?float $lat, ?float $lng, array $services, string $lang = 'en', ?array $city = null): array
     {
-        $terms = self::terms($question);
-        if (!$terms) {
+        // "A hotel in Douala": Douala, wherever they are. Else the city they are in.
+        $named = Cities::find($question);
+        self::$city = $named ?? $city ?? Cities::at($lat, $lng);
+        self::$named = $named;
+        // A city's name says where, not what.
+        $places = collect(Cities::all())->flatMap(fn($c) => $c['words'])->flatMap(fn($w) => explode(' ', $w))->flip();
+        $terms = array_values(array_filter(self::terms($question), fn($t) => !isset($places[Cities::plain($t)])));
+        if (!$terms && !($named && in_array('bus', $services, true))) {
             return ['terms' => [], 'results' => [], 'categories' => []];
         }
         $has = fn(string $s) => in_array($s, $services, true);
@@ -197,12 +225,13 @@ class CatalogSearch
             return [];
         }
         $out = [];
-        $items = self::like(\Modules\MarketManagement\Entities\MarketItem::with(['shop:id,name,slug,area_label', 'photos'])->where('status', 'live')->listed()
+        $items = self::like(\Modules\MarketManagement\Entities\MarketItem::with(['shop:id,name,slug,area_label,city_id', 'photos'])->where('status', 'live')->listed()
             ->whereHas('shop', fn($s) => $s->where('status', '!=', 'closed')), ['title', 'description', 'tags_search'], $terms)
+            ->when(self::here(), fn($q, $ids) => $q->orderByRaw('CASE WHEN (select s.city_id from market_shops s where s.id = market_items.shop_id) IN (' . implode(',', $ids) . ') THEN 0 ELSE 1 END'))
             ->latest()->limit(20)->get();
         foreach ($items as $it) {
             $service = $it->condition === 'service';
-            $out[] = [
+            $out[] = self::place([
                 'type' => 'market_item',
                 'id' => $it->code,
                 'title' => Str::limit($it->title, 60),
@@ -211,7 +240,7 @@ class CatalogSearch
                 'photo' => $it->cover()?->url(),
                 'source' => $service ? 'market_service' : 'market',
                 'score' => self::bonus(self::score($terms, $it->title . ' ' . implode(' ', $it->tags ?? []), (string)$it->description), 1),
-            ];
+            ], $it->shop?->city_id);
         }
         usort($out, fn($a, $b) => $b['score'] <=> $a['score']);
         $out = array_slice(array_values(array_filter($out, fn($r) => $r['score'] > 0)), 0, self::PER_SOURCE);
@@ -221,10 +250,10 @@ class CatalogSearch
         }
         $shops = self::like(\Modules\MarketManagement\Entities\MarketShop::where('status', '!=', 'closed'), ['name', 'about'], $terms)->limit(3)->get();
         foreach ($shops as $sh) {
-            $out[] = [
+            $out[] = self::place([
                 'type' => 'market_shop', 'id' => $sh->slug, 'title' => $sh->name, 'subtitle' => trim('Market shop' . ($sh->area_label ? ' · ' . $sh->area_label : '')),
                 'price' => null, 'photo' => null, 'source' => 'market', 'score' => self::score($terms, $sh->name, (string)$sh->about),
-            ];
+            ], $sh->city_id);
         }
         return $out;
     }
@@ -235,8 +264,11 @@ class CatalogSearch
             return [];
         }
         $out = [];
+        // Food comes from the same city or not at all.
+        $zone = self::$city ? (Cities::area(self::$city)['zone_id'] ?? 'none') : null;
+        $near = fn($q) => $zone ? $q->where(fn($w) => $w->where('zone_id', $zone)->orWhereHas('branches', fn($b) => $b->where('zone_id', $zone))) : $q;
         // Brands (the main store; branches belong to it).
-        $stores = self::like(\Modules\StoreManagement\Entities\Store::where('is_active', 1)->whereNull('parent_id'), ['name', 'description', 'type'], $terms)->limit(3)->get();
+        $stores = self::like(\Modules\StoreManagement\Entities\Store::where('is_active', 1)->whereNull('parent_id')->tap($near), ['name', 'description', 'type'], $terms)->limit(3)->get();
         foreach ($stores as $st) {
             $out[] = [
                 'type' => 'store', 'id' => $st->id, 'title' => $st->name, 'subtitle' => 'Food & Shops',
@@ -244,7 +276,7 @@ class CatalogSearch
             ];
         }
         // Dishes and products: the store that has them.
-        $items = self::like(\Modules\StoreManagement\Entities\StoreItem::with('store:id,name,parent_id,is_active,logo')->where('is_available', 1), ['name', 'description'], $terms)
+        $items = self::like(\Modules\StoreManagement\Entities\StoreItem::with('store:id,name,parent_id,is_active,logo')->where('is_available', 1)->whereHas('store', $near), ['name', 'description'], $terms)
             ->limit(10)->get();
         $seen = [];
         foreach ($items as $it) {
@@ -270,7 +302,7 @@ class CatalogSearch
     private static function places(array $terms, ?float $lat, ?float $lng): array
     {
         $out = [];
-        $places = self::like(\Modules\PlaceManagement\Entities\Place::where('is_active', 1), ['name', 'description', 'category', 'story'], $terms)->limit(8)->get();
+        $places = self::like(\Modules\PlaceManagement\Entities\Place::where('is_active', 1)->when(self::here(), fn($q, $ids) => $q->whereIn('city_id', $ids)), ['name', 'description', 'category', 'story', 'address'], $terms)->orderByDesc('is_featured')->limit(8)->get();
         foreach ($places as $p) {
             $card = \Modules\PlaceManagement\Transformers\PlacePresenter::verified($p, $lat, $lng);
             $out[] = [
@@ -290,7 +322,7 @@ class CatalogSearch
     private static function tours(array $terms): array
     {
         $out = [];
-        $tours = self::like(\Modules\PlaceManagement\Entities\Tour::where('status', 'published'), ['title', 'title_fr', 'intro'], $terms)->limit(2)->get();
+        $tours = self::like(\Modules\PlaceManagement\Entities\Tour::where('status', 'published')->when(self::here(), fn($q, $ids) => $q->where(fn($w) => $w->whereIn('city_id', $ids)->orWhereNull('city_id'))), ['title', 'title_fr', 'intro'], $terms)->limit(2)->get();
         foreach ($tours as $t) {
             $out[] = ['type' => 'tour', 'id' => $t->id, 'title' => $t->title, 'subtitle' => 'Tour', 'price' => null, 'photo' => null,
                 'source' => 'tour', 'score' => self::score($terms, $t->title, (string)$t->intro)];
@@ -304,7 +336,7 @@ class CatalogSearch
             return [];
         }
         $out = [];
-        $jobs = self::like(\Modules\MarketManagement\Entities\JobPost::with('employer:id,name')->where('status', 'live'), ['title', 'description', 'category'], $terms)
+        $jobs = self::like(\Modules\MarketManagement\Entities\JobPost::with('employer:id,name')->where('status', 'live')->when(self::here(), fn($q, $ids) => $q->where(fn($w) => $w->whereIn('city_id', $ids)->orWhereNull('city_id'))), ['title', 'description', 'category'], $terms)
             ->latest('live_at')->limit(6)->get();
         foreach ($jobs as $j) {
             $out[] = ['type' => 'job', 'id' => $j->code, 'title' => Str::limit($j->title, 60),
@@ -322,7 +354,7 @@ class CatalogSearch
             return [];
         }
         $out = [];
-        $homes = self::like(\Modules\PlaceManagement\Entities\Listing::where('status', 'live'), ['title', 'type', 'neighbourhood', 'description'], $terms)->latest()->limit(6)->get();
+        $homes = self::like(\Modules\PlaceManagement\Entities\Listing::where('status', 'live')->when(self::here(), fn($q, $ids) => $q->where(fn($w) => $w->whereIn('city_id', $ids)->orWhereNull('city_id'))), ['title', 'type', 'neighbourhood', 'description'], $terms)->latest()->limit(6)->get();
         foreach ($homes as $l) {
             $out[] = ['type' => 'listing', 'id' => $l->id, 'title' => Str::limit($l->title, 60),
                 'subtitle' => trim('To rent · ' . str_replace('_', ' ', (string)$l->type) . ($l->neighbourhood ? ' · ' . $l->neighbourhood : '')),
@@ -339,11 +371,14 @@ class CatalogSearch
             return [];
         }
         $out = [];
-        $cities = \Modules\BusManagement\Entities\BusDestination::where('active', 1)
-            ->where(fn($q) => self::like($q, ['city'], $terms))->distinct()->limit(3)->pluck('city');
+        // "Bus to Bamenda": the city they wrote, from agencies taking bookings now.
+        $live = \Modules\BusManagement\Entities\BusAgency::query()->bookable()->select('id');
+        $cities = \Modules\BusManagement\Entities\BusDestination::where('active', 1)->whereIn('agency_id', $live)
+            ->where(fn($q) => self::$named ? $q->where('city_id', self::$named['id']) : ($terms ? self::like($q, ['city'], $terms) : $q->whereRaw('1 = 0')))
+            ->distinct()->limit(3)->pluck('city');
         foreach ($cities as $city) {
             $out[] = ['type' => 'bus', 'id' => $city, 'title' => 'Bus to ' . $city, 'subtitle' => 'Bus tickets', 'price' => null, 'photo' => null,
-                'source' => 'bus', 'score' => self::bonus(self::score($terms, $city), 2)];
+                'source' => 'bus', 'score' => self::$named ? 5 : self::bonus(self::score($terms, $city), 2)];
         }
         return $out;
     }

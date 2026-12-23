@@ -4,13 +4,12 @@ namespace Modules\StoreManagement\Lib;
 
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
-use MatanYadaev\EloquentSpatial\Objects\Point;
 use Modules\StoreManagement\Entities\Store;
 use Modules\StoreManagement\Entities\StoreItem;
 use Modules\StoreManagement\Entities\StoreItemState;
 use Modules\StoreManagement\Transformers\StorePresenter;
-use Modules\ZoneManagement\Entities\Zone;
-use Modules\ZoneManagement\Service\Interfaces\ZoneServiceInterface;
+use Modules\ZoneManagement\Lib\Cities;
+use Modules\ZoneManagement\Lib\CitySettings;
 
 /**
  * Which kitchen of a brand serves a customer, and why. The customer always
@@ -79,11 +78,16 @@ class StoreBranches
         if ($lat === null || $lng === null) {
             return true;
         }
-        if (!$kitchen->zone_id || !Zone::where('id', $kitchen->zone_id)->where('is_active', 1)->exists()) {
-            return false;
-        }
-        return (bool)app(ZoneServiceInterface::class)->getZoneContainingBothPoints(
-            $kitchen->zone_id, new Point($kitchen->latitude, $kitchen->longitude), new Point($lat, $lng));
+        // The same open ride area for both, and not further than the city delivers.
+        $area = $kitchen->zone_id ? Cities::zoneAt($kitchen->latitude, $kitchen->longitude) : null;
+        return $area && Cities::inZone($area['id'], $lat, $lng)
+            && Cities::km((float)$kitchen->latitude, (float)$kitchen->longitude, $lat, $lng) * 1.2 <= self::maxKm($area['id']);
+    }
+
+    /** The furthest an order is delivered in this area (km by road): the city's own, else 20. */
+    public static function maxKm(?string $zoneId): float
+    {
+        return max(1.0, (float)CitySettings::get('food_max_km', Cities::ofZone($zoneId), 20));
     }
 
     /** "Mile 6" for a branch with a name, else the brand name. */

@@ -105,6 +105,8 @@ class CouponSetupRepository extends BaseRepository implements CouponSetupReposit
                     });
                 }
             )
+            // Not one that only works in another city.
+            ->when($data['zone_id'] ?? null, fn($query, $zone) => $query->where(fn($q) => $q->where('zone_coupon_type', ALL)->orWhereHas('zones', fn($z) => $z->where('zones.id', $zone))))
             ->where('is_active', $data['is_active'])
             ->whereDate('start_date', '<=', $data['date'])
             ->whereDate('end_date', '>=', $data['date']);

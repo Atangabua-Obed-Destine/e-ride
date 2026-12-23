@@ -40,6 +40,10 @@ class CameroonRegions
         if ($c === '') {
             return null;
         }
+        // The city list first: "Douala Bali" is in Littoral, not in Bali.
+        if ($known = \Modules\ZoneManagement\Lib\Cities::find($city)) {
+            return $known['region'];
+        }
         foreach (self::TOWNS as $region => $towns) {
             foreach ($towns as $town) {
                 if ($c === $town || str_starts_with($c, $town . ' ') || str_contains($c, $town)) {

@@ -252,4 +252,10 @@ class MarketShop extends Model
     {
         return $this->logo ? rtrim(dynamicStorage('storage/app/public/' . self::LOGO_DIR), '/') . '/' . $this->logo : null;
     }
+
+    /** Without a pickup point, the shop is where its owner is. */
+    protected function cityOwnerId(): ?string
+    {
+        return $this->user_id;
+    }
 }

@@ -19,6 +19,7 @@ use Modules\BusManagement\Entities\BusWaitlist;
 use Modules\BusManagement\Lib\BusSettings;
 use Modules\BusManagement\Service\BookingService;
 use Modules\BusManagement\Transformers\BusPresenter;
+use Modules\ZoneManagement\Lib\Cities;
 
 /** Customer app, E-Ride Bus Travel: where you can go, departures, an agency, a departure's live seat map, the waitlist. */
 class BusController extends Controller
@@ -31,7 +32,7 @@ class BusController extends Controller
      * Whether bus booking is on, its numbers, and every "from" city with its destinations:
      * the lowest fare to each, and how many departures it has in the coming week.
      */
-    public function meta(): JsonResponse
+    public function meta(Request $request): JsonResponse
     {
         $settings = BusSettings::all();
         $routes = [];
@@ -42,7 +43,8 @@ class BusController extends Controller
                 ->selectRaw('destination_id, count(*) as n')->groupBy('destination_id')->pluck('n', 'destination_id');
             BusDestination::with(['dropPoints' => fn($q) => $q->where('active', true)])->where('active', true)->whereIn('agency_id', $live->keys())->get()
                 ->each(function (BusDestination $d) use (&$routes, $live, $departures) {
-                    $from = $live[$d->agency_id];
+                    $from = Cities::exact($live[$d->agency_id])['name'] ?? $live[$d->agency_id];
+                    $d->city = Cities::exact($d->city)['name'] ?? $d->city;
                     $fares = $d->dropPoints->flatMap(fn($p) => array_filter([$p->fareFor('classic'), $p->fareFor('vip'), $p->fareFor('executive')]));
                     $row = $routes[$from][$d->city] ?? ['city' => $d->city, 'from_fare' => null, 'departures' => 0];
                     if ($fares->isNotEmpty()) {
@@ -52,8 +54,17 @@ class BusController extends Controller
                     $routes[$from][$d->city] = $row;
                 });
         }
+        // The person's own city first (or the nearest one buses leave from): an app starts with the first.
+        $city = Cities::forRequest($request);
+        $near = function (string $from) use ($city) {
+            $c = Cities::find($from);
+            return $city && $c ? ($c['area_id'] === $city['area_id'] ? 0 : Cities::km($c['lat'], $c['lng'], $city['lat'], $city['lng'])) : 99999;
+        };
+        $order = collect($routes)->keys()->sortBy(fn($from) => [$near($from), $from])->values();
         return $this->ok([
             'enabled' => $settings['enabled'],
+            'my_city' => \Modules\ZoneManagement\Lib\RideArea::city($city),
+            'from_default' => $order->first(),
             'max_seats' => $settings['max_seats'],
             'answer_minutes' => $settings['answer_minutes'],
             'pay_minutes' => $settings['pay_minutes'],
@@ -62,7 +73,7 @@ class BusController extends Controller
             'notices' => $settings['enabled'] ? BusClosure::with('agency')->where('status', BusClosure::ACTIVE)->whereIn('agency_id', $this->live()->select('id'))->get()
                 ->filter(fn(BusClosure $c) => collect(range(0, 6))->contains(fn($i) => ClosureService::onDay($c, today()->addDays($i))))
                 ->map(fn($c) => app(ClosureService::class)->notice($c))->values() : [],
-            'routes' => collect($routes)->map(fn($to, $from) => ['from' => $from, 'to' => collect($to)->sortByDesc('departures')->values()])->sortKeys()->values(),
+            'routes' => $order->map(fn($from) => ['from' => $from, 'to' => collect($routes[$from])->sortByDesc('departures')->values()])->values(),
         ]);
     }
 
@@ -82,9 +93,9 @@ class BusController extends Controller
         if ($date->lt(today())) {
             $date = today();
         }
-        $base = fn() => BusDeparture::whereIn('agency_id', $this->live()->where('origin_city', $request->input('from'))->select('id'))
+        $base = fn() => BusDeparture::whereIn('agency_id', $this->live()->leavesFrom($request->input('from'))->select('id'))
             ->whereIn('status', BusDeparture::OPEN)->whereNotNull('vehicle_id')
-            ->when($request->filled('to'), fn($q) => $q->whereIn('destination_id', BusDestination::where('city', $request->input('to'))->select('id')))
+            ->when($request->filled('to'), fn($q) => $q->whereIn('destination_id', BusDestination::query()->goesTo($request->input('to'))->select('id')))
             ->when($request->filled('class'), fn($q) => $q->where('class', $request->input('class')));
 
         $departures = $base()->where('date', $date->toDateString())
@@ -99,7 +110,7 @@ class BusController extends Controller
             ->selectRaw('date, count(*) as n')->groupBy('date')->pluck('n', 'date');
         // Lockdowns and ghost towns of these agencies on that day.
         $notices = BusClosure::with('agency')->where('status', BusClosure::ACTIVE)
-            ->whereIn('agency_id', $this->live()->where('origin_city', $request->input('from'))->select('id'))->get()
+            ->whereIn('agency_id', $this->live()->leavesFrom($request->input('from'))->select('id'))->get()
             ->filter(fn(BusClosure $c) => ClosureService::onDay($c, $date))->map(fn($c) => app(ClosureService::class)->notice($c))->values();
         return $this->ok([
             'date' => $date->toDateString(),

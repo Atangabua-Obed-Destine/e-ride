@@ -15,6 +15,7 @@ use Modules\MarketManagement\Service\MarketChatService;
 use Modules\MarketManagement\Service\ModerationService;
 use Modules\MarketManagement\Service\ShopService;
 use Modules\MarketManagement\Transformers\MarketPresenter;
+use Modules\ZoneManagement\Lib\CityScope;
 
 /** Customer app, E-Ride Market for buyers: browsing, an item, a shop, reports, follows, blocks, referrals. */
 class MarketController extends Controller
@@ -130,6 +131,11 @@ class MarketController extends Controller
             $filters['lat'] = (float)$request->query('lat');
             $filters['lng'] = (float)$request->query('lng');
         }
+        // The person's city first; ?scope=here: only it. A shop's own page is the shop's, wherever it is.
+        $where = CityScope::from($request, $filters['lat'] ?? null, $filters['lng'] ?? null);
+        if (empty($filters['shop'])) {
+            $filters['where'] = $where;
+        }
         $result = $this->feed->items($viewer, $filters, $offset, $limit);
         // What people look for, and what they do not find: sellers see it when posting.
         if ($offset === 0 && filled($filters['q'] ?? null) && empty($filters['shop'])) {
@@ -137,7 +143,8 @@ class MarketController extends Controller
         }
         return response()->json(responseFormatter(DEFAULT_200, [
             'total' => $result['total'],
-            'items' => $result['items']->map(fn(MarketItem $i) => MarketPresenter::item($i, $viewer))->all(),
+            'items' => $result['items']->map(fn(MarketItem $i) => MarketPresenter::item($i, $viewer) + $where->row($i->shop?->city_id))->all(),
+            'where' => $where->answer($result['elsewhere'] ?? null),
             // The strip of followed shops, on the first page only.
             'following' => $offset === 0 ? $this->feed->followedShops($viewer)->map(fn(MarketShop $s) => MarketPresenter::shop($s, $viewer))->all() : [],
         ]));

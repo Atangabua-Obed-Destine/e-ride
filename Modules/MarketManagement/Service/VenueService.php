@@ -117,7 +117,8 @@ class VenueService
         $venue ??= new MarketVenue();
         $venue->fill([
             'name' => trim($data['name']),
-            'city' => trim($data['city'] ?? 'Bamenda') ?: 'Bamenda',
+            // The city it stands in; what was typed only for a place we do not know.
+            'city' => \Modules\ZoneManagement\Lib\Cities::at($data['latitude'], $data['longitude'])['name'] ?? trim((string)($data['city'] ?? '')),
             'area_label' => $data['area_label'] ?? null,
             'about' => $data['about'] ?? null,
             'latitude' => (float)$data['latitude'],

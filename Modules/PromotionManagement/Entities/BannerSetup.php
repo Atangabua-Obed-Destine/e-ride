@@ -24,6 +24,7 @@ class BannerSetup extends Model
         'image',
         'total_redirection',
         'is_active',
+        'cities',
         'deleted_at',
         'created_at',
         'updated_at',
@@ -31,7 +32,8 @@ class BannerSetup extends Model
 
     protected $casts = [
         'total_redirection' => 'float',
-        'is_active' => 'boolean'
+        'is_active' => 'boolean',
+        'cities' => 'array',
     ];
 
     public function logs()

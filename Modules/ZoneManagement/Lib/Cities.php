@@ -115,6 +115,25 @@ class Cities
         return $best;
     }
 
+    /** The city this text is, and nothing else: "Yaounde" is, "Douala Bonabéri" is not. For one spelling per city. */
+    public static function exact(?string $text): ?array
+    {
+        $t = self::plain($text);
+        foreach ($t === '' ? [] : self::all() as $city) {
+            if (in_array($t, $city['words'], true)) {
+                return $city;
+            }
+        }
+        return null;
+    }
+
+    /** Two written cities are the same place ("Yaounde", "Yaoundé"). */
+    public static function same(?string $a, ?string $b): bool
+    {
+        [$x, $y] = [self::find($a), self::find($b)];
+        return $x && $y ? $x['id'] === $y['id'] : self::plain($a) === self::plain($b);
+    }
+
     /** The active ride area at a point: ['id', 'name'], or null. $served: only areas open for rides. */
     public static function zoneAt(float|string|null $lat, float|string|null $lng, bool $served = true): ?array
     {

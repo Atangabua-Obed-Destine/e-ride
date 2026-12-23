@@ -14,6 +14,7 @@ use Modules\BusManagement\Entities\BusStaff;
 use Modules\Gateways\Services\FapshiClient;
 use Modules\UserManagement\Entities\User;
 use Throwable;
+use Modules\ZoneManagement\Lib\Cities;
 
 /**
  * An agency's people (manager, counter and boarding staff) and its own Fapshi account.
@@ -46,7 +47,8 @@ class AgencyService
             'name' => trim($data['name']),
             'slug' => $this->uniqueSlug($data['name']),
             'google_place_id' => $data['google_place_id'],
-            'origin_city' => 'Bamenda',
+            // Where its office is; head office confirms it before the agency is verified.
+            'origin_city' => (Cities::at($data['lat'] ?? null, $data['lng'] ?? null) ?? Cities::find($data['address'] ?? null))['name'] ?? '',
             'address' => $data['address'] ?? null,
             'lat' => $data['lat'] ?? null,
             'lng' => $data['lng'] ?? null,
@@ -135,6 +137,9 @@ class AgencyService
     {
         if ($agency->status !== BusAgency::CHECKING) {
             throw ValidationException::withMessages(['agency' => translate('This agency is already verified.')]);
+        }
+        if (blank($agency->origin_city)) {
+            throw ValidationException::withMessages(['origin_city' => translate('Write the city its buses leave from first.')]);
         }
         $missing = array_diff(self::CHECKS, array_keys($agency->checks ?? []));
         if ($missing) {

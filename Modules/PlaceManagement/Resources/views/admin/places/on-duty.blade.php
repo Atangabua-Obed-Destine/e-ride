@@ -12,6 +12,17 @@
 
             @include('placemanagement::admin.places._nav', ['active' => 'on-duty'])
 
+            @if($cities->count() > 1)
+                <form method="GET" class="mb-3 d-flex align-items-center gap-2">
+                    <label class="form-label mb-0" for="duty-city">{{ translate('City') }}</label>
+                    <select name="city" id="duty-city" class="form-select w-auto" onchange="this.form.submit()">
+                        @foreach($cities as $c)
+                            <option value="{{ $c['id'] }}" {{ ($city['id'] ?? null) === $c['id'] ? 'selected' : '' }}>{{ $c['name'] }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            @endif
+
             @if ($errors->any())
                 <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
             @endif
@@ -32,7 +43,7 @@
 
             <div class="card">
                 <div class="card-body">
-                    <h5 class="mb-3">{{ translate('Set_this_week') }}</h5>
+                    <h5 class="mb-3">{{ translate('Set_this_week') }}@if($city): {{ $city['name'] }}@endif</h5>
                     @if($pharmacies->isEmpty())
                         <div class="alert alert-info mb-0">
                             {{ translate('Add the pharmacies as verified listings first (category Pharmacies). Tip: open Google results, choose Pharmacies, and tap Make a verified listing.') }}
@@ -40,6 +51,7 @@
                     @else
                         <form action="{{ route('admin.place.on-duty.save') }}" method="POST">
                             @csrf
+                            <input type="hidden" name="city" value="{{ $city['id'] ?? '' }}">
                             <div class="row g-3 mb-3">
                                 <div class="col-sm-6">
                                     <label class="form-label">{{ translate('From') }}</label>
