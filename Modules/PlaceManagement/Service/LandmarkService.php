@@ -20,6 +20,7 @@ class LandmarkService
 {
     public const LANDMARK = 'landmark:';
     public const SAVED = 'saved:';
+    public const CITY = 'eride-city:';
 
     /**
      * Saved places, then landmarks, matching what was typed: those of $city (where the person is),
@@ -48,7 +49,17 @@ class LandmarkService
         foreach ($found as $landmark) {
             $out[] = $this->landmarkSuggestion($landmark, $city, $lat, $lng);
         }
-        return $out;
+        // Google away: a city's own name still finds the city ("Douala", "Yaou…").
+        return $always ? array_merge($this->cities($text), $out) : $out;
+    }
+
+    /** Cities named by this text, or beginning with it. The app answers one that is far with the bus. */
+    protected function cities(string $text): array
+    {
+        $plain = Cities::plain($text);
+        $exact = Cities::exact($text);
+        $found = $exact ? [$exact] : (mb_strlen($plain) < 3 ? [] : array_slice(array_values(array_filter(Cities::all(), fn($c) => collect($c['words'])->contains(fn($w) => str_starts_with($w, $plain)))), 0, 3));
+        return array_map(fn($c) => $this->suggestion(self::CITY . $c['id'], Cities::label($c), translate(\Modules\BusManagement\Lib\CameroonRegions::REGIONS[$c['region']] ?? 'Cameroon'), 'city'), $found);
     }
 
     /** "main market douala" is "main market" in Douala. A city alone stays as it was typed. @return array{0:string,1:?array} */
@@ -135,12 +146,15 @@ class LandmarkService
             }
             return $this->place($placeId, $address->address, $address->address_label ?: $address->address, (float)$address->latitude, (float)$address->longitude);
         }
+        if (str_starts_with($placeId, self::CITY) && ($city = Cities::get(substr($placeId, strlen(self::CITY))))) {
+            return $this->place($placeId, Cities::label($city), Cities::label($city), $city['lat'], $city['lng']);
+        }
         return null;
     }
 
     public function isOurs(string $placeId): bool
     {
-        return str_starts_with($placeId, self::LANDMARK) || str_starts_with($placeId, self::SAVED);
+        return str_starts_with($placeId, self::LANDMARK) || str_starts_with($placeId, self::SAVED) || str_starts_with($placeId, self::CITY);
     }
 
     /** Every active Explore Bamenda place not imported yet becomes a landmark. Returns how many. */

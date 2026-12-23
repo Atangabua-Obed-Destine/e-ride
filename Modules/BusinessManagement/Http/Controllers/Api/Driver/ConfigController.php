@@ -324,6 +324,8 @@ class ConfigController extends Controller
         if ($ours) {
             $result['suggestions'] = array_merge($ours, $result['suggestions'] ?? []);
         }
+        // Nothing found is an empty list, not an empty answer: the apps kept the last list on screen.
+        $result['suggestions'] ??= [];
         return response()->json(responseFormatter(DEFAULT_200, $result), 200);
     }
 

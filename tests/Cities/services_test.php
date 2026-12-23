@@ -89,6 +89,15 @@ run(function () {
     [$code] = api('POST', '/api/customer/city/999999/wait', [], $rider);
     check('no such city: 404', $code === 404, $code);
 
+    /* ---------------------------------------------------------------- the place search, Google away */
+    Illuminate\Support\Facades\Cache::put('google_paused:search', 1, 600);
+    $find = fn(string $q) => collect(api('GET', '/api/customer/config/place-api-autocomplete', ['search_text' => $q] + HERE, $rider)[1]['data']['suggestions'] ?? ['no list'])->map(fn($s) => $s['placePrediction']['text']['text'] ?? $s)->all();
+    check('a city is found by its name, or its first letters', ($find('Douala')[0] ?? '') === 'Douala, Littoral' && str_starts_with($find('Yaou')[0] ?? '', 'Yaoundé'), [$find('Douala'), $find('Yaou')]);
+    check('nothing found is an empty list, so the phone clears the last one', $find('zzqqxx') === [], $find('zzqqxx'));
+    [, $b] = api('GET', '/api/customer/config/place-api-details', ['placeid' => 'eride-city:' . $id('douala')], $rider);
+    check('and the city has a position', round($b['data']['location']['latitude'] ?? 0, 1) === 4.0, $b);
+    Illuminate\Support\Facades\Cache::forget('google_paused:search');
+
     /* ---------------------------------------------------------------- food */
     $store = function (string $name, array $at, string $zone, array $more = []) {
         $s = Store::create($more + ['name' => $name, 'slug' => Str::slug($name) . '-' . Str::lower(Str::random(5)), 'type' => 'restaurant', 'phone' => '+237600000000', 'address' => $name, 'latitude' => $at['lat'], 'longitude' => $at['lng'],
