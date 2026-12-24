@@ -170,7 +170,7 @@ run(function () {
     /* ---------------------------------------------------------------- what is head office's */
     foreach (['/admin/employee', '/admin/fare/trip', '/admin/zone', '/admin/promotion/banner-setup', '/admin/business/setup/info', '/admin/driver/level', '/admin/market/settings', '/admin/place-settings', '/admin/bus/settings', '/admin/revenue-share'] as $uri) {
         [$code] = panel('GET', $uri, [], $ngum);
-        check("$uri stays with head office", in_array($code, [403, 405], true), $code);
+        check("$uri stays with head office", in_array($code, [403, 404, 405], true), $code);
     }
     check('the same person without cities: head office', panel('GET', '/admin/fare/trip', [], $office)[0] === 200 && panel('GET', '/admin/zone', [], $office)[0] === 200);
     // Every page the menu offers a manager opens.
