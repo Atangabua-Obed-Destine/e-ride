@@ -719,6 +719,8 @@ class TripRequestController extends Controller
             'status' => 'required',
             'trip_request_id' => 'required',
             'return_time' => 'sometimes',
+            // Why the driver cancels: it was not in the list, so it was dropped and nobody ever saw it.
+            'cancel_reason' => 'nullable|string|max:500',
         ];
         if ($requireDeliveryProof) {
             $rules['delivery_proof_images'] = 'required|array|min:1';

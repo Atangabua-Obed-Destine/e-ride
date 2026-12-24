@@ -79,7 +79,7 @@ run(function () {
         return $d?->fresh();
     };
     $driverCancels = function (TripRequest $t, $driver) {
-        $answer = api('PUT', '/api/driver/ride/update-status', ['trip_request_id' => $t->id, 'status' => 'cancelled'], $driver->fresh());
+        $answer = api('PUT', '/api/driver/ride/update-status', ['trip_request_id' => $t->id, 'status' => 'cancelled', 'cancel_reason' => 'The pickup is too far'], $driver->fresh());
         app()->terminate();
         return $answer;
     };
@@ -166,7 +166,7 @@ run(function () {
     $case = DepositCase::where('deposit_id', $d->id)->first();
     check('no driver in time: cancelled, the deposit held, nothing sent', $last->fresh()->current_status === CANCELLED && $d->status === TripDeposit::HELD && $case?->situation === 'no_driver' && $case->status === 'open' && $case->asked_at === null && MoneyBack::count() === 0 && $wallet($rider) == 0, [$d->toArray(), $case?->toArray()]);
     check('one message, saying how to ask for it', count($pushes) === 1 && str_contains($pushes[0], 'ask for your') && !str_contains($pushes[0], 'sending'), $pushes);
-    check('staff will know who had it before', ($case->facts['before']['driver_id'] ?? null) === $second->id && isset($case->facts['paid_at'], $case->facts['closed_at']), $case->facts);
+    check('staff will know who had it before', ($case->facts['before']['driver_id'] ?? null) === $second->id && ($case->facts['before']['reason'] ?? '') === 'The pickup is too far' && isset($case->facts['paid_at'], $case->facts['closed_at']), $case->facts);
     Artisan::call('trip-request:cancel');
     check('once only', DepositCase::count() === 1);
     check('nobody has to look yet', $todo('deposit_cases') === 0);
