@@ -156,7 +156,7 @@ try {
     check('accept opens a full payment: fare + fee', $deposit && $deposit->kind === 'full' && $deposit->amount == 2500 && $deposit->booking_fee == 300, $deposit?->only(['kind', 'amount', 'booking_fee']));
     check('the driver may not set off before it is paid', $deposits->blocksStart($trip->fresh()));
     [$title] = $deposits->acceptPush($trip->fresh(['driver']), $deposit);
-    check('the accept push asks to pay the ride', str_contains((string)$title, 'pay your ride'), $title);
+    check('the accept push asks to pay the ride', str_contains((string)$title, 'pay now'), $title);
     $deposit = $payMomo($deposit);
     $walletBefore = $wallet();
     $trip = $complete($trip->fresh());
