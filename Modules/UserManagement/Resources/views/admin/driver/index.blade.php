@@ -232,7 +232,7 @@
                                                                         <button data-url="{{ route('admin.driver.delete', ['id' => $driver->id]) }}"
                                                                                 data-icon="{{ dynamicAsset('public/assets/admin-module/img/trash.png') }}"
                                                                                 data-title="{{ translate('Are you sure to delete this Driver') }}?"
-                                                                                data-sub-title="{{ translate('Once you delete it') . ', ' . translate('This will be permanently removed from the list.') }}"
+                                                                                data-sub-title="{{ \Modules\UserManagement\Service\AccountClosing::askWords() }}"
                                                                                 data-confirm-btn="{{ translate('Yes, Delete') }}"
                                                                                 data-cancel-btn="{{ translate('Not Now') }}"
                                                                                 data-type="driver"

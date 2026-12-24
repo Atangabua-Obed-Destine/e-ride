@@ -9,6 +9,7 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Modules\MarketManagement\Lib\MarketSite;
 use Modules\UserManagement\Entities\User;
+use Modules\UserManagement\Lib\Consents;
 
 /**
  * Signing in on a shop's website with the E-Ride account (phone and password, as in the app), and
@@ -51,7 +52,10 @@ class SiteAccountController extends SiteBase
         $t = $this->words($request);
         $next = $this->cleanNext($request->input('next'));
         $back = fn(string $field, string $message) => $this->to('register', ['next' => $next])
-            ->withInput($request->only('name', 'phone'))->withErrors([$field => $message]);
+            ->withInput($request->only('name', 'phone', 'offers_ok'))->withErrors([$field => $message]);
+        if (Consents::refused($request)) {
+            return $back('terms_ok', $t['terms_needed']);
+        }
         $name = trim(preg_replace('/\s+/', ' ', (string)$request->input('name')));
         $password = (string)$request->input('password');
         if (mb_strlen($name) < 3 || mb_strlen($name) > 120) {
@@ -64,6 +68,7 @@ class SiteAccountController extends SiteBase
         if (is_string($result)) {
             return $back('phone', $t[$result]);
         }
+        Consents::fromSignUp($result->id, $request, 'shop_web');
         $this->signInAs($request, $result);
         return redirect()->to($this->safeNext($next));
     }

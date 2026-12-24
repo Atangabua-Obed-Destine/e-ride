@@ -40,6 +40,7 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
                     Route::any('maintenance', 'maintenance')->name('maintenance');
                     Route::get('settings', 'settings')->name('settings');
                     Route::post('update-settings', 'updateSettings')->name('update-settings');
+                    Route::post('keep-commission', 'keepCommission')->name('keep-commission');
                 });
             });
 
@@ -260,6 +261,7 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
                 Route::group(['prefix' => 'business-page', 'as' => 'business-page.'], function () {
                     Route::get('/', 'businessPages')->name('index');
                     Route::post('update', 'businessPagesUpdate')->name('update');
+                    Route::delete('draft', 'businessPagesDropDraft')->name('drop-draft');
                 });
             });
 

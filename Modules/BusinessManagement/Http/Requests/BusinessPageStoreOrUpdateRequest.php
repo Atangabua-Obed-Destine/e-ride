@@ -17,6 +17,8 @@ class BusinessPageStoreOrUpdateRequest extends FormRequest
         return [
             'type' => 'required|in:about_us,privacy_policy,terms_and_conditions,legal,refund_policy',
             'name' => 'nullable',
+            'do' => 'nullable|in:draft,publish',
+            'applies_on' => 'nullable|date|after_or_equal:today|before:+1 year',
             'short_description' => 'required|max:900',
             'long_description' => 'required',
             'short_description_fr' => 'nullable|max:900',

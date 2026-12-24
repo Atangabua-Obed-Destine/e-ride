@@ -189,7 +189,7 @@
                         <div class="d-flex gap-3 flex-wrap">
                             @foreach($vehicle?->documents as $doc)
                                 <div class="mb-2">
-                                    <a href="{{ dynamicStorage('storage/app/public/vehicle/document/') }}/{{ $doc }}"
+                                    <a href="{{ private_file('vehicle/document', $doc) }}"
                                        download="{{ $doc }}"
                                        class="border border-C5D2D2 rounded p-3 d-flex align-items-center gap-3">
                                         <div class="d-flex align-items-center gap-2">

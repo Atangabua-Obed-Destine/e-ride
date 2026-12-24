@@ -42,6 +42,12 @@ return [
             'visibility' => 'public',
         ],
 
+        // Papers of people (App\Lib\PrivateFiles): no web address reaches this folder.
+        'papers' => [
+            'driver' => 'local',
+            'root' => storage_path('app/papers'),
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),

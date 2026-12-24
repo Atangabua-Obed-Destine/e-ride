@@ -146,17 +146,19 @@ if (!function_exists('fileUploader')) {
 
         set_time_limit(300);
         $dir = rtrim($dir, '/') . '/';
+        // Papers of people go where no web address reaches (App\Lib\PrivateFiles).
+        $disk = \App\Lib\PrivateFiles::disk($dir);
 
         $rawFileExtensions = array_merge(DOCUMENT_AND_VIDEO_ACCEPTED_EXTENSIONS, array_map('trim', explode(',', str_replace('.', '', AUDIO_ACCEPTED_EXTENSIONS))));
         if(in_array($format, $rawFileExtensions))
         {
-            $fileName = date('Y-m-d') . '-' . uniqid() . '.' . $image->getClientOriginalExtension();
+            $fileName = date('Y-m-d') . '-' . Str::lower(Str::random(24)) . '.' . $image->getClientOriginalExtension();
 
-            if (!Storage::disk('public')->exists($dir)) {
-                Storage::disk('public')->makeDirectory($dir);
+            if (!$disk->exists($dir)) {
+                $disk->makeDirectory($dir);
             }
 
-            Storage::disk('public')->putFileAs($dir, $image, $fileName);
+            $disk->putFileAs($dir, $image, $fileName);
 
             return $fileName;
         }
@@ -173,13 +175,13 @@ if (!function_exists('fileUploader')) {
             default      => $format,
         };
 
-        $imageName = Carbon::now()->format('Y-m-d') . '-' . uniqid() . '.' . $format;
+        $imageName = Carbon::now()->format('Y-m-d') . '-' . Str::lower(Str::random(24)) . '.' . $format;
 
-        if (!Storage::disk('public')->exists($dir)) {
-            Storage::disk('public')->makeDirectory($dir);
+        if (!$disk->exists($dir)) {
+            $disk->makeDirectory($dir);
         }
 
-        $savePath = storage_path("app/public/{$dir}{$imageName}");
+        $savePath = $disk->path($dir . $imageName);
 
         if ($mime === 'image/gif') {
             if (!copy($sourcePath, $savePath)) {
@@ -269,7 +271,7 @@ if (!function_exists('fileUploader')) {
 
         foreach ((array) $oldImage as $file) {
             if (!empty($file)) {
-                Storage::disk('public')->delete($dir . $file);
+                $disk->delete($dir . $file);
             }
         }
 
@@ -282,7 +284,8 @@ if (!function_exists('fileRemover')) {
     {
         if (!isset($image)) return true;
 
-        if (Storage::disk('public')->exists($dir . $image)) Storage::disk('public')->delete($dir . $image);
+        $disk = \App\Lib\PrivateFiles::disk($dir);
+        if ($disk->exists($dir . $image)) $disk->delete($dir . $image);
 
         return true;
     }
@@ -1123,7 +1126,7 @@ if (!function_exists('polylineLengthKm')) {
 if (!function_exists('onErrorImage')) {
     function onErrorImage(?string $data = null, ?string $src = null, ?string $error_src = null, ?string $path = null): ?string
     {
-        if (isset($data) && strlen($data) > 1 && Storage::disk('public')->exists($path . $data)) {
+        if (isset($data) && strlen($data) > 1 && \App\Lib\PrivateFiles::disk($path)->exists($path . $data)) {
             return $src;
         }
         return $error_src;
@@ -1572,6 +1575,13 @@ if (!function_exists('dynamicAsset')) {
             $result = $path;
         }
         return asset($result);
+    }
+}
+if (!function_exists('private_file')) {
+    /** The address of a private paper (ID picture, licence...), good for two hours. */
+    function private_file(string $dir, ?string $name): ?string
+    {
+        return \App\Lib\PrivateFiles::url($dir, $name);
     }
 }
 if (!function_exists('dynamicStorage')) {

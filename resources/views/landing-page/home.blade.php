@@ -882,6 +882,8 @@ footer .cols a:hover{color:var(--ink)}
         <span class="foot-links">
             <a href="{{ route('privacy') }}">{{ $t('privacy') }}</a>
             <a href="{{ route('terms') }}">{{ $t('terms') }}</a>
+            @if(\Modules\BusinessManagement\Lib\PolicyPages::published('refund_policy'))<a href="{{ route('refund-policy') }}">{{ $t('refunds') }}</a>@endif
+            <a href="{{ route('close-account') }}">{{ $t('close_account') }}</a>
             <a href="{{ url('/?lang=' . $other) }}" hreflang="{{ $other }}">{{ $t('switch_lang') }}</a>
         </span>
     </div>

@@ -158,7 +158,7 @@
                                                                     <img alt="{{ $img }}"
                                                                         src="{{ onErrorImage(
                                                                                 $img,
-                                                                                dynamicStorage('storage/app/public/employee/identity') . '/' . $img,
+                                                                                private_file('employee/identity', $img),
                                                                                 dynamicAsset('public/assets/admin-module/img/media/banner-upload-file.png'),
                                                                                 'employee/identity/',
                                                                             )  }}"

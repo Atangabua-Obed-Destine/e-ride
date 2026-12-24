@@ -2,9 +2,11 @@
 
 namespace Modules\UserManagement\Transformers;
 
+use App\Lib\PrivateFiles;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\DB;
+use Modules\UserManagement\Lib\Consents;
 use Modules\UserManagement\Lib\PersonCard;
 use Modules\VehicleManagement\Transformers\VehicleResource;
 
@@ -45,6 +47,10 @@ class DriverResource extends JsonResource
             'identification_image' => $this->identification_image,
             'old_identification_image' => $this->old_identification_image,
             'other_documents' => $this->other_documents,
+            // Private papers open only through these addresses, for two hours (App\Lib\PrivateFiles).
+            'identification_image_links' => $mine ? PrivateFiles::urls('driver/identity', $this->identification_image) : [],
+            'old_identification_image_links' => $mine ? PrivateFiles::urls('driver/identity', $this->old_identification_image) : [],
+            'other_document_links' => $mine ? PrivateFiles::urls('driver/document', $this->other_documents) : [],
             'date_of_birth' => $this->date_of_birth,
             'profile_image' => $this->profile_image,
             'phone_verified_at' => $this->phone_verified_at,
@@ -79,7 +85,7 @@ class DriverResource extends JsonResource
             'logged_in_via' => $this->logged_in_via,
             'availability_schedule' => $this->when(isset($this->availability_schedule), fn () => $this->availability_schedule),
         ];
-        return $mine ? $answer : PersonCard::hide($answer, ['email', 'identification_number', 'identification_type', 'date_of_birth', 'remember_token', 'phone_verified_at', 'email_verified_at',
+        return $mine ? $answer + ['ask_terms' => Consents::stillToAsk($this->id), 'offers_ok' => $this->offers_ok === null ? null : (bool)$this->offers_ok] : PersonCard::hide($answer, ['email', 'identification_number', 'identification_type', 'date_of_birth', 'remember_token', 'phone_verified_at', 'email_verified_at',
             'details', 'time_track', 'loyalty_points', 'wallet', 'pause_reason', 'pause_duration', 'paused_until', 'trigger_verification_at', 'logged_in_via', 'availability_schedule'],
             ['identification_image', 'old_identification_image', 'other_documents', 'additional_data']);
     }

@@ -165,6 +165,12 @@
                         <li>
                             <a href="{{ route('terms') }}">{{ translate('Terms & Condition') }}</a>
                         </li>
+                        <li>
+                            <a href="{{ route('refund-policy') }}">{{ translate('refund_policy') }}</a>
+                        </li>
+                        <li>
+                            <a href="{{ route('close-account') }}">{{ translate('Close your account') }}</a>
+                        </li>
                     </ul>
                 </div>
                 <div class="footer__wrapper-widget">

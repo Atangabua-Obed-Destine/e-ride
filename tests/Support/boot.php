@@ -71,6 +71,7 @@ function api(string $method, string $uri, array $data = [], ?User $as = null, ar
 function admin(string $method, string $uri, array $data = [], ?User $as = null): array
 {
     app('auth')->forgetGuards();
+    app('auth')->shouldUse('web'); // a phone's request before it left 'api' as the one in use
     if ($as) {
         Auth::guard('web')->setUser($as->fresh());
     }

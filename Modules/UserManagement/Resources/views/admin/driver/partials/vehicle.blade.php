@@ -124,7 +124,7 @@
             @foreach ($commonData['driver']->vehicle->documents ?? [] as $document)
                 <div class="d-flex align-items-center gap-3 flex-wrap">
                     <a download="{{ $document }}"
-                        href="{{ dynamicStorage('storage/app/public/vehicle/document') }}/{{ $document }}"
+                        href="{{ private_file('vehicle/document', $document) }}"
                         class="border rounded p-3 d-flex align-items-center gap-3">
                         <div class="d-flex align-items-center gap-2">
                             <i class="bi bi-paperclip fs-22"></i>

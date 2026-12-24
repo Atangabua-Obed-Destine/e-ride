@@ -20,6 +20,7 @@ class SendNotificationStoreUpdateRequest extends FormRequest
                 'array',
                 Rule::in(['customers', 'drivers'])
             ],
+            'kind' => 'nullable|in:offer,service',
             'cities' => 'nullable|array',
             'cities.*' => 'integer|exists:cities,id',
             'image' => [

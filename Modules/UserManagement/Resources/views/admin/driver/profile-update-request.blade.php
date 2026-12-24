@@ -238,7 +238,7 @@
                                                                                                 @foreach($driver->old_identification_image as $image)
                                                                                                     <div class="col-md-6 p-2">
                                                                                                         <img class="img-fluid mb-3"
-                                                                                                             src="{{ dynamicStorage('storage/app/public/driver/identity/'.$image) }}"
+                                                                                                             src="{{ private_file('driver/identity', $image) }}"
                                                                                                              alt="Not found"
                                                                                                              width="240" height="240">
                                                                                                     </div>
@@ -251,7 +251,7 @@
                                                                                                 @foreach($driver->identification_image as $image)
                                                                                                     <div class="col-md-6 p-2">
                                                                                                         <img class="img-fluid mb-3"
-                                                                                                             src="{{ dynamicStorage('storage/app/public/driver/identity/'.$image) }}"
+                                                                                                             src="{{ private_file('driver/identity', $image) }}"
                                                                                                              alt="Not found"
                                                                                                              width="240" height="240">
                                                                                                     </div>

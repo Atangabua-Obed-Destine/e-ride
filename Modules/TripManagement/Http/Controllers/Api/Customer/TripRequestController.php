@@ -847,7 +847,7 @@ class TripRequestController extends Controller
         $bidOnFare = $this->fareBiddingService->findOneBy(criteria: ['trip_request_id' => $trip->trip_request_id, 'is_ignored' => 0]);
         $response = $this->getFinalCouponDiscount(user: $trip->customer, trip: $trip);
         if ($response['discount'] != 0) {
-            $admin_trip_commission = (double)get_cache('trip_commission') ?? 0;
+            $admin_trip_commission = \Modules\TripManagement\Lib\TripCommission::forTrip($trip);
             $vat_percent = (double)get_cache('vat_percent') ?? 1;
             $final_fare_without_tax = ($trip->paid_fare - $trip->fee->vat_tax - $trip->fee->tips) - $response['discount'];
             $vat = ($vat_percent * $final_fare_without_tax) / 100;
@@ -877,7 +877,7 @@ class TripRequestController extends Controller
             $trip->refresh();
             $response = $this->getFinalDiscount(user: $trip->customer, trip: $trip);
             if ($response['discount_amount'] != 0) {
-                $admin_trip_commission = (double)get_cache('trip_commission') ?? 0;
+                $admin_trip_commission = \Modules\TripManagement\Lib\TripCommission::forTrip($trip);
                 $vat_percent = (double)get_cache('vat_percent') ?? 1;
                 $final_fare_without_tax = ($trip->paid_fare - $trip->fee->vat_tax - $trip->fee->tips) - $response['discount_amount'];
                 $vat = ($vat_percent * $final_fare_without_tax) / 100;

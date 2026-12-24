@@ -244,6 +244,8 @@ class BusinessPulse
             $c(fn() => \Modules\TripManagement\Service\DepositCases::toDecide()->count()));
         $add('money_back', 'Deposits to send back', 'E-Ride agreed to give these deposits back: send them by Mobile Money.', 'admin.booking-deposit.money-back', 'trip', 'bi-phone', 1,
             $c(fn() => \Modules\TripManagement\Entities\MoneyBack::where('status', 'pending')->count()));
+        $add('closed_waiting', 'Closed accounts that cannot be erased yet', 'Their day has come, but money is still to be sent or something is not settled: settle it, and they are erased by themselves.', 'admin.closed-accounts.index', 'user', 'bi-person-x', 3,
+            $c(fn() => AdminCity::isManager() ? 0 : \Modules\UserManagement\Entities\AccountClosure::where('status', 'waiting')->whereNotNull('waits_for')->count()));
         $add('resellers_owed', 'Resellers to pay', 'Resellers owed their commission on delivered orders.', 'admin.store-reseller.index', 'store_edit', 'bi-people', 3,
             $c(fn() => \Modules\StoreManagement\Lib\StoreResellers::owed()->filter(fn($r) => $r['owed'] >= \Modules\StoreManagement\Lib\StoreSettings::all()['reseller_min_payout'])->count()));
         $add('homes_payouts', 'Homes payouts to send', 'Owners and refunds waiting for their money.', 'admin.listing.payouts', 'place', 'bi-cash', 2,

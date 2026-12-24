@@ -33,6 +33,7 @@ class VehicleResource extends JsonResource
             'ownership' => $this->ownership,
             'driver' => (new DriverResource($this->whenLoaded('driver'))),
             'documents' => $papers ? $this->documents : [],
+            'document_links' => $papers ? \App\Lib\PrivateFiles::urls('vehicle/document', $this->documents) : [],
             'is_active' => $this->is_active,
             'vehicle_request_status' => $this->vehicle_request_status,
             'deny_note' => $papers ? $this->deny_note : null,

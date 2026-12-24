@@ -45,6 +45,39 @@
                 </div>
 
                 @php($icons = ['about_us' => 'bi-file-person-fill', 'privacy_policy' => 'bi-shield-fill', 'terms_and_conditions' => 'bi-clipboard-minus-fill', 'legal' => 'bi-sign-stop-fill'])
+                @php($address = array_search($type, \App\Http\Controllers\LegalPageController::PAGES, true) ?: null)
+                @if($errors->any())<div class="alert alert-danger">{{ $errors->first() }}</div>@endif
+                <div class="card mb-3">
+                    <div class="card-body d-flex flex-wrap gap-3 align-items-center justify-content-between">
+                        <div>
+                            @if($draft)
+                                <span class="badge bg-warning text-dark">{{ translate('Draft') }}</span>
+                                <b>{{ translate('You are writing the next text. Only the team sees it.') }}</b>
+                            @elseif($live)
+                                <span class="badge bg-success">{{ translate('Published') }}</span>
+                                <b>{{ translate('People read this text now.') }}</b>
+                            @else
+                                <span class="badge bg-secondary">{{ translate('Not published') }}</span>
+                                <b>{{ translate('Nobody can read this page yet.') }}</b>
+                            @endif
+                            <div class="fs-12 text-muted mt-1">
+                                @if(!empty($live['published_at'])){{ translate(key: 'Published on {date}', replace: ['date' => \Carbon\Carbon::parse($live['published_at'])->format('d M Y H:i')]) }}@endif
+                                @if(\Modules\BusinessManagement\Lib\PolicyPages::untilThen($live ?? [])) {{ translate(key: 'It applies from {date}; people can still read the one before.', replace: ['date' => \Carbon\Carbon::parse($live['applies_on'])->format('d M Y')]) }}@endif
+                                @if($type === 'terms_and_conditions' && !$live) {{ translate('Once the terms are published, everyone is asked to agree to them: new people when they sign up, the others the next time they open the app.') }}@endif
+                            </div>
+                            @if($marks)
+                                <div class="fs-12 mt-2"><i class="bi bi-exclamation-triangle-fill text-warning"></i>
+                                    {{ translate(key: '{n} parts are still marked in yellow: the page cannot be published before they are filled in and the mark is taken away.', replace: ['n' => count($marks)]) }}
+                                    <span class="text-muted">{{ collect($marks)->unique()->take(4)->map(fn($m) => '"' . \Illuminate\Support\Str::limit($m, 50) . '"')->implode(', ') }}</span></div>
+                            @endif
+                        </div>
+                        <div class="d-flex gap-2 flex-wrap">
+                            @if($address && $live)<a class="btn btn-outline-primary" target="_blank" href="{{ url($address) }}">{{ translate('See the page') }}</a>@endif
+                            @if($address && $draft)<a class="btn btn-outline-primary" target="_blank" href="{{ url($address) }}?draft=1">{{ translate('See the draft as a page') }}</a>@endif
+                            @if($draft)<button type="submit" form="drop_draft_form" class="btn btn-outline-danger">{{ translate('Delete the draft') }}</button>@endif
+                        </div>
+                    </div>
+                </div>
                 <div class="card mb-3">
                     <div class="card-header">
                         <h5 class="fw-medium d-flex align-items-center gap-2 text-capitalize">
@@ -109,13 +142,25 @@
                         <textarea name="short_description_fr" rows="3" maxlength="800" class="form-control mb-3" placeholder="{{ translate('short_description') }}">{{ $data?->value['short_description_fr'] ?? '' }}</textarea>
                         <textarea id="summernote-fr"
                                   name="long_description_fr">{{ $data?->value['long_description_fr'] ?? '' }}</textarea>
-                        <div class="col-12 d-flex justify-content-end mt-5">
-                            <button type="submit"
-                                    class="btn btn-primary text-capitalize cmn_focus">{{ translate('submit') }}</button>
+                        @if($live && in_array($type, ['privacy_policy', 'terms_and_conditions', 'refund_policy']))
+                            <div class="mt-4" style="max-width:360px">
+                                <label class="mb-2" for="applies_on">{{ translate('The new text applies from') }}</label>
+                                <input type="date" class="form-control" id="applies_on" name="applies_on" min="{{ now()->toDateString() }}" max="{{ now()->addYear()->toDateString() }}" value="{{ old('applies_on', now()->addDays(15)->toDateString()) }}">
+                                <p class="fs-12 text-muted mt-1 mb-0">{{ translate('People are told at once. Until that day they can still read the text that applies now. The terms promise at least 15 days.') }}</p>
+                            </div>
+                        @endif
+                        <div class="col-12 d-flex flex-wrap justify-content-end gap-3 mt-5">
+                            <button type="submit" name="do" value="draft"
+                                    class="btn btn-outline-primary cmn_focus">{{ translate('Save as a draft') }}</button>
+                            <button type="submit" name="do" value="publish" id="publish_button"
+                                    class="btn btn-primary cmn_focus">{{ translate('Publish') }}</button>
                         </div>
                     </div>
                 </div>
             </form>
+            <form id="drop_draft_form" method="post" action="{{ route('admin.business.pages-media.business-page.drop-draft') }}"
+                  onsubmit="return confirm('{{ translate('Delete the draft for good') }}?')">@csrf @method('DELETE')
+                <input type="hidden" name="type" value="{{ $type }}"></form>
         </div>
     </div>
     <!-- End Main Content -->
@@ -137,17 +182,49 @@
             if (!permission) {
                 toastr.error('{{ translate('you_do_not_have_enough_permission_to_update_this_settings') }}');
                 e.preventDefault();
+                return;
             }
+            @if(in_array($type, ['privacy_policy', 'terms_and_conditions', 'legal']))
+            // Everyone gets a message when one of these is published.
+            if (e.originalEvent && e.originalEvent.submitter && e.originalEvent.submitter.id === 'publish_button'
+                && !confirm('{{ translate('Publish now? Everyone gets a message that this page has changed.') }}')) {
+                e.preventDefault();
+            }
+            @endif
         });
         $(document).ready(function () {
+            // Yellow marks are what is still to fill in: this button takes them away from the chosen text, or puts one.
+            const yellowMark = function (context) {
+                return $.summernote.ui.button({
+                    contents: '<span style="background:#FFE58A;color:#141416;padding:0 5px">{{ translate('To check') }}</span>',
+                    tooltip: '{{ translate('Mark in yellow, or take the mark away') }}',
+                    click: function () {
+                        const s = window.getSelection();
+                        if (!s.rangeCount) return;
+                        const at = s.getRangeAt(0).startContainer;
+                        const mark = (at.nodeType === 1 ? at : at.parentElement).closest('mark');
+                        context.invoke('editor.beforeCommand');
+                        if (mark) {
+                            $(mark).contents().unwrap();
+                        } else if (!s.isCollapsed) {
+                            const range = s.getRangeAt(0), m = document.createElement('mark');
+                            m.appendChild(range.extractContents());
+                            range.insertNode(m);
+                        }
+                        context.invoke('editor.afterCommand');
+                    }
+                }).render();
+            };
             $('#summernote, #summernote-fr').summernote({
+                buttons: {yellowMark: yellowMark},
                 placeholder: '{{ translate('describe_about_this_page') }}',
                 tabsize: 2,
-                height: 200,
+                height: 420,
                 toolbar: [
                     ['style', ['style']],
                     ['font', ['bold', 'underline', 'clear']],
                     ['color', ['color']],
+                    ['mark', ['yellowMark']],
                     ['para', ['ul', 'ol', 'paragraph']],
                     ['table', ['table']],
                     ['insert', ['link', 'picture', 'video']],

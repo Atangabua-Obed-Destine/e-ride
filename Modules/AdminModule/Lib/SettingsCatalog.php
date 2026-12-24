@@ -115,6 +115,8 @@ class SettingsCatalog
                     'about' => 'Saved replies and questions for the support chat.', 'when' => 'When the same question comes back often.'],
             ]],
             ['key' => 'trust', 'title' => 'Trust and verification', 'about' => 'Who is who, and keeping people safe.', 'cards' => [
+                ['title' => 'Closing an account', 'route' => 'admin.closed-accounts.settings', 'icon' => 'bi-person-x', 'gate' => 'user',
+                    'about' => 'What happens to a person when their account is closed: removed completely after some days, or only hidden.', 'when' => 'Before launch, and if the law or the stores change their rules.'],
                 ['title' => 'Face check', 'route' => 'admin.business.configuration.face-verification-api.index', 'icon' => 'bi-person-bounding-box', 'gate' => 'business',
                     'about' => 'Matches a selfie with the ID photo (AWS).', 'when' => 'At launch, or if checks fail.', 'status' => 'face'],
                 ['title' => 'Maps', 'route' => 'admin.business.configuration.third-party.google-map.index', 'icon' => 'bi-geo-alt', 'gate' => 'business',

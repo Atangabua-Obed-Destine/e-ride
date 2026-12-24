@@ -16,7 +16,7 @@ trait CommonTrait
 
     public function calculateFinalFare($trip, $fare): array
     {
-        $admin_trip_commission = (double)get_cache('trip_commission') ?? 0;
+        $admin_trip_commission = TripCommission::forTrip($trip);
         // parcel start
         if ($trip->type == 'parcel') {
 

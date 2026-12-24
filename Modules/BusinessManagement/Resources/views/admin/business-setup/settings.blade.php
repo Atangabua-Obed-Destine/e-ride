@@ -37,7 +37,28 @@
                                             class="form-control" id="business_name"
                                             placeholder="{{translate('Ex: 5')}}" step="0.1"
                                             value="{{$settings->firstWhere('key_name', 'trip_commission')->value ?? ''}}"
+                                            data-now="{{$settings->firstWhere('key_name', 'trip_commission')->value ?? ''}}"
                                         tabindex="1">
+                                        @php($toCome = \Modules\TripManagement\Lib\TripCommission::next())
+                                        @if($toCome)
+                                            <div class="alert alert-warning mt-2 mb-0 p-2 fs-12">
+                                                {{ translate(key: 'From {date} it is {new}%. Drivers were told on {said}. Trips they accept before that day keep the old one.', replace: ['date' => \Carbon\Carbon::parse($toCome['from'])->format('d M Y'), 'new' => \Modules\TripManagement\Lib\TripCommission::words($toCome['percent']), 'said' => \Carbon\Carbon::parse($toCome['said_at'])->format('d M Y')]) }}
+                                                <button type="submit" form="keep_commission_form" class="btn btn-sm btn-outline-danger mt-1">{{ translate('Do not change it') }}</button>
+                                            </div>
+                                        @endif
+                                        <div id="commission_from_box" class="mt-2 d-none">
+                                            <label class="mb-1" for="commission_from">{{ translate('The new commission starts on') }}</label>
+                                            <input type="date" class="form-control" name="commission_from" id="commission_from" min="{{ today()->toDateString() }}" max="{{ today()->addYear()->toDateString() }}" value="{{ today()->addDays(\Modules\TripManagement\Lib\TripCommission::DAYS)->toDateString() }}">
+                                            <p class="fs-12 text-muted mb-0 mt-1">{{ translate('Drivers get a message at once. Trips they have already accepted keep the old commission. A higher one starts tomorrow at the soonest.') }}</p>
+                                        </div>
+                                        <script>
+                                            (function () {
+                                                const field = document.currentScript.parentElement.querySelector('[name=trip_commission]'), box = document.getElementById('commission_from_box');
+                                                const show = () => box.classList.toggle('d-none', field.dataset.now === '' || field.value === '' || parseFloat(field.value) === parseFloat(field.dataset.now));
+                                                field.addEventListener('input', show);
+                                                show();
+                                            })();
+                                        </script>
                                     </div>
                                     <div class="col-lg-6">
                                         <div>
@@ -187,6 +208,7 @@
                 </div>
             </div>
         </form>
+        <form id="keep_commission_form" method="post" action="{{ route('admin.business.setup.info.keep-commission') }}">@csrf</form>
     </div>
     <!-- End Main Content -->
 @endsection

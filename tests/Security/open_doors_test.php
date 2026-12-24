@@ -42,6 +42,7 @@ $known = [
     '#^bus/(d/[^/]+/seats|login|logout|register|register/code)$#', '#^bus/(fapshi/\{code\}|whatsapp/webhook)$#',
     '#^bus/(d/\{id\}/request|t/\{code\}/(cancel|pay))$#',     // BusWebAuth
     '#^newsletter-subscription$#',
+    '#^delete-account(/check)?$#',                             // the phone number and the password are checked, throttled
     '#^payment/#', '#^store/fapshi/\{code\}$#',                // providers: verified with the provider
     '#^partner/#', '#^livewire/#',
     '#^\{nowhere\}$#',                                        // only ever answers 404

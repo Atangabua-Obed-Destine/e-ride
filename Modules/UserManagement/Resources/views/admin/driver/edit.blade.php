@@ -139,7 +139,7 @@
                                                         <div class="upload-file__img upload-file__img_banner">
                                                             <img src="{{ onErrorImage(
                                                                 $img,
-                                                                dynamicStorage('storage/app/public/driver/identity') . '/' . $img,
+                                                                private_file('driver/identity', $img),
                                                                 dynamicAsset('public/assets/admin-module/img/media/banner-upload-file.png'),
                                                                 'driver/identity/',
                                                             ) }}"

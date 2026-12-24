@@ -17,13 +17,13 @@ use Throwable;
 class WebAccount
 {
     /**
-     * The customer for this phone and password, or why not: ['wrong_login'], ['otp_user'],
+     * The customer (or driver) for this phone and password, or why not: ['wrong_login'], ['otp_user'],
      * ['inactive'] or ['blocked', minutes].
      */
-    public static function check(string $phoneTyped, string $password): User|array
+    public static function check(string $phoneTyped, string $password, string $type = CUSTOMER): User|array
     {
         $phone = self::normalizePhone($phoneTyped);
-        $user = $phone ? User::where('phone', $phone)->where('user_type', CUSTOMER)->first() : null;
+        $user = $phone ? User::where('phone', $phone)->where('user_type', $type)->first() : null;
         if (!$user) {
             return ['wrong_login'];
         }
@@ -57,7 +57,7 @@ class WebAccount
         return $user->fresh() ?? $user;
     }
 
-    /** A new customer account, or why not: 'phone_invalid' or 'phone_taken' / 'otp_user' (the number has one). */
+    /** A new customer account, or why not: 'phone_invalid' or 'phone_taken' / 'otp_user' (the number has one) / 'account_closed'. */
     public static function create(string $name, string $phoneTyped, string $password, string $lang): User|string
     {
         $phone = self::normalizePhone($phoneTyped);
@@ -66,6 +66,9 @@ class WebAccount
         }
         if ($existing = User::where('phone', $phone)->first()) {
             return $existing->logged_in_via === 'otp' && !$existing->password ? 'otp_user' : 'phone_taken';
+        }
+        if (User::onlyTrashed()->where('phone', $phone)->exists()) {
+            return 'account_closed';
         }
         $name = trim(preg_replace('/\s+/', ' ', $name));
         $parts = explode(' ', $name, 2);

@@ -19,6 +19,7 @@ use Illuminate\View\View;
 use Modules\AdminModule\Service\Interfaces\ActivityLogServiceInterface;
 use Modules\BusinessManagement\Service\Interfaces\BusinessSettingServiceInterface;
 use Modules\TransactionManagement\Service\Interfaces\TransactionServiceInterface;
+use Modules\UserManagement\Service\AccountClosing;
 use Modules\UserManagement\Entities\User;
 use Modules\UserManagement\Http\Requests\CustomerStoreOrUpdateRequest;
 use Modules\UserManagement\Lib\AdditionalDataForm;
@@ -139,16 +140,20 @@ class CustomerController extends BaseController
         return back();
     }
 
-    public function destroy(string $id): RedirectResponse|Renderable
+    /** Closes the account like the person would: then it is erased or hidden, as set in Closed accounts. */
+    public function destroy(string $id): RedirectResponse
     {
         $this->authorize('user_delete');
-        $customer = $this->customerService->findOne($id);
-        if (count($customer->getCustomerUnpaidParcelAndTrips())>0|| count($customer->getCustomerPendingTrips())>0|| count($customer->getCustomerAcceptedTrips())>0 || count($customer->getCustomerOngingTrips())>0){
-            Toastr::error(translate("Sorry you can't delete this customer, because there are ongoing rides or payment due this customer."));
+        $closing = app(AccountClosing::class);
+        $user = User::where('user_type', CUSTOMER)->findOrFail($id);
+        if ($stops = $closing->stops($user)) {
+            Toastr::error(translate('This account cannot be closed yet.') . ' ' . implode(' ', $stops));
             return back();
         }
-        $this->customerService->delete(id: $id);
-        Toastr::success(DRIVER_DELETE_200['message']);
+        $closing->close($user, 'admin', auth()->id());
+        Toastr::success(AccountClosing::settings()['mode'] === AccountClosing::ERASE
+            ? translate(key: 'Closed. It is erased in {days} days: see Closed accounts.', replace: ['days' => AccountClosing::settings()['days']])
+            : translate('Closed and hidden: see Closed accounts.'));
         return back();
     }
 
@@ -268,25 +273,26 @@ class CustomerController extends BaseController
         return logViewerNew($logs,$file);
     }
 
-    public function trash(Request $request)
+    public function trash(Request $request): RedirectResponse
     {
         $this->authorize('super-admin');
-        $customers = $this->customerService->trashedData(criteria: $request->all(), relations: ['level', 'lastLocations.zone', 'customerTrips', 'customerTripsStatus'], orderBy: ['created_at' => 'desc'], limit: paginationLimit(), offset: $request['page']??1);
-        return view('usermanagement::admin.customer.trashed', compact('customers'));
+        return redirect()->route('admin.closed-accounts.index', ['type' => CUSTOMER]);
     }
 
     public function restore($id): RedirectResponse
     {
         $this->authorize('super-admin');
-        $this->customerService->restoreData(id: $id);
-        Toastr::success(DEFAULT_RESTORE_200['message']);
+        app(AccountClosing::class)->keep(User::onlyTrashed()->where('user_type', CUSTOMER)->findOrFail($id))
+            ? Toastr::success(DEFAULT_RESTORE_200['message'])
+            : Toastr::error(translate('This account was erased: there is nothing left to open.'));
         return redirect()->route('admin.customer.index');
     }
 
-    public function permanentDelete($id)
+    /** The rows of trips and payments point at this person: they are emptied of them, never left pointing at nothing. */
+    public function permanentDelete($id): RedirectResponse
     {
         $this->authorize('super-admin');
-        $this->customerService->permanentDelete(id: $id);
+        app(AccountClosing::class)->eraseNow(User::onlyTrashed()->where('user_type', CUSTOMER)->findOrFail($id), auth()->id());
         Toastr::success(CUSTOMER_DELETE_200['message']);
         return back();
     }

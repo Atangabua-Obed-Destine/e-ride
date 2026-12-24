@@ -113,7 +113,7 @@ class SendNotificationController extends BaseController
             Toastr::error(SEND_NOTIFICATION_404['message']);
             return back();
         }
-        \Modules\ZoneManagement\Service\CityBroadcast::send($notification->cities, $notification->targeted_users, $notification->name, $notification->description, $notification->image ?? null, status: (int)$notification->is_active);
+        \Modules\ZoneManagement\Service\CityBroadcast::send($notification->cities, $notification->targeted_users, $notification->name, $notification->description, $notification->image ?? null, status: (int)$notification->is_active, offer: $notification->kind === 'offer');
 
         Toastr::success(SEND_NOTIFICATION_RESEND_200['message']);
         return back();

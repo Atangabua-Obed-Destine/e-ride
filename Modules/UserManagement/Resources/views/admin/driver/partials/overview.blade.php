@@ -119,7 +119,7 @@
                     <div class="d-flex align-items-center gap-3 flex-wrap">
                         @forelse($driver->identification_image ?? [] as $doc)
                             <div class="mb-2">
-                                <a href="{{ dynamicStorage('storage/app/public/driver/identity/') }}/{{ $doc }}"
+                                <a href="{{ private_file('driver/identity', $doc) }}"
                                    download="{{ $doc }}"
                                    class="border border-C5D2D2 rounded p-3 d-flex align-items-center gap-3">
                                     <div class="d-flex align-items-center gap-2">
@@ -144,7 +144,7 @@
                     <div class="d-flex align-items-center gap-3 flex-wrap">
                         @forelse($driver->other_documents ?? [] as $doc)
                             <div class="mb-2">
-                                <a href="{{ dynamicStorage('storage/app/public/driver/document/') }}/{{ $doc }}"
+                                <a href="{{ private_file('driver/document', $doc) }}"
                                    download="{{ $doc }}"
                                    class="border border-C5D2D2 rounded p-3 d-flex align-items-center gap-3">
                                     <div class="d-flex align-items-center gap-2">
@@ -189,7 +189,6 @@
                     }
                 }
             }
-            $additionalFileBaseUrl = dynamicStorage('storage/app/public/user/additional-data');
         @endphp
         <div class="col-md-6">
             <div class="card h-100">
@@ -258,7 +257,7 @@
                                 <div class="d-flex align-items-center gap-3 flex-wrap">
                                     @forelse((array) $files as $doc)
                                         <div class="mb-0">
-                                            <a href="{{ $additionalFileBaseUrl }}/{{ $doc }}"
+                                            <a href="{{ private_file('user/additional-data', $doc) }}"
                                                download="{{ $doc }}"
                                                target="_blank"
                                                class="border border-C5D2D2 rounded p-3 d-flex align-items-center gap-3">

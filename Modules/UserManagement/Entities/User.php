@@ -370,7 +370,7 @@ class User extends Authenticatable
 
         static::deleted(function ($item) {
             $log = new ActivityLog();
-            $log->edited_by = auth()->user()->id;
+            $log->edited_by = auth()->id() ?? $item->getKey(); // closed on the website: nobody is signed in
             $log->before = $item->original;
             $item->logs()->save($log);
         });

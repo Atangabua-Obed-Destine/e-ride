@@ -80,6 +80,8 @@ class AdminGate
         'driver' => ['user', 'user'],
         'driver/cash' => ['transaction', 'user_edit'],
         'newsletter' => ['user', 'user'],
+        // Opening again and erasing for good: head office.
+        'closed-accounts' => ['user', 'super-admin'],
         'test-account' => ['user_edit', 'user_edit'],
         // Giving somebody rights is head office's: with it, one could give oneself any right.
         'employee' => self::HEAD_OFFICE,

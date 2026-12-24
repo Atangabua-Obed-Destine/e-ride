@@ -2,8 +2,10 @@
 
 namespace Modules\UserManagement\Transformers;
 
+use App\Lib\PrivateFiles;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\UserManagement\Lib\Consents;
 use Modules\UserManagement\Lib\PersonCard;
 use Modules\PromotionManagement\Service\AppliedCouponService;
 use Modules\PromotionManagement\Transformers\AppliedCouponResource;
@@ -29,6 +31,8 @@ class CustomerResource extends JsonResource
             'identification_type' => $this->identification_type,
             'identification_image' => $this->identification_image,
             'other_documents' => $this->other_documents,
+            'identification_image_links' => PersonCard::mayReadAll($this->id) ? PrivateFiles::urls('customer/identity', $this->identification_image) : [],
+            'other_document_links' => PersonCard::mayReadAll($this->id) ? PrivateFiles::urls('customer/document', $this->other_documents) : [],
             'date_of_birth' => $this->date_of_birth,
             'profile_image' => $this->profile_image,
             'phone_verified_at' => $this->phone_verified_at,
@@ -49,7 +53,7 @@ class CustomerResource extends JsonResource
                 : []),
             'logged_in_via' => $this->logged_in_via,
         ];
-        return PersonCard::mayReadAll($this->id) ? $answer : PersonCard::hide($answer, ['email', 'identification_number', 'identification_type', 'date_of_birth', 'remember_token',
+        return PersonCard::mayReadAll($this->id) ? $answer + ['ask_terms' => Consents::stillToAsk($this->id), 'offers_ok' => $this->offers_ok === null ? null : (bool)$this->offers_ok] : PersonCard::hide($answer, ['email', 'identification_number', 'identification_type', 'date_of_birth', 'remember_token',
             'phone_verified_at', 'email_verified_at', 'loyalty_points', 'wallet', 'coupon', 'logged_in_via'], ['identification_image', 'other_documents', 'additional_data']);
 
     }

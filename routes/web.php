@@ -26,18 +26,28 @@ use Pusher\PusherException;
 Route::get('app.webmanifest', [\App\Http\Controllers\PartnerAppController::class, 'manifest'])->name('partner-app.manifest');
 Route::get('app-icon/{size}.png', [\App\Http\Controllers\PartnerAppController::class, 'icon'])->where('size', '192|512')->name('partner-app.icon');
 
+// A private paper (ID picture, licence...), only through the signed address made by App\Lib\PrivateFiles.
+Route::get('papers/{path}', [\App\Http\Controllers\PapersController::class, 'show'])->where('path', '.+')->middleware('signed')->name('papers.show');
+
 Route::controller(LandingPageController::class)->group(function () {
     Route::get('/', 'index')->name('index');
     Route::get('/get-app', 'getApp')->name('get-app');
     Route::get('/city', 'city')->name('landing.city')->middleware('throttle:20,1,landing-city');
     Route::get('/contact-us', 'contactUs')->name('contact-us');
     Route::get('/about-us', 'aboutUs')->name('about-us');
-    Route::get('/privacy', 'privacy')->name('privacy');
-    Route::get('/terms', 'terms')->name('terms');
 
     Route::group(['prefix' => 'newsletter-subscription', 'as' => 'newsletter-subscription.'], function (){
         Route::post('/', 'storeNewsletterSubscription')->name('store');
     });
+});
+// Policies, and closing an account without the app (App\Lib\LegalWords: English and French).
+Route::controller(\App\Http\Controllers\LegalPageController::class)->group(function () {
+    Route::get('/terms', 'terms')->name('terms');
+    Route::get('/privacy', 'privacy')->name('privacy');
+    Route::get('/refund-policy', 'refund')->name('refund-policy');
+    Route::get('/delete-account', 'showClose')->name('close-account');
+    Route::post('/delete-account/check', 'check')->name('close-account.check')->middleware('throttle:sign-in');
+    Route::post('/delete-account', 'close')->name('close-account.close')->middleware('throttle:10,1,close-account');
 });
 Route::controller(BlogController::class)->group(function () {
     Route::group(['prefix' => 'blog', 'as' => 'blog.'], function (){

@@ -57,8 +57,11 @@ Route::controller(\Modules\AuthManagement\Http\Controllers\Api\AuthController::c
 
     Route::group(['prefix' => 'user', 'middleware' => ['auth:api', 'maintenance_mode']], function () {
         Route::post('logout', 'logout')->name('logout');
+        Route::get('closing', 'closing');
         Route::post('delete', 'delete')->name('delete');
         Route::post('change-password', 'changePassword');
+        Route::get('consents', [\Modules\UserManagement\Http\Controllers\Api\ConsentController::class, 'show']);
+        Route::post('consents', [\Modules\UserManagement\Http\Controllers\Api\ConsentController::class, 'store'])->middleware('throttle:20,1,consents');
     });
 
 });

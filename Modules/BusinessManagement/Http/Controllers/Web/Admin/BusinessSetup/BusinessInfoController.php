@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Http;
 use Illuminate\View\View;
+use Modules\TripManagement\Lib\TripCommission;
 use Modules\BusinessManagement\Http\Requests\BusinessInfoStoreOrUpdateRequest;
 use Modules\BusinessManagement\Http\Requests\BusinessSettingStoreOrUpdateRequest;
 use Modules\BusinessManagement\Service\Interfaces\BusinessSettingServiceInterface;
@@ -108,8 +109,29 @@ class BusinessInfoController extends BaseController
     public function updateSettings(BusinessSettingStoreOrUpdateRequest $request): RedirectResponse
     {
         $this->authorize('business_edit');
-        $this->businessSettingService->updateSetting($request->validated());
-        Toastr::success(BUSINESS_SETTING_UPDATE_200['message']);
+        $data = $request->validated();
+        // The commission is not changed behind the drivers' backs: they are told, and it starts later.
+        $percent = (float)($data['trip_commission'] ?? 0);
+        $change = TripCommission::current() > 0 && $percent > 0 && abs($percent - TripCommission::current()) > 0.004;
+        if (TripCommission::current() > 0) {
+            unset($data['trip_commission']);
+        }
+        $from = $data['commission_from'] ?? null;
+        unset($data['commission_from']);
+        $this->businessSettingService->updateSetting($data);
+        if ($change) {
+            TripCommission::change($percent, $from, auth()->id());
+        }
+        Toastr::success($change ? translate('Saved. Drivers are told about the new commission now.') : BUSINESS_SETTING_UPDATE_200['message']);
+        return back();
+    }
+
+    /** The commission to come is called off: drivers are told that nothing changes. */
+    public function keepCommission(): RedirectResponse
+    {
+        $this->authorize('business_edit');
+        TripCommission::keep();
+        Toastr::success(translate('The commission stays as it is. Drivers are told.'));
         return back();
     }
 

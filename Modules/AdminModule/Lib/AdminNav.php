@@ -147,6 +147,7 @@ class AdminNav
                     ['title' => 'Add staff', 'route' => 'admin.employee.create', 'active' => ['admin/employee/create']],
                     ['title' => 'Roles', 'route' => 'admin.employee.role.index', 'active' => ['admin/employee/role*']],
                 ]],
+                ['title' => 'Closed accounts', 'route' => 'admin.closed-accounts.index', 'icon' => 'bi-person-x', 'gate' => 'user', 'active' => ['admin/closed-accounts*'], 'badge' => 'closed_waiting', 'words' => 'deleted erase remove hide trash restore privacy delete account'],
                 ['title' => 'Newsletter', 'route' => 'admin.newsletter.index', 'icon' => 'bi-envelope', 'gate' => 'user', 'active' => ['admin/newsletter*'], 'words' => 'subscribers emails'],
             ]],
             ['key' => 'money', 'title' => 'Money', 'icon' => 'bi-cash-stack', 'items' => [

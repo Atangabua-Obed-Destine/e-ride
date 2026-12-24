@@ -40,14 +40,14 @@
                                         <h3 class="mb-1">
                                             {{ $commonData['customer']?->first_name . ' ' . $commonData['customer']?->last_name }}
                                         </h3>
-                                        <a href="tel:+0902342734">{{ $commonData['customer']->phone }}</a>
-                                        <a href="mailto:lee@gmail.com">{{ $commonData['customer']->email }}</a>
+                                        <a href="tel:{{ $commonData['customer']->phone }}">{{ $commonData['customer']->phone }}</a>
+                                        <a href="mailto:{{ $commonData['customer']->email }}">{{ $commonData['customer']->email }}</a>
                                         @php($address = $commonData['customer']->addresses()->where('address_label', 'default')?->first() ?? '')
                                         <p>{{ $address->address ?? '' }}<br class="d-none d-lg-block"/>
                                             {{ $address->city ?? '' }}</p>
+                                        @include('usermanagement::admin._consents', ['person' => $commonData['customer']])
                                     </div>
                                 </div>
-                                '
                             </div>
                         </div>
                     </div>

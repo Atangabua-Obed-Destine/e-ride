@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\Storage;
 use Modules\BusinessManagement\Lib\AdditionalDataFieldNormalizer;
+use Modules\BusinessManagement\Lib\PolicyPages;
 use Modules\BusinessManagement\Repository\BusinessSettingRepositoryInterface;
 use Modules\BusinessManagement\Repository\ExternalConfigurationRepositoryInterface;
 use Modules\BusinessManagement\Repository\NotificationSettingRepositoryInterface;
@@ -491,11 +492,12 @@ class BusinessSettingService extends BaseService implements BusinessSettingServi
             'key_name' => $data['type'],
             'settings_type' => PAGES_SETTINGS
         ]);
+        $draft = PolicyPages::draft($data['type']);
         if (array_key_exists('image', $data)) {
-            $fileName = fileUploader('business/pages/', APPLICATION_IMAGE_FORMAT, $data['image'], $page->value['image'] ?? '');
-            $value['image'] = $fileName;
+            // The picture of the published page stays while there is a draft.
+            $value['image'] = fileUploader('business/pages/', APPLICATION_IMAGE_FORMAT, $data['image']);
         } else {
-            $value['image'] = $page->value['image'] ?? '';
+            $value['image'] = $draft['image'] ?? $page->value['image'] ?? '';
         }
 
         $value['name'] = $data['type'];
@@ -505,6 +507,24 @@ class BusinessSettingService extends BaseService implements BusinessSettingServi
         foreach (['short_description_fr', 'long_description_fr'] as $key) {
             $value[$key] = array_key_exists($key, $data) ? (string)$data[$key] : ($page->value[$key] ?? '');
         }
+        if (($data['do'] ?? 'publish') === 'draft') {
+            PolicyPages::saveDraft($data['type'], $value, auth()->id());
+            return;
+        }
+        if ($marks = PolicyPages::marks($value)) {
+            // Nothing of what was typed is lost: it becomes the draft.
+            PolicyPages::saveDraft($data['type'], $value, auth()->id());
+            throw \Illuminate\Validation\ValidationException::withMessages(['long_description' => translate(key: 'Not published: {n} parts are still marked in yellow. It is kept as a draft.', replace: ['n' => count($marks)])]);
+        }
+        $was = PolicyPages::published($data['type']);
+        $value['published_at'] = now()->toIso8601String();
+        $value['version'] = now()->format('Y-m-d H:i');
+        $value['applies_on'] = $was && !empty($data['applies_on']) ? $data['applies_on'] : now()->toDateString();
+        if ($was && $value['applies_on'] > now()->toDateString()) {
+            // Until its day, people can still read the one that applies.
+            $value['previous'] = PolicyPages::untilThen($was) ?? \Illuminate\Support\Arr::except($was, ['previous']);
+        }
+        PolicyPages::dropDraft($data['type']);
         if ($page) {
             $page = $this->businessSettingRepository->update(id: $page->id, data: ['key_name' => $data['type'], 'settings_type' => PAGES_SETTINGS, 'value' => $value]);
         } else {

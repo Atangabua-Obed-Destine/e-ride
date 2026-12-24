@@ -2,7 +2,6 @@
     use Modules\BusinessManagement\Lib\AdditionalDataFieldNormalizer;
     $additionalDataFields = $additionalDataFields ?? [];
     $additionalData = $additionalData ?? [];
-    $additionalFileBaseUrl = dynamicStorage('storage/app/public/user/additional-data');
     $additionalImageMaxSize = readableUploadMaxFileSize('image');
     $additionalFileMaxSize = readableUploadMaxFileSize('file');
 @endphp
@@ -63,7 +62,7 @@
                                                     <img class="file__value--icon" src="{{ getExtensionIcon($file) }}"
                                                          alt="">
                                                     <a class="file__value--text"
-                                                       href="{{ $additionalFileBaseUrl . '/' . $file }}"
+                                                       href="{{ private_file('user/additional-data', $file) }}"
                                                        target="_blank">{{ $file }}</a>
                                                     <div class="file__value--remove fw-bold"
                                                          data-id="{{ $file }}">

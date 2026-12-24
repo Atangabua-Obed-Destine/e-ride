@@ -38,6 +38,7 @@
                     <div class="prefix"><span>+237</span><input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" value="{{ old('phone') }}" required placeholder="6 77 12 34 56"></div></div>
                 <div><label class="lbl" for="password">{{ $t('password') }}</label><input class="in" id="password" name="password" type="password" autocomplete="new-password" required minlength="8"><span class="xs muted">{{ $t('password_hint') }}</span></div>
                 <p class="xs muted" style="margin:0">{{ $t('same_account') }}</p>
+                <div>@include('partials.consent-boxes', ['lang' => $t->lang])</div>
                 <button class="btn" type="submit">{{ $t('create_continue') }}</button>
             </form>
         @endif

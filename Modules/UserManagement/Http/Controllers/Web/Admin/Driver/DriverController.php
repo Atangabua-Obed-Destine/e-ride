@@ -17,6 +17,7 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
 use Modules\AdminModule\Service\Interfaces\ActivityLogServiceInterface;
 use Modules\TransactionManagement\Service\Interfaces\TransactionServiceInterface;
+use Modules\UserManagement\Service\AccountClosing;
 use Modules\UserManagement\Entities\User;
 use Modules\UserManagement\Http\Requests\DriverAvailabilityScheduleRequest;
 use Modules\UserManagement\Http\Requests\DriverSameTimeForEveryDayRequest;
@@ -149,17 +150,20 @@ class DriverController extends BaseController
         return back();
     }
 
-    public function destroy($id): RedirectResponse
+    /** Closes the account like the person would: then it is erased or hidden, as set in Closed accounts. */
+    public function destroy(string $id): RedirectResponse
     {
         $this->authorize('user_delete');
-        $driver = $this->driverService->findOne($id);
-        if(count($driver->getDriverLastTrip())!=0|| $driver?->userAccount->payable_balance>0 || $driver?->userAccount->pending_balance>0 || $driver?->userAccount->receivable_balance>0){
-            Toastr::success(translate("Sorry you can't delete this driver, because there are ongoing rides or payment due this driver."));
+        $closing = app(AccountClosing::class);
+        $user = User::where('user_type', DRIVER)->findOrFail($id);
+        if ($stops = $closing->stops($user)) {
+            Toastr::error(translate('This account cannot be closed yet.') . ' ' . implode(' ', $stops));
             return back();
         }
-        $this->driverService->delete(id: $id);
-        $driver->driverIdentityVerification()->delete();
-        Toastr::success(DRIVER_DELETE_200['message']);
+        $closing->close($user, 'admin', auth()->id());
+        Toastr::success(AccountClosing::settings()['mode'] === AccountClosing::ERASE
+            ? translate(key: 'Closed. It is erased in {days} days: see Closed accounts.', replace: ['days' => AccountClosing::settings()['days']])
+            : translate('Closed and hidden: see Closed accounts.'));
         return back();
     }
 
@@ -329,25 +333,26 @@ class DriverController extends BaseController
         return logViewerNew($logs,$file);
     }
 
-    public function trash(Request $request)
+    public function trash(Request $request): RedirectResponse
     {
         $this->authorize('super-admin');
-        $drivers = $this->driverService->trashedData(criteria: $request->all(), relations: ['level', 'lastLocations.zone', 'driverTrips', 'driverTripsStatus'], limit: paginationLimit(), offset:$request['page']??1);
-        return view('usermanagement::admin.driver.trashed', compact('drivers'));
+        return redirect()->route('admin.closed-accounts.index', ['type' => DRIVER]);
     }
 
     public function restore($id): RedirectResponse
     {
         $this->authorize('super-admin');
-        $this->driverService->restoreData(id: $id);
-        Toastr::success(DEFAULT_RESTORE_200['message']);
+        app(AccountClosing::class)->keep(User::onlyTrashed()->where('user_type', DRIVER)->findOrFail($id))
+            ? Toastr::success(DEFAULT_RESTORE_200['message'])
+            : Toastr::error(translate('This account was erased: there is nothing left to open.'));
         return redirect()->route('admin.driver.index');
     }
 
-    public function permanentDelete($id)
+    /** The rows of trips and payments point at this person: they are emptied of them, never left pointing at nothing. */
+    public function permanentDelete($id): RedirectResponse
     {
         $this->authorize('super-admin');
-        $this->driverService->permanentDelete(id: $id);
+        app(AccountClosing::class)->eraseNow(User::onlyTrashed()->where('user_type', DRIVER)->findOrFail($id), auth()->id());
         Toastr::success(DRIVER_DELETE_200['message']);
         return back();
     }

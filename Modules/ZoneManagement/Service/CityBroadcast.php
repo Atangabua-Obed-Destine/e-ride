@@ -11,7 +11,7 @@ use Throwable;
 /**
  * An announcement to the people of some cities: each phone gets its own push, by the city its
  * owner was last seen in. Topics (one push to every phone in the country) only when the message
- * is for everywhere.
+ * is for everywhere. An offer or news goes only to people who said yes to them, one push each.
  */
 class CityBroadcast
 {
@@ -19,10 +19,10 @@ class CityBroadcast
      * @param int[]|null $cityIds null or []: everywhere
      * @param string[] $audience customers, drivers
      */
-    public static function send(?array $cityIds, array $audience, string $title, ?string $text, ?string $image = null, string $type = 'send_notification', ?string $action = null, int $status = 1): void
+    public static function send(?array $cityIds, array $audience, string $title, ?string $text, ?string $image = null, string $type = 'send_notification', ?string $action = null, int $status = 1, bool $offer = false): void
     {
         $asked = array_values(array_filter($cityIds ?? []));
-        if (!$asked) {
+        if (!$asked && !$offer) {
             foreach (['customers' => 'customers_send_notification', 'drivers' => 'drivers_send_notification'] as $who => $topic) {
                 if (in_array($who, $audience, true)) {
                     try {
@@ -37,10 +37,11 @@ class CityBroadcast
         // Cities were chosen: never the whole country, even if one of them was removed since.
         $ids = collect($asked)->flatMap(fn($id) => Cities::together(Cities::get($id)))->unique()->values()->all();
         $types = array_values(array_filter([in_array('customers', $audience, true) ? CUSTOMER : null, in_array('drivers', $audience, true) ? DRIVER : null]));
-        if (!$ids || !$types) {
+        if (($asked && !$ids) || !$types || ($offer && !$status)) {
             return;
         }
-        AfterAnswer::run(fn() => self::people(DB::table('users')->whereIn('city_id', $ids)->whereIn('user_type', $types), fn() => [$title, (string)$text], $action ?? $type, $image, $type));
+        $who = fn() => DB::table('users')->whereIn('user_type', $types)->when($asked, fn($q) => $q->whereIn('city_id', $ids))->when($offer, fn($q) => $q->where('offers_ok', 1));
+        AfterAnswer::run(fn() => self::people($who(), fn() => [$title, (string)$text], $action ?? $type, $image, $type));
     }
 
     /** One push each, 200 at a time. $words(lang, user type): [title, text] */

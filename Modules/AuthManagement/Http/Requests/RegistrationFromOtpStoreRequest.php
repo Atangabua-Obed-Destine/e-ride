@@ -61,7 +61,7 @@ class RegistrationFromOtpStoreRequest extends FormRequest
 
     public function messages()
     {
-        return [
+        return array_filter(['phone.unique' => \Modules\UserManagement\Service\AccountClosing::aboutNumber($this->phone)]) + [
             'profile_image.max' => translate(key: 'The Profile Image must be less than {maxSize}', replace: ['maxSize' => readableUploadMaxFileSize('image')]),
             'identity_images.*.max' => translate(key: 'Each Identity Image must be less than {maxSize}', replace: ['maxSize' => readableUploadMaxFileSize('image')]),
             'other_documents.*.max' => translate(key: 'Each document must be less than {maxSize}', replace: ['maxSize' => readableUploadMaxFileSize('image')]),

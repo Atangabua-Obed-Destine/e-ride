@@ -217,18 +217,6 @@ class LandingPageController extends Controller
         return view('landing-page.contact');
     }
 
-    public function privacy()
-    {
-        $data = $this->businessSetting->findOneBy(criteria: ['key_name' => 'privacy_policy', 'settings_type' => PAGES_SETTINGS]);
-        return view('landing-page.privacy', compact('data'));
-    }
-
-    public function terms()
-    {
-        $data = $this->businessSetting->findOneBy(criteria: ['key_name' => 'terms_and_conditions', 'settings_type' => PAGES_SETTINGS]);
-        return view('landing-page.terms', compact('data'));
-    }
-
     public function blogList()
     {
         $data = $this->businessSetting->findOneBy(criteria: ['key_name' => 'blog', 'settings_type' => PAGES_SETTINGS]);

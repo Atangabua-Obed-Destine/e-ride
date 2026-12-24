@@ -24,6 +24,8 @@ use Modules\AuthManagement\Traits\AdditionalRegistrationDataTrait;
 use Modules\BusinessManagement\Service\Interfaces\SettingServiceInterface;
 use Modules\TransactionManagement\Traits\TransactionTrait;
 use Modules\UserManagement\Entities\User;
+use Modules\UserManagement\Lib\Consents;
+use Modules\UserManagement\Service\AccountClosing;
 use Modules\UserManagement\Service\Interfaces\CustomerAccountServiceInterface;
 use Modules\UserManagement\Service\Interfaces\CustomerLevelServiceInterface;
 use Modules\UserManagement\Service\Interfaces\CustomerServiceInterface;
@@ -89,12 +91,19 @@ class AuthController extends Controller
     {
         $route = str_contains($request->route()->getPrefix(), 'customer');
 
+        if (Consents::refused($request)) {
+            return $this->termsNotAgreed();
+        }
+
         $doesOTPUserExist = $this->userService->findOneBy(criteria: ['phone' => $request->phone, 'logged_in_via' => 'otp', 'password' => null]);
 
         if ($doesOTPUserExist) {
             return response()->json(responseFormatter(AUTH_MERGE_ACCOUNT_407), 407);
         }
 
+        if ($closed = AccountClosing::aboutNumber($request->phone)) {
+            return $this->accountClosed($closed);
+        }
         $validator = Validator::make($request->only('phone'), [
             'phone' => 'required|regex:/^([0-9\s\-\+\(\)]*)$/|min:8|max:17|unique:users,phone',
         ]);
@@ -121,6 +130,7 @@ class AuthController extends Controller
         $this->validateAdditionalRegistrationData($request, $additionalUserType);
 
         $user = $route ? $this->customerService->create($request->all()) : $this->driverService->create($request->all());
+        Consents::fromSignUp($user?->id, $request, $route ? 'app' : 'driver_app');
         $isMailEnabled = businessConfig(key: EMAIL_CONFIG, settingsType: EMAIL_CONFIG);
         if ($user->email && $isMailEnabled && $user->type == DRIVER) {
             try {
@@ -214,6 +224,9 @@ class AuthController extends Controller
         if (!PhoneProof::has($request, (string)$request->phone)) {
             return $this->phoneNotProved();
         }
+        if (Consents::refused($request)) {
+            return $this->termsNotAgreed();
+        }
 
         if (array_key_exists('referral_code', $request->all()) && $request->referral_code) {
             $referralUser = $route ? $this->customerService->findOneBy(criteria: ['ref_code' => $request->referral_code, 'user_type' => CUSTOMER]) : $this->driverService->findOneBy(criteria: ['ref_code' => $request->referral_code, 'user_type' => DRIVER]);
@@ -235,6 +248,7 @@ class AuthController extends Controller
         $this->validateAdditionalRegistrationData($request, $additionalUserType);
 
         $user = $route ? $this->customerService->createAfterOtpMatch($request->all()) : $this->driverService->createAfterOtpMatch($request->all());
+        Consents::fromSignUp($user?->id, $request, $route ? 'app' : 'driver_app');
         $this->storeAdditionalRegistrationData($user, $request, $additionalUserType);
         if (array_key_exists('referral_code', $request->all()) && $request->referral_code && $referralUser && $user) {
             if ($route) {
@@ -318,6 +332,9 @@ class AuthController extends Controller
             return $this->phoneNotProved();
         }
 
+        if (Consents::refused($request)) {
+            return $this->termsNotAgreed();
+        }
         $doesOTPUserExist = $this->userService->findOneBy(criteria: ['phone' => $request->phone, 'logged_in_via' => 'otp']);
         if (!$doesOTPUserExist) {
             return response()->json(responseFormatter(USER_NOT_FOUND_404), 403);
@@ -337,6 +354,7 @@ class AuthController extends Controller
         $this->validateAdditionalRegistrationData($request, $additionalUserType);
 
         $user = $this->userService->mergeUserAccount($request->all(), $doesOTPUserExist->id);
+        Consents::fromSignUp($user?->id, $request, $route ? 'app' : 'driver_app');
         $this->storeAdditionalRegistrationData($user, $request, $additionalUserType);
         if (array_key_exists('referral_code', $request->all()) && $request->referral_code && $referralUser && $user && !$this->referralCustomerService->findOneBy(criteria: ['customer_id' => $user->id, 'ref_by' => $referralUser->id])) {
             if ($route) {
@@ -417,7 +435,8 @@ class AuthController extends Controller
     {
         $user = $this->authService->checkClientRoute($request);
         if (!$user) {
-            return response()->json(responseFormatter(constant: AUTH_LOGIN_404), 403);
+            $closed = AccountClosing::aboutSignIn($request->phone_or_email, $request->password, str_contains((string)$request->route()?->getPrefix(), 'customer') ? CUSTOMER : DRIVER);
+            return $closed ? $this->accountClosed($closed) : response()->json(responseFormatter(constant: AUTH_LOGIN_404), 403);
         }
 
         $hit_limit = businessConfig('maximum_login_hit')?->value ?? 5;
@@ -513,41 +532,38 @@ class AuthController extends Controller
         return response()->json(responseFormatter(DEFAULT_UPDATE_200), 200);
     }
 
-    public function delete(): JsonResponse
+    /** What closing the account does, what stops it, and what to know first. The apps show it before they ask. */
+    public function closing(AccountClosing $closing): JsonResponse
     {
-        $user = $this->driverService->findOne(auth('api')->id());
+        return response()->json(responseFormatter(DEFAULT_200, $closing->info(auth('api')->user())));
+    }
 
-        if ($user->user_type == DRIVER) {
-            if (count($user->getDriverLastTrip()) != 0 || $user?->userAccount->payable_balance > 0 || $user?->userAccount->pending_balance > 0 || $user?->userAccount->receivable_balance > 0) {
-                return response()->json(responseFormatter(
-                    constant: AUTH_LOGIN_403,
-                    errors: [['error_code' => 403, 'message' => translate("Sorry! you can't delete your account, because your ride is ongoing or your payment is due.")]]), 403);
-            }
+    public function delete(AccountClosing $closing): JsonResponse
+    {
+        $user = auth('api')->user();
+        if ($stops = $closing->stops($user)) {
+            return response()->json(responseFormatter(
+                constant: AUTH_LOGIN_403,
+                errors: [['error_code' => 403, 'message' => translate('Your account cannot be closed yet.') . ' ' . implode(' ', $stops)]]), 403);
         }
-        if ($user->user_type == CUSTOMER) {
-            if (count($user->getCustomerUnpaidParcelAndTrips()) > 0 || count($user->getCustomerPendingTrips()) > 0 || count($user->getCustomerAcceptedTrips()) > 0 || count($user->getCustomerOngingTrips()) > 0 || count($user->getCustomerOutForPickupTrips()) > 0) {
-                return response()->json(responseFormatter(
-                    constant: AUTH_LOGIN_403,
-                    errors: [['error_code' => '403', 'message' => translate("Sorry! you can't delete your account, because your ride is ongoing or payment due.")]]), 403);
-            }
-
-        }
-
         if ($user->social_refresh_token) {
             $this->authService->revokeSocialToken($user->social_refresh_token);
         }
-
-        if (auth('api')->user() !== null) {
-            auth('api')->user()->token()->revoke();
-            auth()->user()->fcm_token = null;
-            auth()->user()->social_refresh_token = null;
-            auth()->user()->deleted_at = now();
-            auth()->user()->save();
-        }
-
-        $user->user_type == DRIVER && $user->driverIdentityVerification()->delete();
+        $closing->close($user, 'app');
 
         return response()->json(responseFormatter(ACCOUNT_DELETED_200), 200);
+    }
+
+    /** A closed account: said as it is, never 'wrong password' or 'already taken'. */
+    private function termsNotAgreed(): JsonResponse
+    {
+        $words = translate('Agree to the terms to create your account.');
+        return response()->json(responseFormatter(constant: ['response_code' => 'terms_403', 'message' => $words], errors: [['error_code' => 'terms_ok', 'message' => $words]]), 403);
+    }
+
+    private function accountClosed(string $words): JsonResponse
+    {
+        return response()->json(['response_code' => 'account_closed_403', 'message' => $words, 'data' => null, 'errors' => [['error_code' => 'account_closed', 'message' => $words]]], 403);
     }
 
     public function sendOtp(Request $request)
@@ -812,6 +828,9 @@ class AuthController extends Controller
 
     public function registrationFromSocial(RegistrationFromSocialStoreRequest $request): JsonResponse
     {
+        if (Consents::refused($request)) {
+            return $this->termsNotAgreed();
+        }
         if (array_key_exists('referral_code', $request->all()) && $request->referral_code) {
             $referralUser = $this->customerService->findOneBy(criteria: ['ref_code' => $request->referral_code, 'user_type' => CUSTOMER]);
             if (!$referralUser) {
@@ -827,6 +846,7 @@ class AuthController extends Controller
         $this->validateAdditionalRegistrationData($request, 'customer');
 
         $user = $this->customerService->createAfterSocialMatch($request->all());
+        Consents::fromSignUp($user?->id, $request, 'app');
         $this->storeAdditionalRegistrationData($user, $request, 'customer');
 
         if (array_key_exists('referral_code', $request->all()) && $request->referral_code && $referralUser && $user) {

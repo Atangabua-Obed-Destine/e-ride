@@ -17,6 +17,7 @@ use Modules\AdminModule\Service\Interfaces\ActivityLogServiceInterface;
 use Modules\BusinessManagement\Entities\SocialLink;
 use Modules\BusinessManagement\Http\Requests\BusinessPageStoreOrUpdateRequest;
 use Modules\BusinessManagement\Http\Requests\SocialLinkStoreOrUpdateRequest;
+use Modules\BusinessManagement\Lib\PolicyPages;
 use Modules\BusinessManagement\Service\Interfaces\BusinessSettingServiceInterface;
 use Modules\BusinessManagement\Service\Interfaces\NotificationSettingServiceInterface;
 use Modules\BusinessManagement\Service\Interfaces\SocialLinkServiceInterface;
@@ -91,7 +92,22 @@ class PagesMediaController extends BaseController
         $type = $request['type'] ?? 'about_us';
         $criteria = ['key_name' => $type, 'settings_type' => PAGES_SETTINGS];
         $data = $this->businessSettingService->findOneBy(criteria: $criteria);
-        return view('businessmanagement::admin.pages.business-pages', compact('type', 'data'));
+        $draft = PolicyPages::draft($type);
+        $live = PolicyPages::published($type);
+        $marks = PolicyPages::marks($draft ?? $live ?? []);
+        // The form holds the next text: the draft when there is one.
+        $data = $draft ? (object)['value' => $draft + ['image' => '', 'short_description' => '', 'long_description' => '']] : $data;
+        return view('businessmanagement::admin.pages.business-pages', compact('type', 'data', 'draft', 'live', 'marks'));
+    }
+
+    /** The draft is thrown away; what is published does not change. */
+    public function businessPagesDropDraft(Request $request)
+    {
+        $this->authorize('business_edit');
+        $request->validate(['type' => 'required|in:' . implode(',', PolicyPages::KEYS)]);
+        PolicyPages::dropDraft($request->type);
+        Toastr::success(translate('The draft is deleted. The published page has not changed.'));
+        return redirect()->route('admin.business.pages-media.business-page.index', ['type' => $request->type]);
     }
 
 
@@ -99,8 +115,8 @@ class PagesMediaController extends BaseController
     {
         $this->authorize('business_edit');
         $this->businessSettingService->storeBusinessPage($request->validated());
-        Toastr::success(BUSINESS_SETTING_UPDATE_200['message']);
-        return back();
+        Toastr::success($request->input('do') === 'draft' ? translate('Draft saved. Only the team sees it.') : translate('Published. People read it now in the apps and on the website.'));
+        return redirect()->route('admin.business.pages-media.business-page.index', ['type' => $request->type]);
     }
 
     public function log(Request $request): View|Factory|Response|StreamedResponse|string|Application

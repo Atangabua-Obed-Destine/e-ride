@@ -961,7 +961,7 @@ class TripDepositService
             return;
         }
         $vat = (float)(get_cache('vat_percent') ?? 0);
-        $commission = (float)(get_cache('trip_commission') ?? 0);
+        $commission = \Modules\TripManagement\Lib\TripCommission::forTrip($trip);
         $net = $short / (1 + $vat / 100);
         $trip->paid_fare = $deposit->amount;
         $trip->actual_fare = round((float)$trip->actual_fare + $net, 2);

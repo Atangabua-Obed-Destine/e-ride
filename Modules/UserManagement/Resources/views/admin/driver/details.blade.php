@@ -210,6 +210,7 @@
                                                 <span class="fw-bold">{{translate("E-mail")}}: </span>
                                                 <a href="mailto:{{ $driver->email }}">{{ $driver->email }}</a>
                                             </div>
+                                            @include('usermanagement::admin._consents', ['person' => $driver])
                                             <div>
                                                 <span class="fw-bold">{{translate("Service")}}: </span>
                                                 <span>

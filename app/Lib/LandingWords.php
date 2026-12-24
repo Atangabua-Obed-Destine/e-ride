@@ -137,7 +137,7 @@ class LandingWords
         'get_eyebrow' => "C'EST PARTI", 'get_title' => 'Get E-Ride. Everything else follows.', 'get_body' => 'Free on Google Play and the App Store. Bamenda first, then all of Cameroon.',
         'scan' => 'Scan it: your phone opens its store', 'qr_alt' => 'QR code: get the E-Ride app',
         'foot_tag' => 'Rides, delivery and your city guide, Cameroon.', 'powered' => 'Powered by', 
-        'contact' => 'Contact', 'links' => 'E-Ride', 'about' => 'About us', 'privacy' => 'Privacy policy', 'terms' => 'Terms', 'contact_us' => 'Contact us', 'blog' => 'Blog',
+        'contact' => 'Contact', 'links' => 'E-Ride', 'about' => 'About us', 'privacy' => 'Privacy policy', 'terms' => 'Terms', 'refunds' => 'Refund policy', 'close_account' => 'Close your account', 'contact_us' => 'Contact us', 'blog' => 'Blog',
     ];
 
     protected const FR = [
@@ -267,7 +267,7 @@ class LandingWords
         'get_eyebrow' => "LET'S GO", 'get_title' => 'Prenez E-Ride. Le reste suit.', 'get_body' => "Gratuit sur Google Play et l'App Store. Bamenda d'abord, puis tout le Cameroun.",
         'scan' => 'Scannez : votre téléphone ouvre son store', 'qr_alt' => "Code QR : avoir l'appli E-Ride",
         'foot_tag' => 'Courses, livraisons et votre guide de la ville, Cameroun.', 'powered' => 'Propulsé par', 
-        'contact' => 'Contact', 'links' => 'E-Ride', 'about' => 'À propos', 'privacy' => 'Confidentialité', 'terms' => 'Conditions', 'contact_us' => 'Nous contacter', 'blog' => 'Blog',
+        'contact' => 'Contact', 'links' => 'E-Ride', 'about' => 'À propos', 'privacy' => 'Confidentialité', 'terms' => 'Conditions', 'refunds' => 'Remboursements', 'close_account' => 'Fermer votre compte', 'contact_us' => 'Nous contacter', 'blog' => 'Blog',
     ];
 
     public function __construct(public readonly string $lang = 'en')

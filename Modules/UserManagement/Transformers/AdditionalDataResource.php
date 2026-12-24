@@ -2,6 +2,7 @@
 
 namespace Modules\UserManagement\Transformers;
 
+use App\Lib\PrivateFiles;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\UserManagement\Lib\AdditionalDataForm;
@@ -41,7 +42,7 @@ class AdditionalDataResource extends JsonResource
 
             $data[] = array_merge($field, [
                 'value' => $value,
-            ]);
+            ], ($field['type'] ?? null) === 'file' ? ['links' => PrivateFiles::urls(AdditionalDataForm::STORAGE_PATH, $value)] : []);
         }
 
         return $data;

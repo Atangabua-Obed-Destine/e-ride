@@ -18,6 +18,7 @@ class SendNotification extends Model
         'image',
         'is_active',
         'cities',
+        'kind',
     ];
 
     protected $casts = [

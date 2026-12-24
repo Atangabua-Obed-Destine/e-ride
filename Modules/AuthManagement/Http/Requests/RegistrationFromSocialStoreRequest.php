@@ -29,6 +29,11 @@ class RegistrationFromSocialStoreRequest extends FormRequest
         return true;
     }
 
+    public function messages()
+    {
+        return array_filter(['phone.unique' => \Modules\UserManagement\Service\AccountClosing::aboutNumber($this->phone)]);
+    }
+
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(

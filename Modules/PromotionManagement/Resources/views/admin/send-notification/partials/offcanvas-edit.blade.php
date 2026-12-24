@@ -90,6 +90,9 @@
                 <div class="mb-3">
                     @include('zonemanagement::admin.city._cities-field', ['chosen' => $sendNotification->cities, 'class' => 'js-select-offcanvas'])
                 </div>
+                <div class="mb-3">
+                    @include('promotionmanagement::admin.send-notification.partials._kind-field', ['kind' => $sendNotification->kind])
+                </div>
             </div>
         </div>
     </div>

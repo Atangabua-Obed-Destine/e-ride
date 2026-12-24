@@ -130,7 +130,7 @@ class DriverIdentityVerificationService extends BaseService implements DriverIde
             ];
         }
 
-        $baseImagePath = storage_path('app/public/driver/face-verification/' . $user->driverDetails?->base_image);
+        $baseImagePath = \App\Lib\PrivateFiles::disk('driver/face-verification')->path('driver/face-verification/' . $user->driverDetails?->base_image);
         $baseImageInByte = file_get_contents($baseImagePath);
         $toBeVerifiedImageInByte = file_get_contents($data['image']->getRealPath());
         $rekognition = new RekognitionClient([

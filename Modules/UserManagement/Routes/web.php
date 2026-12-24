@@ -239,3 +239,13 @@ Route::group(['prefix' => 'admin/id-verification', 'as' => 'admin.id-verificatio
     Route::post('{record}/approve', [$c, 'approve'])->name('approve')->whereUuid('record');
     Route::post('{record}/refuse', [$c, 'refuse'])->name('refuse')->whereUuid('record');
 });
+
+// Accounts that were closed, and what closing one does: erase after some days, or hide.
+Route::group(['prefix' => 'admin/closed-accounts', 'as' => 'admin.closed-accounts.', 'middleware' => 'admin'], function () {
+    $c = \Modules\UserManagement\Http\Controllers\Web\Admin\ClosedAccountController::class;
+    Route::get('/', [$c, 'index'])->name('index');
+    Route::get('settings', [$c, 'settings'])->name('settings');
+    Route::put('settings', [$c, 'saveSettings'])->name('settings.update');
+    Route::put('{id}/keep', [$c, 'keep'])->name('keep')->whereUuid('id');
+    Route::delete('{id}', [$c, 'erase'])->name('erase')->whereUuid('id');
+});

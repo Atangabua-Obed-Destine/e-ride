@@ -2,13 +2,13 @@
 
 namespace Modules\UserManagement\Lib;
 
+use App\Lib\PrivateFiles;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator as ValidatorFacade;
 use Illuminate\Validation\Validator;
 use Modules\BusinessManagement\Lib\AdditionalDataFieldNormalizer;
@@ -212,7 +212,7 @@ class AdditionalDataForm
                 continue;
             }
 
-            Storage::disk('public')->delete(self::STORAGE_PATH . $file);
+            PrivateFiles::disk(self::STORAGE_PATH)->delete(self::STORAGE_PATH . $file);
         }
     }
 

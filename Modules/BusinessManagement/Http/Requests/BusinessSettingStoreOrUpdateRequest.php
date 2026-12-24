@@ -15,7 +15,8 @@ class BusinessSettingStoreOrUpdateRequest extends FormRequest
     public function rules()
     {
         return [
-            "trip_commission" => "nullable|numeric|gt:0",
+            "trip_commission" => "nullable|numeric|gt:0|max:100",
+            "commission_from" => "nullable|date|after_or_equal:today|before:+1 year",
             "vat_percent" => "nullable|numeric|gte:0",
             "search_radius" => "nullable|numeric|gt:0",
             "driver_completion_radius" => "nullable|numeric|gt:0",

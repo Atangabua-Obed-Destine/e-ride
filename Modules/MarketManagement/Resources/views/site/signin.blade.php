@@ -17,6 +17,7 @@
             <label class="f" for="password">{{ $t['password'] }}</label>
             <input id="password" type="password" name="password" required minlength="8" maxlength="100" autocomplete="new-password">
             <p class="muted" style="margin:4px 0 0">{{ $t['password_hint'] }}</p>
+            @include('partials.consent-boxes', ['lang' => $t['lang']])
             <button class="btn wide" type="submit" style="margin-top:16px">{{ $t['create'] }}</button>
         </form>
         <p style="text-align:center;margin-bottom:0">{{ $t['have_account'] }} <a href="{{ $link('signin', ['next' => $next]) }}"><b>{{ $t['sign_in'] }}</b></a></p>

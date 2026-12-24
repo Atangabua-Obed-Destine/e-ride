@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Log;
 use Modules\BusManagement\Lib\BusSettings;
 use Modules\Gateways\Traits\SmsGatewayForMessage;
 use Modules\UserManagement\Entities\User;
+use Modules\UserManagement\Lib\Consents;
 use Modules\UserManagement\Service\Interfaces\CustomerServiceInterface;
 use Throwable;
 
@@ -101,7 +102,10 @@ class SiteAuthController extends SiteBase
             'name.required' => $t('name_invalid'), 'name.min' => $t('name_invalid'),
             'password.min' => $t('password_short'), 'password.required' => $t('password_short'),
         ]);
-        $back = fn(string $field, string $message) => back()->withInput($request->only('name', 'phone'))->withErrors([$field => $message]);
+        $back = fn(string $field, string $message) => back()->withInput($request->only('name', 'phone', 'offers_ok'))->withErrors([$field => $message]);
+        if (Consents::refused($request)) {
+            return $back('terms_ok', $t('terms_needed'));
+        }
         $phone = self::normalizePhone($data['phone']);
         if (!$phone) {
             return $back('phone', $t('phone_invalid'));
@@ -109,6 +113,9 @@ class SiteAuthController extends SiteBase
         $existing = User::where('phone', $phone)->first();
         if ($existing) {
             return $back('phone', $existing->logged_in_via === 'otp' && !$existing->password ? $t('otp_user') : $t('phone_taken'));
+        }
+        if (User::onlyTrashed()->where('phone', $phone)->exists()) {
+            return $back('phone', $t('account_closed'));
         }
         $name = trim(preg_replace('/\s+/', ' ', $data['name']));
 
@@ -128,6 +135,7 @@ class SiteAuthController extends SiteBase
             $request->session()->put('bus_signup', [
                 'name' => $name, 'phone' => $phone, 'password' => Crypt::encryptString($data['password']),
                 'code' => Hash::make($code), 'until' => now()->addMinutes(self::CODE_MINUTES)->timestamp, 'tries' => 0,
+                'yes' => $request->only('terms_ok', 'offers_ok'),
             ]);
             return redirect()->route('bus.web.register.code');
         }
@@ -136,6 +144,7 @@ class SiteAuthController extends SiteBase
         if (!$user) {
             return $back('phone', $t('phone_taken'));
         }
+        Consents::fromSignUp($user->id, $request, 'bus_web');
         $this->signIn($request, $user);
         return redirect()->intended(route('bus.web.trips'));
     }
@@ -171,6 +180,7 @@ class SiteAuthController extends SiteBase
         if (!$user) {
             return redirect()->route('bus.web.login')->withErrors(['phone' => $t('phone_taken')]);
         }
+        Consents::fromSignUp($user->id, new Request($pending['yes'] ?? []), 'bus_web');
         $this->signIn($request, $user);
         return redirect()->intended(route('bus.web.trips'));
     }

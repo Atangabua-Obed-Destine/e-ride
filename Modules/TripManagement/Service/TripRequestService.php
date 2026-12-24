@@ -944,7 +944,7 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
 
     public function validateDiscount($trip, $response, $tripId, $cuponId)
     {
-        $admin_trip_commission = (float)get_cache('trip_commission') ?? 0;
+        $admin_trip_commission = \Modules\TripManagement\Lib\TripCommission::forTrip($trip);
         $vat_percent = (float)get_cache('vat_percent') ?? 1;
         $final_fare_without_tax = ($trip->paid_fare - $trip->fee->vat_tax - $trip->fee->tips) - $response['discount'];
         $vat = ($vat_percent * $final_fare_without_tax) / 100;

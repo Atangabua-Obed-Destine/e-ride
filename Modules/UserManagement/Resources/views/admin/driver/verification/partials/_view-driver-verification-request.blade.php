@@ -82,13 +82,13 @@
                                  loading="lazy"
                                  src="{{ onErrorImage(
                                                                         $unverifiedDriverInfo->driver->driverDetails?->verified_image,
-                                                                        dynamicStorage('storage/app/public/driver/face-verification/verified/') . '/' . $unverifiedDriverInfo->driver->driverDetails?->verified_image,
+                                                                        private_file('driver/face-verification/verified', $unverifiedDriverInfo->driver->driverDetails?->verified_image),
                                                                         '',
                                                                         'driver/face-verification/verified/',
                                                                     ) }}"
                                  data-default-src="{{ onErrorImage(
                                                                         $unverifiedDriverInfo->driver->driverDetails?->verified_image,
-                                                                        dynamicStorage('storage/app/public/driver/face-verification/verified/') . '/' . $unverifiedDriverInfo->driver->driverDetails?->verified_image,
+                                                                        private_file('driver/face-verification/verified', $unverifiedDriverInfo->driver->driverDetails?->verified_image),
                                                                         '',
                                                                         'driver/face-verification/verified/',
                                                                     ) }}"
