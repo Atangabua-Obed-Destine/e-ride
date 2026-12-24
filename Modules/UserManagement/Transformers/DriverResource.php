@@ -4,6 +4,8 @@ namespace Modules\UserManagement\Transformers;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\DB;
+use Modules\UserManagement\Lib\PersonCard;
 use Modules\VehicleManagement\Transformers\VehicleResource;
 
 class DriverResource extends JsonResource
@@ -16,17 +18,20 @@ class DriverResource extends JsonResource
      */
     public function toArray($request)
     {
-        $trips = $this->driverTrips->where('payment_status', PAID);
-        $tips = $trips->sum('tips');
-        $totalEarning = $trips->sum('paid_fare');
-        $totalCommission = 0;
-        foreach ($trips as $trip) {
-            $totalCommission += $trip?->fee?->admin_commission ?? 0;
-        }
-        $paidAmount = $this->transactions?->where('attribute', 'admin_cash_collect')
-            ->where('account' , 'payable_balance')->sum('debit') ?? 0;
-        $levelUpRewardAmount = $this->transactions?->where('attribute', 'level_reward')->sum('credit') ?? 0;
-        return [
+        $mine = PersonCard::mayReadAll($this->id);
+        // Added up by the database, and only for the driver's own page: this read every trip of the
+        // driver, one by one, each time a customer looked at theirs.
+        $sums = $mine ? DB::table('trip_requests as t')->leftJoin('trip_request_fees as f', 'f.trip_request_id', '=', 't.id')
+            ->where('t.driver_id', $this->id)->where('t.payment_status', PAID)->whereNull('t.deleted_at')
+            ->selectRaw('SUM(t.tips) tips, SUM(t.paid_fare) fares, SUM(f.admin_commission) commission')->first() : null;
+        $moved = fn(string $attribute, string $column, ?string $account = null) => $mine ? (float)DB::table('transactions')->where('user_id', $this->id)
+            ->where('attribute', $attribute)->when($account, fn($q) => $q->where('account', $account))->sum($column) : 0;
+        $tips = (float)($sums->tips ?? 0);
+        $totalEarning = (float)($sums->fares ?? 0);
+        $totalCommission = (float)($sums->commission ?? 0);
+        $paidAmount = $moved('admin_cash_collect', 'debit', 'payable_balance');
+        $levelUpRewardAmount = $moved('level_reward', 'credit');
+        $answer = [
             'id' => $this->id,
             'first_name' => $this?->first_name,
             'last_name' => $this?->last_name,
@@ -74,5 +79,8 @@ class DriverResource extends JsonResource
             'logged_in_via' => $this->logged_in_via,
             'availability_schedule' => $this->when(isset($this->availability_schedule), fn () => $this->availability_schedule),
         ];
+        return $mine ? $answer : PersonCard::hide($answer, ['email', 'identification_number', 'identification_type', 'date_of_birth', 'remember_token', 'phone_verified_at', 'email_verified_at',
+            'details', 'time_track', 'loyalty_points', 'wallet', 'pause_reason', 'pause_duration', 'paused_until', 'trigger_verification_at', 'logged_in_via', 'availability_schedule'],
+            ['identification_image', 'old_identification_image', 'other_documents', 'additional_data']);
     }
 }

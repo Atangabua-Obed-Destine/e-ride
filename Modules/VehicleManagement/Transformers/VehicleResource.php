@@ -15,6 +15,8 @@ class VehicleResource extends JsonResource
      */
     public function toArray($request)
     {
+        // The papers of the car are for its driver and E-Ride's staff, not for the customer of a trip.
+        $papers = \Modules\UserManagement\Lib\PersonCard::mayReadAll($this->driver_id);
         return [
             'brand' => VehicleBrandResource::make($this->whenLoaded('brand')),
             'model' => VehicleModelResource::make($this->whenLoaded('model')),
@@ -23,17 +25,17 @@ class VehicleResource extends JsonResource
             // The car as the customer sees it once the driver accepts.
             'color' => $this->color,
             'photos' => \Modules\VehicleManagement\Http\Controllers\Web\Admin\VehicleLooksController::urls($this->photos),
-            'licence_expire_date' => $this->licence_expire_date ,
-            'vin_number' => $this->vin_number ,
+            'licence_expire_date' => $papers ? $this->licence_expire_date : null,
+            'vin_number' => $papers ? $this->vin_number : null,
             'transmission' => $this->transmission,
             'parcel_weight_capacity' => $this->parcel_weight_capacity,
             'fuel_type' => $this->fuel_type,
             'ownership' => $this->ownership,
             'driver' => (new DriverResource($this->whenLoaded('driver'))),
-            'documents' => $this->documents,
+            'documents' => $papers ? $this->documents : [],
             'is_active' => $this->is_active,
             'vehicle_request_status' => $this->vehicle_request_status,
-            'deny_note' => $this->deny_note,
+            'deny_note' => $papers ? $this->deny_note : null,
             'created_at' => $this->created_at,
 
         ];

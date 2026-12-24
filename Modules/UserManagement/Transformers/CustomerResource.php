@@ -4,6 +4,7 @@ namespace Modules\UserManagement\Transformers;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\UserManagement\Lib\PersonCard;
 use Modules\PromotionManagement\Service\AppliedCouponService;
 use Modules\PromotionManagement\Transformers\AppliedCouponResource;
 
@@ -17,7 +18,7 @@ class CustomerResource extends JsonResource
      */
     public function toArray($request)
     {
-        return [
+        $answer = [
             'id' => $this->id,
             'first_name' => $this?->first_name,
             'last_name' => $this?->last_name,
@@ -48,6 +49,8 @@ class CustomerResource extends JsonResource
                 : []),
             'logged_in_via' => $this->logged_in_via,
         ];
+        return PersonCard::mayReadAll($this->id) ? $answer : PersonCard::hide($answer, ['email', 'identification_number', 'identification_type', 'date_of_birth', 'remember_token',
+            'phone_verified_at', 'email_verified_at', 'loyalty_points', 'wallet', 'coupon', 'logged_in_via'], ['identification_image', 'other_documents', 'additional_data']);
 
     }
 }
