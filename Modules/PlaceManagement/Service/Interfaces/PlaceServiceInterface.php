@@ -20,7 +20,7 @@ interface PlaceServiceInterface extends BaseServiceInterface
     public function stay(?float $latitude, ?float $longitude, string $language = 'en'): array;
 
     /** Active Explore Bamenda categories, in display order. */
-    public function categories(string $language = 'en'): array;
+    public function categories(string $language = 'en', ?array $city = null): array;
 
     /** One Explore category around a point: on duty, verified, top rated and nearest places. */
     public function explore(string $categoryKey, ?float $latitude, ?float $longitude, string $language = 'en'): array;

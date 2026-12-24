@@ -296,6 +296,9 @@ class GuideService
         if (!$zone && !$city) {
             return ['city' => null, 'tours' => []];
         }
+        if ($city && !\Modules\ZoneManagement\Lib\CitySettings::on('tours', $city)) {
+            return ['city' => Cities::label($city, $language), 'tours' => []];
+        }
         $tours = Tour::where(fn($q) => $q->when($zone, fn($w) => $w->where('zone_id', $zone->id))->when($city, fn($w) => $w->orWhereIn('city_id', Cities::together($city))))->where('status', Tour::PUBLISHED)->with('stops.place')
             ->orderByDesc('is_featured')->orderBy('sort')->orderBy('title')->get()
             ->map(fn(Tour $t) => $this->tourCard($t, $language))

@@ -149,7 +149,8 @@ class TripRequestController extends Controller
         }
 
         // Is this trip possible, and in which ride area; if not, why (RideArea).
-        $service = $request->type == PARCEL ? 'parcel' : (app(\Modules\TripManagement\Service\MoveTripService::class)->isMoveCategory($request->vehicle_category_id) ? 'move' : 'ride');
+        $service = $request->type == PARCEL ? 'parcel' : (app(\Modules\TripManagement\Service\MoveTripService::class)->isMoveCategory($request->vehicle_category_id) ? 'move'
+            : (filter_var($request->input('health_ride'), FILTER_VALIDATE_BOOLEAN) ? 'emergency' : 'ride'));
         $area = RideArea::trip($pickup_point->latitude, $pickup_point->longitude, $destination_point->latitude, $destination_point->longitude, auth('api')->user(), $service);
         if (isset($area['problem'])) {
             // Kept: where people want E-Ride and do not find it.
@@ -557,11 +558,12 @@ class TripRequestController extends Controller
         }
 
         // The area comes from the pickup, not from the zoneId header: that one may be another city's.
-        $area = RideArea::trip((float)$pickupCoordinates[0], (float)$pickupCoordinates[1], (float)$destinationCoordinates[0], (float)$destinationCoordinates[1], $user,
-            $request->type == PARCEL ? 'parcel' : ($request->input('service') === 'move' ? 'move' : 'ride'));
+        $service = $request->type == PARCEL ? 'parcel' : ($request->input('service') === 'move' ? 'move'
+            : (filter_var($request->input('health_ride'), FILTER_VALIDATE_BOOLEAN) ? 'emergency' : 'ride'));
+        $area = RideArea::trip((float)$pickupCoordinates[0], (float)$pickupCoordinates[1], (float)$destinationCoordinates[0], (float)$destinationCoordinates[1], $user, $service);
         if (isset($area['problem'])) {
             // Kept: where people want E-Ride and do not find it.
-            \App\Lib\AfterAnswer::run(fn() => DemandGaps::refused($area['problem']->getData(true), (float)$pickupCoordinates[0], (float)$pickupCoordinates[1], $request->type == PARCEL ? 'parcel' : 'ride', (string)auth('api')->id()));
+            \App\Lib\AfterAnswer::run(fn() => DemandGaps::refused($area['problem']->getData(true), (float)$pickupCoordinates[0], (float)$pickupCoordinates[1], $service, (string)auth('api')->id()));
             return $area['problem'];
         }
         $zone = $this->zoneService->findOne($area['zone']['id']);

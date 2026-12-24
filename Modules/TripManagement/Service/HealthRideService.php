@@ -136,6 +136,10 @@ class HealthRideService
             }
             return array_values($out);
         });
+        // Nothing found is asked again next time (Google may have been away): never kept in an emergency.
+        if (!$raw) {
+            Cache::forget($key);
+        }
 
         $places = collect($raw)
             ->map(fn($p) => $p + ['distance_km' => PlacePresenter::distance($latitude, $longitude, $p['latitude'], $p['longitude'])])

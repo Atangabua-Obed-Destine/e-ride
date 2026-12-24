@@ -70,7 +70,8 @@ class BusController extends Controller
         };
         $order = collect($routes)->keys()->sortBy(fn($from) => [$near($from), $from])->values();
         return $this->ok([
-            'enabled' => $settings['enabled'],
+            // Off everywhere, or in the city the person is in.
+            'enabled' => $settings['enabled'] && (!$city || \Modules\ZoneManagement\Lib\CitySettings::on('bus', $city)),
             'my_city' => \Modules\ZoneManagement\Lib\RideArea::city($city),
             'from_default' => $order->first(),
             'max_seats' => $settings['max_seats'],

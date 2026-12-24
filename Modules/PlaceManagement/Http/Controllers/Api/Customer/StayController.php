@@ -41,7 +41,7 @@ class StayController extends Controller
             'enabled' => $settings['status'],
             'label' => PlaceSettings::label($city = \Modules\ZoneManagement\Lib\Cities::forRequest($request), $language),
             'city' => \Modules\ZoneManagement\Lib\RideArea::city($city),
-            'categories' => $settings['status'] ? $this->places->categories($language) : [],
+            'categories' => $settings['status'] ? $this->places->categories($language, $city) : [],
             // Apps with the tour guide show these as one "Things to do" tile instead of one tile each.
             'things' => $settings['status'] ? \Modules\PlaceManagement\Entities\PlaceCategory::THINGS : [],
         ]));

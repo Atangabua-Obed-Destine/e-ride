@@ -35,7 +35,8 @@ class RideArea
 
     /**
      * A trip from one point to another: ['zone' => area] when it can be made, else ['problem' => answer].
-     * $service: ride, parcel or move.
+     * $service: ride, parcel, move or emergency. The answer names it, so the app says the right thing:
+     * a bus is for a passenger, never for a parcel, a house move or somebody who is ill.
      */
     public static function trip(float $fromLat, float $fromLng, float $toLat, float $toLng, $user = null, string $service = 'ride'): array
     {
@@ -43,9 +44,12 @@ class RideArea
         $toCity = Cities::at($toLat, $toLng);
         $area = self::at($fromLat, $fromLng, $user);
         if ($area && ($city = Cities::ofZone($area['id'])) && !CitySettings::on($service, $city, self::tester($user))) {
-            return ['problem' => self::answer('service_off_403', $service === 'parcel'
-                ? translate(key: 'Parcels are not available in {city} right now.', replace: ['city' => Cities::label($city)])
-                : translate(key: 'Rides are not available in {city} right now.', replace: ['city' => Cities::label($city)]), ['city' => self::city($city)])];
+            return ['problem' => self::answer('service_off_403', translate(key: match ($service) {
+                'parcel' => 'Parcels are not available in {city} right now.',
+                'move' => 'House moves are not available in {city} right now.',
+                'emergency' => 'Emergency rides are not available in {city} right now. Book a normal ride.',
+                default => 'Rides are not available in {city} right now.',
+            }, replace: ['city' => Cities::label($city)]), ['city' => self::city($city), 'service' => $service])];
         }
         $toArea = $area && Cities::zoneAt($toLat, $toLng);
         // Both ends in the same area (tested against that area itself: areas may touch).
@@ -54,12 +58,15 @@ class RideArea
         }
         // Two cities: too far for a ride, and that is what buses are for.
         if ($fromCity && $toCity && $fromCity['area_id'] !== $toCity['area_id']) {
-            $buses = self::buses($fromCity, $toCity);
-            $names = ['from' => Cities::label($fromCity), 'to' => Cities::label($toCity)];
-            return ['problem' => self::answer('between_cities_403', $buses['departures'] > 0
-                ? translate(key: '{from} to {to} is a trip between two cities. Take the bus: tickets are in E-Ride.', replace: $names)
-                : translate(key: '{from} to {to} is a trip between two cities. E-Ride rides stay inside one city.', replace: $names),
-                ['from' => self::city($fromCity), 'to' => self::city($toCity), 'bus' => $buses])];
+            $buses = $service === 'ride' ? self::buses($fromCity, $toCity) : null;
+            return ['problem' => self::answer('between_cities_403', translate(key: match (true) {
+                $service === 'parcel' => '{from} and {to} are two cities. E-Ride parcels stay inside one city.',
+                $service === 'move' => '{from} and {to} are two cities. E-Ride house moves stay inside one city.',
+                $service === 'emergency' => '{to} is another city, too far for an E-Ride driver. Choose a hospital in {from}, or call an ambulance.',
+                $buses['departures'] > 0 => '{from} to {to} is a trip between two cities. Take the bus: tickets are in E-Ride.',
+                default => '{from} to {to} is a trip between two cities. E-Ride rides stay inside one city.',
+            }, replace: ['from' => Cities::label($fromCity), 'to' => Cities::label($toCity)]),
+                ['from' => self::city($fromCity), 'to' => self::city($toCity), 'bus' => $buses, 'service' => $service])];
         }
         if (!$area) {
             if ($fromCity) {

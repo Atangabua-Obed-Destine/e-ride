@@ -8688,4 +8688,9 @@
   'Normal Bike' => 'Moto',
   'Comfort Car' => 'Voiture confort',
   'Pickup' => 'Pick-up',
+  'House moves are not available in {city} right now.' => 'Les déménagements ne sont pas disponibles à {city} en ce moment.',
+  'Emergency rides are not available in {city} right now. Book a normal ride.' => 'Les courses d\'urgence ne sont pas disponibles à {city} en ce moment. Réservez une course normale.',
+  '{from} and {to} are two cities. E-Ride parcels stay inside one city.' => '{from} et {to} sont deux villes différentes. Les colis E-Ride restent dans une même ville.',
+  '{from} and {to} are two cities. E-Ride house moves stay inside one city.' => '{from} et {to} sont deux villes différentes. Les déménagements E-Ride restent dans une même ville.',
+  '{to} is another city, too far for an E-Ride driver. Choose a hospital in {from}, or call an ambulance.' => '{to} est une autre ville, trop loin pour un chauffeur E-Ride. Choisissez un hôpital à {from}, ou appelez une ambulance.',
 );

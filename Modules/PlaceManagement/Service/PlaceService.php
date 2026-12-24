@@ -132,10 +132,11 @@ class PlaceService extends BaseService implements PlaceServiceInterface
         return filled($value) ? $value : null;
     }
 
-    /** Active Explore categories, in display order. */
-    public function categories(string $language = 'en'): array
+    /** Active Explore categories, in display order. Hotels, homes and buses follow the city's own switch. */
+    public function categories(string $language = 'en', ?array $city = null): array
     {
-        return PlaceCategory::where('is_active', 1)->orderBy('sort')->orderBy('name')->get()
+        $off = array_keys(array_filter(['stay' => 'hotels', 'homes' => 'homes', 'bus' => 'bus'], fn($service) => $city && !\Modules\ZoneManagement\Lib\CitySettings::on($service, $city)));
+        return PlaceCategory::where('is_active', 1)->whereNotIn('key', $off)->orderBy('sort')->orderBy('name')->get()
             ->map(fn(PlaceCategory $c) => [
                 'key' => $c->key,
                 'name' => $c->localName($language),
