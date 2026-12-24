@@ -54,9 +54,9 @@ class CancelPendingTrips extends Command
                     // only the drivers who were offered it.
                     $storeTrip = \Modules\StoreManagement\Entities\StoreOrder::where('trip_request_id', $trip->id)->exists();
                     $storeTrip || $moneyBack || sendDeviceNotification(fcm_token: $trip->customer->fcm_token,
-                        title: translate(key: $push['title'], locale: $trip->customer?->current_language_key),
-                        description: textVariableDataFormat(value: $push['description'], tripId: $trip->ref_id, parcelId: $trip->ref_id, sentTime: pushSentTime($trip->updated_at), locale: $trip->customer?->current_language_key),
-                        status: $push['status'],
+                        title: translate(key: $trip->type == PARCEL ? 'No driver took your parcel' : 'No driver took your ride', locale: $trip->customer?->current_language_key),
+                        description: translate(key: $trip->type == PARCEL ? 'You have not been charged. Please try again in a few minutes.' : 'You have not been charged. Ask again, or choose another vehicle.', locale: $trip->customer?->current_language_key),
+                        status: 1,
                         ride_request_id: $trip->id,
                         type: $trip->type,
                         notification_type: $trip->type == RIDE_REQUEST ? 'trip' : 'parcel',

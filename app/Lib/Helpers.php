@@ -417,7 +417,7 @@ if (!function_exists('responseFormatter')) {
     function responseFormatter(array $constant, string|array|object|null $content = null, int|string|null $limit = null, int|string|null $offset = null, array $errors = []): array
     {
         $data = [
-            'total_size' => isset($limit) ? $content->total() : null,
+            'total_size' => isset($limit) ? (is_object($content) ? $content->total() : count((array)$content)) : null,
             'limit' => $limit,
             'offset' => $offset,
             'data' => $content,

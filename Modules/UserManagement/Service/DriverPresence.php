@@ -24,6 +24,8 @@ class DriverPresence
         $silent = DB::table('driver_details as d')->join('user_last_locations as l', 'l.user_id', '=', 'd.user_id')
             ->where('d.is_online', 1)->whereIn('d.availability_status', ['available', 'on_bidding'])
             ->where('l.updated_at', '<', now()->subHours(SearchSettings::SILENT_HOURS))
+            // Just gone online: their position is still the old one until the phone finds itself.
+            ->where(fn($q) => $q->whereNull('d.updated_at')->orWhere('d.updated_at', '<', now()->subMinutes(30)))
             ->whereNotExists(fn($q) => $q->select(DB::raw(1))->from('trip_requests as t')->whereColumn('t.driver_id', 'd.user_id')
                 ->whereIn('t.current_status', [ACCEPTED, OUT_FOR_PICKUP, ONGOING, RETURNING])->whereNull('t.deleted_at'))
             ->limit(200)->pluck('d.user_id');

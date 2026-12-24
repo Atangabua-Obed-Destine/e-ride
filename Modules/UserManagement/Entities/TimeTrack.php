@@ -40,16 +40,4 @@ class TimeTrack extends Model
     public function latestLog(){
         return $this->hasOne(TimeLog::class)->latestOfMany();
     }
-
-    protected static function boot()
-    {
-        parent::boot();
-
-        static::creating(function ($item){
-            $details = DriverDetail::query()->firstWhere('user_id', $item->user_id);
-            $details->availability_status = 'available';
-            $details->is_online = true;
-            $details->save();
-        });
-    }
 }
