@@ -36,6 +36,11 @@ class RouteServiceProvider extends ServiceProvider
             Route::prefix('api')
                 ->middleware('api')
                 ->group(base_path('routes/api.php'));
+
+            // An address that does not exist (a missing picture, a robot): answered at once. Without
+            // this, the framework first rebuilds all of our 1,900 routes to look for another method,
+            // seconds of the whole server for each one, while customers wait.
+            Route::any('{nowhere}', static fn() => abort(404))->where('nowhere', '.*')->fallback()->name('nowhere');
         });
 
     }

@@ -320,7 +320,7 @@ class TripDepositService
                 translate(key: 'Driver found: pay for the ride', locale: $locale),
                 translate(key: '{driver} accepted the ride for {rider}. Pay {amount} within {minutes} min so the driver sets off.', replace: $replace, locale: $locale),
             ] : [
-                translate(key: 'Driver found: pay your ride', locale: $locale),
+                translate(key: 'Driver found: pay now', locale: $locale),
                 translate(key: 'Pay {amount} within {minutes} min so your driver sets off. Nothing more to pay at the end.', replace: $replace, locale: $locale),
             ];
         }
@@ -339,7 +339,7 @@ class TripDepositService
         }
         if ($trip->is_move) {
             return [
-                translate(key: 'Truck found: confirm with the booking fee', locale: $locale),
+                translate(key: 'Truck found: pay now', locale: $locale),
                 translate(key: 'Pay {amount} within {minutes} min so your driver sets off. You agree the price of the move with the driver.', replace: [
                     'amount' => getCurrencyFormat($deposit->amount),
                     'minutes' => $minutes,
@@ -347,7 +347,7 @@ class TripDepositService
             ];
         }
         return [
-            translate(key: 'Driver found: confirm with your deposit', locale: $locale),
+            translate(key: 'Driver found: pay now', locale: $locale),
             translate(key: 'Pay {amount} within {minutes} min so your driver sets off. It counts toward your fare.', replace: [
                 'amount' => getCurrencyFormat($deposit->amount),
                 'minutes' => $minutes,

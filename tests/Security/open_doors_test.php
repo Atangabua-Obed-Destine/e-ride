@@ -44,6 +44,7 @@ $known = [
     '#^newsletter-subscription$#',
     '#^payment/#', '#^store/fapshi/\{code\}$#',                // providers: verified with the provider
     '#^partner/#', '#^livewire/#',
+    '#^\{nowhere\}$#',                                        // only ever answers 404
 ];
 $signedIn = '#auth:|Authenticate|AdminMiddleware|Partner|BusCompany|PosAuth|LedgerBooks#';
 $open = $routes->filter(function ($r) use ($signedIn, $known) {
