@@ -55,7 +55,10 @@ if (!function_exists('sendDeviceNotification')) {
             notificationData: $notificationData
         );
 
-        return sendNotificationToHttp($postData);
+        // Google is asked once the person has their answer: on a slow line it held a driver's "End
+        // trip" (and the trip's lock) for seconds. Nobody waits for the result.
+        \App\Lib\AfterAnswer::run(fn() => sendNotificationToHttp($postData));
+        return true;
     }
 }
 
@@ -168,7 +171,10 @@ if (!function_exists('sendTopicNotification')) {
                 ],
             ]
         ];
-        return sendNotificationToHttp($postData);
+        // Google is asked once the person has their answer: on a slow line it held a driver's "End
+        // trip" (and the trip's lock) for seconds. Nobody waits for the result.
+        \App\Lib\AfterAnswer::run(fn() => sendNotificationToHttp($postData));
+        return true;
     }
 }
 
@@ -352,7 +358,7 @@ function sendNotificationToHttp(array|null $data): bool|string|null
         'Content-Type' => 'application/json',
     ];
     try {
-        $response = Http::withHeaders($headers)->post($url, $data);
+        $response = Http::withHeaders($headers)->connectTimeout(4)->timeout(10)->post($url, $data);
         // For System health: refused by Google (key, quota) is an outage; a phone that is gone is not.
         \App\Lib\Health::push($response->successful() || in_array($response->status(), [400, 404], true), (string)$response->status());
         if ($response->successful()) {
@@ -405,7 +411,7 @@ function sendNotificationsToHttpBatch(array $payloads, int $chunkSize = 50): arr
         try {
             $responses = Http::pool(function ($pool) use ($chunk, $headers, $url) {
                 return array_map(
-                    fn($payload) => $pool->withHeaders($headers)->post($url, $payload),
+                    fn($payload) => $pool->withHeaders($headers)->connectTimeout(4)->timeout(15)->post($url, $payload),
                     $chunk
                 );
             });
@@ -459,7 +465,7 @@ function getAccessToken($key): array|string
     openssl_sign($unsignedJwt, $signature, $key->private_key, OPENSSL_ALGO_SHA256);
     $jwt = $unsignedJwt . '.' . base64_encode($signature);
 
-    $response = Http::asForm()->post('https://oauth2.googleapis.com/token', [
+    $response = Http::asForm()->connectTimeout(4)->timeout(10)->post('https://oauth2.googleapis.com/token', [
         'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
         'assertion' => $jwt,
     ]);
