@@ -8,6 +8,7 @@ use Illuminate\Console\Command;
 use Modules\TripManagement\Entities\TempTripNotification;
 use Modules\TripManagement\Entities\TripRequest;
 use Modules\TripManagement\Service\DemandGaps;
+use Modules\TripManagement\Service\TripDepositService;
 
 class CancelPendingTrips extends Command
 {
@@ -40,6 +41,9 @@ class CancelPendingTrips extends Command
                         continue;
                     }
                     $trip->tripStatus()->update([CANCELLED => now()]);
+                    // A deposit paid before the first driver cancelled, and no other was found: it is
+                    // given back, and its own message says so.
+                    $moneyBack = app(TripDepositService::class)->onTripCancelled($trip->id, 'no_driver', PENDING)?->status === \Modules\TripManagement\Entities\TripDeposit::REFUNDED;
                     if ($at = $trip->coordinate?->pickup_coordinates) {
                         DemandGaps::note(DemandGaps::NO_DRIVER, $at->latitude, $at->longitude, $trip->is_move ? 'move' : ($trip->type == PARCEL ? 'parcel' : 'ride'), (string)$trip->customer_id, null, null, $trip);
                     }
@@ -49,7 +53,7 @@ class CancelPendingTrips extends Command
                     // (StoreOrderService::syncFromTrip). Its customer is not told "cancelled",
                     // only the drivers who were offered it.
                     $storeTrip = \Modules\StoreManagement\Entities\StoreOrder::where('trip_request_id', $trip->id)->exists();
-                    $storeTrip || sendDeviceNotification(fcm_token: $trip->customer->fcm_token,
+                    $storeTrip || $moneyBack || sendDeviceNotification(fcm_token: $trip->customer->fcm_token,
                         title: translate(key: $push['title'], locale: $trip->customer?->current_language_key),
                         description: textVariableDataFormat(value: $push['description'], tripId: $trip->ref_id, parcelId: $trip->ref_id, sentTime: pushSentTime($trip->updated_at), locale: $trip->customer?->current_language_key),
                         status: $push['status'],

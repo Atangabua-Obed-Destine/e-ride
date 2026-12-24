@@ -7,6 +7,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Validation\ValidationException;
+use Modules\TripManagement\Entities\MoneyBack;
 use Modules\TripManagement\Entities\TripDeposit;
 use Modules\TripManagement\Entities\TripRequest;
 use Modules\TripManagement\Service\TripDepositService;
@@ -52,6 +53,21 @@ class TripDepositController extends Controller
             'trip_id' => $trip->id,
             'deposit' => $this->deposits->present($deposit, $trip),
         ]));
+    }
+
+    /** Where to send money back: the customer's own Mobile Money number, until it was sent. */
+    public function moneyBackNumber(Request $request, string $tripId): JsonResponse
+    {
+        $data = $request->validate(['phone' => ['required', 'string', 'max:20', 'regex:/^(\+?237)?6[0-9 ]{8,12}$/']]);
+        $phone = '+237' . substr(preg_replace('/\D/', '', $data['phone']), -9);
+        $trip = $this->ownTrip($tripId);
+        $back = $trip ? MoneyBack::where('trip_request_id', $trip->id)->where('customer_id', auth('api')->id())->where('status', MoneyBack::PENDING)->latest()->first() : null;
+        if (!$back || strlen($phone) !== 13) {
+            return response()->json(responseFormatter(DEFAULT_400, errors: [['error_code' => 'phone', 'message' => $back ? translate('Enter a Mobile Money number with 9 digits.') : translate('This money was already sent.')]]), 403);
+        }
+        // Only while it is still waiting: the number staff read must be the one the money goes to.
+        $changed = MoneyBack::whereKey($back->id)->where('status', MoneyBack::PENDING)->update(['phone' => $phone]);
+        return response()->json(responseFormatter($changed ? DEFAULT_UPDATE_200 : DEFAULT_400, ['phone' => $phone]), $changed ? 200 : 403);
     }
 
     /** A link for the app's payment webview, for a gateway (MoMo through Fapshi). */

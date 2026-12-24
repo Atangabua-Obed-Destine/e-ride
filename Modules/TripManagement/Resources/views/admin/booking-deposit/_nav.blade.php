@@ -3,6 +3,9 @@
         <a class="nav-link {{ $active === 'list' ? 'active' : '' }}" href="{{ route('admin.booking-deposit.index') }}">{{ translate('Deposits') }}</a>
     </li>
     <li class="nav-item">
+        <a class="nav-link {{ $active === 'money-back' ? 'active' : '' }}" href="{{ route('admin.booking-deposit.money-back') }}">{{ translate('To send back') }}</a>
+    </li>
+    <li class="nav-item">
         <a class="nav-link {{ $active === 'settings' ? 'active' : '' }}" href="{{ route('admin.booking-deposit.settings') }}">{{ translate('Settings') }}</a>
     </li>
 </ul>

@@ -2174,10 +2174,16 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
 
     public function isSmartRebookingEligible(?Model $trip, ?string $status): bool
     {
-        if (!$trip
-            || $status != CANCELLED
-            || $trip->type != RIDE_REQUEST
-            || !in_array($trip->current_status, [ACCEPTED, OUT_FOR_PICKUP])) {
+        if (!$trip || $status != CANCELLED || !in_array($trip->current_status, [ACCEPTED, OUT_FOR_PICKUP])) {
+            return false;
+        }
+        // The customer paid the deposit: another driver is found, and the deposit goes with the
+        // booking (rides, moves and parcels; a shop's delivery finds its next rider by itself).
+        $deposits = app(TripDepositService::class);
+        if ($deposits->holdsPaid($trip->id) && !$deposits->isStoreOrderTrip($trip)) {
+            return true;
+        }
+        if ($trip->type != RIDE_REQUEST) {
             return false;
         }
         // A scheduled ride a driver drops before its time is always offered to other
@@ -2255,12 +2261,26 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
             'intermediate_addresses' => $coordinate->intermediate_addresses,
             'estimated_time' => (string)($oldTrip->time?->estimated_time ?? 0),
         ];
+        if ($oldTrip->type == PARCEL) {
+            // What is sent, who gives it and who gets it.
+            $sender = $oldTrip->parcelUserInfo->firstWhere('user_type', 'sender');
+            $receiver = $oldTrip->parcelUserInfo->firstWhere('user_type', 'receiver');
+            if (!$oldTrip->parcel || !$sender || !$receiver) {
+                return null;
+            }
+            $attributes += [
+                'payer' => $oldTrip->parcel->payer, 'weight' => $oldTrip->parcel->weight, 'parcel_category_id' => $oldTrip->parcel->parcel_category_id,
+                'sender_name' => $sender->name, 'sender_phone' => $sender->contact_number, 'sender_address' => $sender->address,
+                'receiver_name' => $receiver->name, 'receiver_phone' => $receiver->contact_number, 'receiver_address' => $receiver->address,
+            ];
+        }
 
         DB::beginTransaction();
         try {
             // Drivers see it at once, a scheduled ride too (they can accept it ahead of time).
             $newTrip = $this->createRideRequest(attributes: $attributes);
-            $this->tripRequestRepository->update(id: $newTrip->id, data: ['is_notification_sent' => 1]);
+            // The price stays the one the customer agreed to, with the discount given at booking.
+            $this->tripRequestRepository->update(id: $newTrip->id, data: ['is_notification_sent' => 1, 'discount_id' => $oldTrip->discount_id, 'discount_amount' => $oldTrip->discount_amount]);
             $this->rejectedDriverRequestService->create([
                 'trip_request_id' => $newTrip->id,
                 'user_id' => $cancellingDriverId,
@@ -2271,9 +2291,11 @@ class TripRequestService extends BaseService implements TripRequestServiceInterf
             return null;
         }
 
+        // A phone that missed the news finds the new trip from the old one.
+        \Modules\TripManagement\Entities\TripRequest::whereKey($oldTrip->id)->toBase()->update(['rebooked_to' => $newTrip->id]);
         $final = $this->findOneBy(criteria: ['id' => $newTrip->id], relations: ['coordinate', 'time', 'customer']);
         $searchRadius = $final->is_health_ride ? app(HealthRideService::class)->radiusKm() : ((double)get_cache('search_radius') ?? 5);
-        ProcessPushNotifications::dispatch(radius: $searchRadius, trip: $final, exceptDriverId: $cancellingDriverId)->afterResponse();
+        ProcessPushNotifications::dispatch(radius: $searchRadius, trip: $final, parcelWeight: $final->parcel?->weight, exceptDriverId: $cancellingDriverId)->afterResponse();
 
         return $final;
     }

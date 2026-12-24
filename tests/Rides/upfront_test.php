@@ -195,8 +195,8 @@ try {
     $trip = $complete($trip->fresh());
     check('deposit covers the fare: settled at once, by Mobile Money', $trip->payment_status === PAID && $trip->payment_method === 'fapshi', [$trip->payment_status, $trip->payment_method, $trip->paid_fare]);
     $deposit = $deposit->fresh();
-    check('deposit: the fare is taken, the rest goes back', $deposit->status === TripDeposit::APPLIED && abs($deposit->applied_amount - 400) < 0.01 && abs($deposit->refunded_amount - 100) < 0.01, $deposit->only(['status', 'applied_amount', 'refunded_amount']));
-    check('deposit: the 100 left over is back with the customer', abs($wallet() - $walletBefore - 100) < 0.01, $wallet() - $walletBefore);
+    check('the deposit is the least a ride costs: 400 becomes 500, nothing left over', $deposit->status === TripDeposit::APPLIED && abs($deposit->applied_amount - 500) < 0.01 && $deposit->refunded_amount == 0 && abs($deposit->minimum_added - 100) < 0.01 && abs($trip->paid_fare - 500) < 0.01, $deposit->only(['status', 'applied_amount', 'refunded_amount', 'minimum_added']));
+    check('deposit: nothing goes to a wallet', abs($wallet() - $walletBefore) < 0.01, $wallet() - $walletBefore);
     check('deposit: no booking fee booked', $feeBooked($trip) == 0);
 
     $trip = $book(2200);

@@ -21,12 +21,15 @@
                     @if ($deposit->applied_amount > 0)
                         <div class="d-flex justify-content-between"><span>{{ translate('Counted_toward_the_fare') }}</span><span>{{ getCurrencyFormat($deposit->applied_amount) }}</span></div>
                     @endif
+                    @if ($deposit->minimum_added > 0)
+                        <div class="d-flex justify-content-between"><span>{{ translate('Minimum price: added to the fare') }}</span><span>{{ getCurrencyFormat($deposit->minimum_added) }}</span></div>
+                    @endif
                     @if ($deposit->status === 'forfeited')
                         <div class="d-flex justify-content-between"><span>{{ translate('To_the_driver') }}</span><span>{{ getCurrencyFormat($deposit->driver_share) }}</span></div>
                         <div class="d-flex justify-content-between"><span>{{ translate('To_E-Ride') }}</span><span>{{ getCurrencyFormat($deposit->admin_share) }}</span></div>
                     @endif
                     @if ($deposit->refunded_amount > 0)
-                        <div class="d-flex justify-content-between"><span>{{ translate('Refunded_to_wallet') }}</span><span>{{ getCurrencyFormat($deposit->refunded_amount) }}</span></div>
+                        <div class="d-flex justify-content-between"><span>{{ $deposit->refunded_to === 'momo' ? translate('Sent back by Mobile Money') : translate('Refunded_to_wallet') }}</span><span>{{ getCurrencyFormat($deposit->refunded_amount) }}</span></div>
                     @endif
                     @if ($deposit->note)
                         <div class="text-muted mt-1">{{ translate($deposit->note) }}</div>

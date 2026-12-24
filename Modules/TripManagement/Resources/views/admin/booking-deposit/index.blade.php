@@ -13,7 +13,7 @@
                     ['Held_now', getCurrencyFormat($stats['held']), 'Paid deposits of trips not finished yet'],
                     ['Kept_this_month', getCurrencyFormat($stats['forfeited']), 'Customers who cancelled late'],
                     ['Paid_to_drivers_this_month', getCurrencyFormat($stats['to_drivers']), 'Their share of kept deposits'],
-                    ['Refunded_this_month', getCurrencyFormat($stats['refunded']), 'Driver cancels and free cancels'],
+                    ['Refunded_this_month', getCurrencyFormat($stats['refunded']), 'No driver found, and free cancels'],
                     ['Not_paid_this_month', $stats['expired'], 'Trips cancelled because the deposit was not paid'],
                 ] as [$label, $value, $hint])
                     <div class="col-sm-6 col-lg">
@@ -73,7 +73,10 @@
                                             {{ translate('Driver') }}: {{ getCurrencyFormat($deposit->driver_share) }}<br>
                                             E-Ride: {{ getCurrencyFormat($deposit->admin_share) }}
                                         @elseif ($deposit->refunded_amount > 0)
-                                            {{ translate('Refunded') }}: {{ getCurrencyFormat($deposit->refunded_amount) }}
+                                            {{ $deposit->refunded_to === 'momo' ? translate('Sent back by Mobile Money') : translate('Refunded') }}: {{ getCurrencyFormat($deposit->refunded_amount) }}
+                                        @endif
+                                        @if ($deposit->minimum_added > 0)
+                                            {{ translate('Minimum price: added to the fare') }} {{ getCurrencyFormat($deposit->minimum_added) }}
                                         @endif
                                         @if ($deposit->note)
                                             <div class="text-muted">{{ translate($deposit->note) }}</div>

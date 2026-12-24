@@ -8,8 +8,10 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\View\View;
+use Modules\TripManagement\Entities\MoneyBack;
 use Modules\TripManagement\Entities\TripDeposit;
 use Modules\TripManagement\Lib\DepositSettings;
+use Modules\TripManagement\Service\TripDepositService;
 
 /** Trip management > Booking deposits: every deposit, and the settings. */
 class BookingDepositController extends Controller
@@ -40,6 +42,28 @@ class BookingDepositController extends Controller
             'expired' => TripDeposit::where('status', TripDeposit::EXPIRED)->where('settled_at', '>=', $since)->count(),
         ];
         return view('tripmanagement::admin.booking-deposit.index', compact('deposits', 'status', 'search', 'stats'));
+    }
+
+    /** Money to send back by Mobile Money: customers who paid a deposit and got no ride. */
+    public function moneyBack(Request $request): View
+    {
+        $this->authorize('trip_view');
+        $status = $request->query('status') === MoneyBack::SENT ? MoneyBack::SENT : MoneyBack::PENDING;
+        $rows = MoneyBack::with(['trip:id,ref_id,type', 'customer:id,first_name,last_name,phone', 'sentBy:id,first_name'])->where('status', $status)
+            ->when($status === MoneyBack::PENDING, fn($q) => $q->oldest(), fn($q) => $q->latest('sent_at'))
+            ->paginate(paginationLimit())->withQueryString();
+        $waiting = ['count' => MoneyBack::where('status', MoneyBack::PENDING)->count(), 'sum' => (float)MoneyBack::where('status', MoneyBack::PENDING)->sum('amount')];
+        return view('tripmanagement::admin.booking-deposit.money-back', compact('rows', 'status', 'waiting'));
+    }
+
+    public function moneyBackSent(Request $request, string $id, TripDepositService $deposits): RedirectResponse
+    {
+        $this->authorize('trip_edit');
+        $data = $request->validate(['reference' => 'required|string|max:60']);
+        $deposits->markSent(MoneyBack::findOrFail($id), $request->user(), trim($data['reference']))
+            ? Toastr::success(translate('Marked as sent. The customer was told, with the reference.'))
+            : Toastr::warning(translate('This one was already marked as sent.'));
+        return back();
     }
 
     public function settings(): View

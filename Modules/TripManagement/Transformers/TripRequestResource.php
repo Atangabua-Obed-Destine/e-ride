@@ -72,6 +72,8 @@ class TripRequestResource extends JsonResource
             'payment_method' => $this->payment_method,
             // Booking deposit (null when none), and what is left to pay once
             // it counts toward the fare.
+            // The driver cancelled and E-Ride offers the ride again: the trip that goes on.
+            'new_trip_id' => $this->rebooked_to,
             'deposit' => app(TripDepositService::class)->present($this->deposit, $this->resource),
             'amount_due' => $this->amountDueAfterDeposit(),
             'driver_reported' => $this->driverReport()->exists(),

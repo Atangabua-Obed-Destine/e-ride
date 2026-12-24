@@ -47,6 +47,7 @@ class AdminCity
         \Modules\TripManagement\Entities\ParcelRefund::class => ['trip_request_id', \Modules\TripManagement\Entities\TripRequest::class],
         \Modules\TripManagement\Entities\TripRequestFee::class => ['trip_request_id', \Modules\TripManagement\Entities\TripRequest::class],
         \Modules\TripManagement\Entities\TripDeposit::class => ['trip_request_id', \Modules\TripManagement\Entities\TripRequest::class],
+        \Modules\TripManagement\Entities\MoneyBack::class => ['trip_request_id', \Modules\TripManagement\Entities\TripRequest::class],
         \Modules\ReviewModule\Entities\Review::class => ['trip_request_id', \Modules\TripManagement\Entities\TripRequest::class],
         \Modules\StoreManagement\Entities\StoreOrder::class => ['store_id', \Modules\StoreManagement\Entities\Store::class],
         \Modules\StoreManagement\Entities\StoreStatement::class => ['store_id', \Modules\StoreManagement\Entities\Store::class],

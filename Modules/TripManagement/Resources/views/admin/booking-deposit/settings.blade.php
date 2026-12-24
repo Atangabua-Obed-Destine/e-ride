@@ -16,7 +16,7 @@
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div class="flex-grow-1" style="min-width: 240px">
                             <h5 class="mb-1">{{ translate('Ask_for_a_booking_deposit') }}</h5>
-                            <p class="fs-12 text-muted mb-0">{{ translate('After a driver accepts a ride or parcel, the customer pays the deposit with MoMo or the E-Ride wallet before the driver sets off. It counts toward the fare. If they cancel late they lose it, and it replaces the cancellation fee. Food and shop orders are already prepaid and never ask for one.') }}</p>
+                            <p class="fs-12 text-muted mb-0">{{ translate('After a driver accepts a ride or parcel, the customer pays the deposit before the driver sets off. It counts toward the fare, and it is the least a ride costs: a shorter ride still costs the deposit. If the driver cancels, it goes to the next driver we find. If the customer cancels late they lose it, and it replaces the cancellation fee. Food and shop orders are already prepaid and never ask for one.') }}</p>
                             <p class="fs-12 text-warning mb-0 mt-2">{{ translate('Turn this on only when customers and drivers have the app version that supports deposits. Older customer apps cannot pay, so their trips would be cancelled after the payment time.') }}</p>
                         </div>
                         <label class="switcher">
@@ -101,7 +101,7 @@
                             <div class="col-sm-6">
                                 <label class="form-label">{{ translate('No driver: cancel this long after the pickup time (minutes)') }}</label>
                                 <input type="number" name="scheduled_no_driver_minutes" class="form-control" required min="0" max="240" value="{{ $settings['scheduled_no_driver_minutes'] }}">
-                                <div class="fs-12 text-muted mt-1">{{ translate('The customer is told, and a paid deposit goes back to their wallet. A driver who drops a scheduled ride before its time: it is offered to other drivers and the deposit carries over.') }}</div>
+                                <div class="fs-12 text-muted mt-1">{{ translate('The customer is told, and a paid deposit is sent back (Booking deposits > To send back). A driver who drops a scheduled ride before its time: it is offered to other drivers and the deposit carries over.') }}</div>
                             </div>
                         </div>
                     </div>

@@ -64,6 +64,37 @@ class DepositSettings
         return $isMove ? self::move() : self::all();
     }
 
+    /** The least a ride in this vehicle costs here: its deposit (0: none, or rides are paid upfront). */
+    public static function least(string $zoneId, ?string $vehicleCategoryId): float
+    {
+        return self::enabled() && ZonePayRules::forZone($zoneId)['pay_timing'] !== ZonePayRules::UPFRONT
+            ? app(\Modules\TripManagement\Service\TripDepositService::class)->amountForCategory($zoneId, $vehicleCategoryId) : 0.0;
+    }
+
+    /**
+     * Fares as the customer sees them before booking: never below the deposit asked for that
+     * vehicle, the least a ride costs. Not for moves, nor rides paid upfront or with no deposit.
+     */
+    public static function floor(iterable $estimates): \Illuminate\Support\Collection
+    {
+        $on = self::enabled();
+        return collect($estimates)->map(function ($entry) use ($on) {
+            $entry = (array)$entry;
+            $least = $on && empty($entry['is_move']) && empty($entry['pay_upfront']) ? (float)($entry['booking_deposit'] ?? 0) : 0.0;
+            $entry['minimum_fare'] = $least;
+            $entry['is_minimum'] = false;
+            foreach ($least > 0 ? ['estimated_fare', 'discount_fare', 'extra_estimated_fare', 'extra_discount_fare'] : [] as $key) {
+                $fare = (float)($entry[$key] ?? 0);
+                // 0 on the "extra" ones means there is no extra fare.
+                if ($fare < $least && ($fare > 0 || !str_starts_with($key, 'extra_'))) {
+                    $entry[$key] = $least;
+                    $entry['is_minimum'] = true;
+                }
+            }
+            return $entry;
+        });
+    }
+
     public static function enabled(): bool
     {
         return self::all()['status'];

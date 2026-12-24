@@ -56,6 +56,7 @@ Route::group(['prefix' => 'customer', 'middleware' => ['auth:api', 'maintenance_
         // Booking deposit, paid after a driver accepts.
         Route::get('deposit/{tripId}', [TripDepositController::class, 'show']);
         Route::post('deposit/{tripId}/wallet', [TripDepositController::class, 'payWithWallet'])->middleware('throttle:10,1,deposit-wallet');
+        Route::put('deposit/{tripId}/money-back', [TripDepositController::class, 'moneyBackNumber'])->middleware('throttle:10,1,money-back');
         Route::get('deposit/{tripId}/pay-url', [TripDepositController::class, 'payUrl'])->middleware('throttle:10,1,deposit-pay-url');
         Route::get('deposit-pay/{deposit}', [TripDepositController::class, 'pay'])
             ->name('trip-deposit.pay')

@@ -264,7 +264,7 @@ class TripRequestController extends Controller
                 scheduled: $request->ride_request_type == SCHEDULED,
             );
             if ($dropFare) {
-                $estimatedFare = $actualFare = $dropFare->price;
+                $estimatedFare = $actualFare = max((float)$dropFare->price, \Modules\TripManagement\Lib\DepositSettings::least($zone->id, $request->vehicle_category_id));
                 $riseRequestCount = 0;
                 $request->merge(['extra_fare_fee' => 0, 'extra_fare_amount' => 0, 'surge_multiplier' => 0,
                     'drop_fare_id' => $dropFare->id, 'drop_fare_price' => $dropFare->price]);
@@ -657,6 +657,10 @@ class TripRequestController extends Controller
         }
         if ($isHealth) {
             $estimatedFare = app(\Modules\TripManagement\Service\HealthRideService::class)->applyToEstimate(collect($estimatedFare));
+        }
+        // The deposit is the least a ride costs: no price below it is shown, booked or offered to drivers.
+        if ($request->type == 'ride_request') {
+            $estimatedFare = \Modules\TripManagement\Lib\DepositSettings::floor($estimatedFare);
         }
         if ($safetyNotice) {
             $estimatedFare = collect($estimatedFare)->map(fn($entry) => array_merge((array)$entry, ['safety_notice' => $safetyNotice]))->values();

@@ -800,11 +800,9 @@ class TripRequestController extends Controller
                 'message' => translate('Drop off location not found')]), 403);
         }
 
-        // A paid booking deposit goes back to the customer's wallet (a rebooked
-        // trip asks for a new one when its new driver accepts). A scheduled ride
-        // offered again keeps its paid deposit instead.
-        $carryDeposit = $request->status == CANCELLED && $shouldRebook && $trip->ride_request_type == SCHEDULED
-            && \Modules\TripManagement\Entities\TripDeposit::where('trip_request_id', $trip->id)->where('status', \Modules\TripManagement\Entities\TripDeposit::PAID)->exists();
+        // A paid booking deposit stays on the booking: the ride is offered to other drivers
+        // and the deposit goes with it. Nothing to offer: it is given back.
+        $carryDeposit = $request->status == CANCELLED && $shouldRebook && app(TripDepositService::class)->holdsPaid($trip->id);
         if ($request->status == CANCELLED && !$carryDeposit) {
             app(TripDepositService::class)->onTripCancelled($trip->id, 'driver', $statusBeforeUpdate);
         }
@@ -815,6 +813,7 @@ class TripRequestController extends Controller
 
         $rebookedTrip = $shouldRebook ? $this->tripRequestService->rebookCancelledTrip($trip, auth('api')->id()) : null;
         if ($carryDeposit && (!$rebookedTrip || !app(TripDepositService::class)->carryOver($trip->id, $rebookedTrip))) {
+            $carryDeposit = false;
             app(TripDepositService::class)->onTripCancelled($trip->id, 'driver', $statusBeforeUpdate);
         }
 
@@ -824,7 +823,7 @@ class TripRequestController extends Controller
             // A Food & Shops delivery: StoreOrderService::syncFromTrip sends the
             // customer food-specific pushes (delivered, delivery failed), and a
             // rider dropping it before pickup is replaced without bothering them.
-        } elseif ($request->status == 'cancelled' && $trip->type == PARCEL) {
+        } elseif ($request->status == 'cancelled' && $trip->type == PARCEL && !$rebookedTrip) {
             $push = getNotification(key: 'parcel_canceled_after_trip_started', group: 'customer');
             sendDeviceNotification(fcm_token: $trip->customer->fcm_token,
                 title: translate(key: $push['title'], locale: $trip->customer->current_language_key),
@@ -856,13 +855,16 @@ class TripRequestController extends Controller
             );
         } elseif ($rebookedTrip) {
             $push = getNotification(key: 'searching_for_rider', group: 'customer');
+            $locale = $trip->customer->current_language_key;
             sendDeviceNotification(fcm_token: $trip->customer->fcm_token,
-                title: translate(key: $push['title'], locale: $trip->customer->current_language_key),
-                description: textVariableDataFormat(value: $push['description'], locale: $trip->customer->current_language_key),
-                status: $push['status'],
+                title: $carryDeposit ? translate(key: 'Your driver cancelled', locale: $locale) : translate(key: $push['title'], locale: $locale),
+                description: $carryDeposit
+                    ? translate(key: 'We are finding you another driver. Your deposit stays on the booking: nothing more to pay now.', locale: $locale)
+                    : textVariableDataFormat(value: $push['description'], locale: $locale),
+                status: $carryDeposit ? 1 : $push['status'],
                 ride_request_id: $rebookedTrip->id,
                 type: $trip->type,
-                notification_type: 'trip',
+                notification_type: $trip->type == PARCEL ? 'parcel' : 'trip',
                 action: $push['action'],
                 user_id: $trip->customer->id,
                 notificationData: [
