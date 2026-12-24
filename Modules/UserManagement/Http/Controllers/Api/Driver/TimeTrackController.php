@@ -68,6 +68,8 @@ class TimeTrackController extends Controller
             $totalOnline += Carbon::parse($track->latestLog->online_at)->diffInMinutes(now());
         }
         $track->setAttribute('total_online', $totalOnline);
+        // Online and not on a trip. Added up trip by trip, it counted the same wait more than once.
+        $track->setAttribute('total_idle', max(0, (int)$totalOnline - (int)$track->total_driving));
         $data = TimeTrackResource::make($track);
         return response()->json(responseFormatter(constant: DEFAULT_UPDATE_200, content: $data));
     }

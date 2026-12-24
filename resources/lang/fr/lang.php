@@ -8863,4 +8863,5 @@
   'Decided, and the customer was told. Now send the money: it is in To send back.' => 'Décidé, et le client a été prévenu. Envoyez maintenant l\'argent : il est dans À renvoyer.',
   'Driver found: pay now' => 'Chauffeur trouvé : payez maintenant',
   'Truck found: pay now' => 'Camion trouvé : payez maintenant',
+  'The customer cancelled this trip. You are free for new requests.' => 'Le client a annulé cette course. Vous êtes libre pour de nouvelles demandes.',
 );

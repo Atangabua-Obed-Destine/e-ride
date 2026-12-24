@@ -65,6 +65,11 @@ run(function () {
     $e->logs()->delete();
     check('a day without any log is no error', $day()[0] === 200);
 
+    $track()->forceFill(['total_online' => 100, 'total_driving' => 30, 'total_idle' => 999])->save();
+    $track()->logs()->update(['offline_at' => '08:00:00']);
+    [, $b] = $day();
+    check('waiting time is the time online without a trip', ($b['data']['total_idle'] ?? null) === 70 && $b['data']['total_online'] === 100, $b['data'] ?? $b);
+
     $set(['is_online' => 1, 'is_paused' => 1]);
     [$c, $b] = api('GET', '/api/driver/ride/pending-ride-list?limit=10&offset=1', [], $driver);
     check('paused: an empty list, no error', $c === 200 && ($b['data'] ?? null) === [] && $b['total_size'] === 0, $b);
