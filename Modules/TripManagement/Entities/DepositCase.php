@@ -76,6 +76,9 @@ class DepositCase extends Model
     /** The reasons that make sense for what happened. @return string[] */
     public function reasonKeys(): array
     {
+        if ($this->situation === self::CUSTOMER_CANCELLED && $this->hint === 'no_driver_yet') {
+            return ['no_ride', 'asked_me_to_cancel', 'asked_for_more_money', 'other'];
+        }
         return match ($this->situation) {
             self::CUSTOMER_CANCELLED => ['driver_did_not_come', 'driver_late', 'asked_me_to_cancel', 'asked_for_more_money', 'wrong_driver_or_vehicle', 'unsafe', 'mistake', 'other'],
             self::NO_AGREEMENT => ['asked_for_more_money', 'driver_did_not_come', 'wrong_driver_or_vehicle', 'other'],

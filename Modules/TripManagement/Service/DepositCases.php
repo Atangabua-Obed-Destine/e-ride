@@ -95,7 +95,8 @@ class DepositCases
         $canAsk = $case->isOpen() && !$case->asked_at && $this->askUntil($case)->isFuture();
         return [
             'status' => $case->status,
-            'situation' => $case->situation,
+            // A driver had cancelled and none had taken it since: it is not their change of mind.
+            'situation' => $case->situation === DepositCase::CUSTOMER_CANCELLED && $case->hint === 'no_driver_yet' ? 'search_stopped' : $case->situation,
             'amount' => round($case->amount, 2),
             'can_ask' => $canAsk,
             'ask_until' => $this->askUntil($case)->toIso8601String(),

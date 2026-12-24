@@ -278,6 +278,19 @@ run(function () {
     }
     $n = MoneyBack::count();
 
+    /* ---------------------------------------------------------------- the driver left, then the customer stopped looking */
+    DB::table('driver_details')->whereIn('user_id', [$first->id, $second->id])->update(['availability_status' => 'available', 'ride_count' => 0]);
+    $trip = $book();
+    $take($trip, $first);
+    $pay($trip);
+    $driverCancels($trip, $first);
+    $next = TripRequest::where('customer_id', $rider->id)->where('current_status', PENDING)->latest()->first();
+    api('PUT', '/api/customer/ride/update-status/' . $next->id, ['status' => 'cancelled'], $rider);
+    $case = DepositCase::where('deposit_id', $of($next)->id)->first();
+    [, $b] = api('GET', '/api/customer/ride/deposit/' . $next->id, [], $rider);
+    $c = $b['data']['deposit']['case'] ?? [];
+    check('stopped after the driver left: not a change of mind, and offered back', $case?->hint === 'no_driver_yet' && ($c['situation'] ?? '') === 'search_stopped' && ($c['reasons'][0]['key'] ?? '') === 'no_ride' && app(DepositCases::class)->suggest($case) === [500.0, 0.0] && ($case->facts['before']['driver_id'] ?? null) === $first->id, [$c, $case?->toArray()]);
+
     /* ---------------------------------------------------------------- paid too late, and where the wallet is on */
     DB::table('driver_details')->whereIn('user_id', [$first->id, $second->id])->update(['availability_status' => 'available', 'ride_count' => 0]);
     $trip = $book();
