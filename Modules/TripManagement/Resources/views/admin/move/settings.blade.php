@@ -44,14 +44,14 @@
                                 <div class="fs-12 text-muted mt-1">{{ translate('Longer than rides, so the customer can call the driver first. When it runs out, the move is cancelled and the driver is free again.') }}</div>
                             </div>
                             <div class="col-sm-6">
-                                <label class="form-label">{{ translate('Free_cancellation_after_paying_(seconds)') }}</label>
+                                <label class="form-label">{{ translate('Cancelled right after paying (seconds)') }}</label>
                                 <input type="number" name="deposit_free_cancel_seconds" class="form-control" required min="0" max="900" value="{{ $settings['deposit_free_cancel_seconds'] }}">
-                                <div class="fs-12 text-muted mt-1">{{ translate('A customer who changes their mind right after paying gets it back. 0 to turn off.') }}</div>
+                                <div class="fs-12 text-muted mt-1">{{ translate('When you decide, you are told that the customer changed their mind this soon after paying. 0 to turn off.') }}</div>
                             </div>
                             <div class="col-sm-6">
-                                <label class="form-label">{{ translate('Driver_share_of_a_kept_booking_fee_(%)') }}</label>
+                                <label class="form-label">{{ translate('Driver share when a booking fee goes to the driver (%)') }}</label>
                                 <input type="number" name="deposit_driver_share_percent" class="form-control" required min="0" max="100" step="0.01" value="{{ $settings['deposit_driver_share_percent'] }}">
-                                <div class="fs-12 text-muted mt-1">{{ translate('When a customer cancels late, or they could not agree on the price at the pickup, the driver gets this share for the trip out (added to their wallet, paid out by E-Ride). 0 keeps it all for E-Ride.') }}</div>
+                                <div class="fs-12 text-muted mt-1">{{ translate('When the move does not take place, E-Ride holds the booking fee and you decide. If you give it to the driver for the trip out, this is their share (added to their wallet, paid out by E-Ride). 0 keeps it all for E-Ride.') }}</div>
                             </div>
                         </div>
                     </div>

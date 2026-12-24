@@ -8,7 +8,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Modules\TripManagement\Entities\TripDeposit;
+use Modules\TripManagement\Entities\DepositCase;
+use Modules\TripManagement\Entities\TripRequest;
 use Modules\TripManagement\Entities\TripReport;
 
 /** Trip management > Driver reports: customers' reports, for follow-up. */
@@ -34,9 +35,10 @@ class DriverReportController extends Controller
         // How often each reported driver is reported, and cancels after a paid deposit.
         $driverIds = $reports->getCollection()->pluck('driver_id')->unique()->values();
         $reportCounts = TripReport::whereIn('driver_id', $driverIds)->selectRaw('driver_id, count(*) as total')->groupBy('driver_id')->pluck('total', 'driver_id');
-        $cancelCounts = TripDeposit::whereIn('driver_id', $driverIds)->where('status', TripDeposit::REFUNDED)
-            ->where('note', 'Driver cancelled after the deposit was paid')
-            ->selectRaw('driver_id, count(*) as total')->groupBy('driver_id')->pluck('total', 'driver_id');
+        // The deposit went on to the next driver (the trip was offered again), or is held.
+        $again = TripRequest::whereIn('driver_id', $driverIds)->whereNotNull('rebooked_to')->selectRaw('driver_id, count(*) as total')->groupBy('driver_id')->pluck('total', 'driver_id');
+        $held = DepositCase::whereIn('driver_id', $driverIds)->where('situation', DepositCase::DRIVER_CANCELLED)->selectRaw('driver_id, count(*) as total')->groupBy('driver_id')->pluck('total', 'driver_id');
+        $cancelCounts = $driverIds->mapWithKeys(fn($id) => [$id => (int)($again[$id] ?? 0) + (int)($held[$id] ?? 0)]);
         $openCount = TripReport::where('status', TripReport::OPEN)->count();
 
         return view('tripmanagement::admin.driver-report.index', compact('reports', 'status', 'reportCounts', 'cancelCounts', 'openCount'));

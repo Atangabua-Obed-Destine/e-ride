@@ -7,17 +7,20 @@ use Brian2694\Toastr\Facades\Toastr;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Modules\TripManagement\Entities\DepositCase;
 use Modules\TripManagement\Entities\MoneyBack;
 use Modules\TripManagement\Entities\TripDeposit;
 use Modules\TripManagement\Lib\DepositSettings;
+use Modules\TripManagement\Service\DepositCases;
 use Modules\TripManagement\Service\TripDepositService;
 
 /** Trip management > Booking deposits: every deposit, and the settings. */
 class BookingDepositController extends Controller
 {
     public const STATUSES = [
-        TripDeposit::AWAITING, TripDeposit::PAID, TripDeposit::APPLIED,
+        TripDeposit::AWAITING, TripDeposit::PAID, TripDeposit::HELD, TripDeposit::APPLIED,
         TripDeposit::FORFEITED, TripDeposit::REFUNDED, TripDeposit::EXPIRED,
     ];
 
@@ -35,7 +38,7 @@ class BookingDepositController extends Controller
 
         $since = now()->startOfMonth();
         $stats = [
-            'held' => (float)TripDeposit::where('status', TripDeposit::PAID)->sum('amount'),
+            'held' => (float)TripDeposit::whereIn('status', [TripDeposit::PAID, TripDeposit::HELD])->sum('amount'),
             'forfeited' => (float)TripDeposit::where('status', TripDeposit::FORFEITED)->where('settled_at', '>=', $since)->sum('amount'),
             'to_drivers' => (float)TripDeposit::where('status', TripDeposit::FORFEITED)->where('settled_at', '>=', $since)->sum('driver_share'),
             'refunded' => (float)TripDeposit::where('status', TripDeposit::REFUNDED)->where('settled_at', '>=', $since)->sum('refunded_amount'),
@@ -44,7 +47,39 @@ class BookingDepositController extends Controller
         return view('tripmanagement::admin.booking-deposit.index', compact('deposits', 'status', 'search', 'stats'));
     }
 
-    /** Money to send back by Mobile Money: customers who paid a deposit and got no ride. */
+    /** Deposits of rides that did not take place: what happened, what the customer says, and E-Ride's decision. */
+    public function cases(Request $request, DepositCases $service): View
+    {
+        $this->authorize('trip_view');
+        $tab = in_array($request->query('tab'), ['quiet', 'decided'], true) ? $request->query('tab') : 'asked';
+        $cases = DepositCase::with(['deposit', 'trip:id,ref_id,type,is_move,ride_request_type,scheduled_at', 'customer:id,first_name,last_name,phone', 'driver:id,first_name,last_name,phone', 'decider:id,first_name'])
+            ->when($tab === 'asked', fn($q) => $q->where('status', DepositCase::OPEN)->whereNotNull('asked_at')->oldest('asked_at'))
+            ->when($tab === 'quiet', fn($q) => $q->where('status', DepositCase::OPEN)->whereNull('asked_at')->oldest())
+            ->when($tab === 'decided', fn($q) => $q->where('status', DepositCase::DECIDED)->latest('decided_at'))
+            ->paginate(20)->withQueryString();
+        $counts = [
+            'asked' => DepositCase::where('status', DepositCase::OPEN)->whereNotNull('asked_at')->count(),
+            'quiet' => DepositCase::where('status', DepositCase::OPEN)->whereNull('asked_at')->count(),
+            'held' => (float)DepositCase::where('status', DepositCase::OPEN)->sum('amount'),
+        ];
+        return view('tripmanagement::admin.booking-deposit.cases', compact('cases', 'tab', 'counts', 'service'));
+    }
+
+    public function decide(Request $request, DepositCase $case, DepositCases $service): RedirectResponse
+    {
+        $this->authorize('trip_edit');
+        $data = $request->validate(['to_customer' => 'required|numeric|min:0', 'to_driver' => 'nullable|numeric|min:0', 'note' => 'nullable|string|max:500']);
+        try {
+            $case = $service->decide($case, $request->user(), (float)$data['to_customer'], (float)($data['to_driver'] ?? 0), $data['note'] ?? null);
+        } catch (ValidationException $e) {
+            Toastr::error(collect($e->errors())->flatten()->first());
+            return back()->withInput();
+        }
+        Toastr::success($case->to_customer > 0 ? translate('Decided, and the customer was told. Now send the money: it is in To send back.') : translate('Decided.'));
+        return back();
+    }
+
+    /** Money to send back by Mobile Money: what E-Ride agreed to give back. */
     public function moneyBack(Request $request): View
     {
         $this->authorize('trip_view');
@@ -88,6 +123,7 @@ class BookingDepositController extends Controller
             'free_cancel_seconds' => 'required|integer|min:0|max:600',
             'late_minutes' => 'required|integer|min:1|max:120',
             'admin_share_percent' => 'required|numeric|min:0|max:100',
+            'ask_days' => 'required|integer|min:1|max:90',
         ]);
         $save = fn(string $key, $value) => updateBusinessSetting(keyName: $key, settingType: TRIP_SETTINGS, value: (string)$value);
         $save('booking_deposit_status', $request->boolean('status') ? '1' : '0');
@@ -101,6 +137,7 @@ class BookingDepositController extends Controller
         $save('booking_deposit_free_cancel_seconds', $data['free_cancel_seconds']);
         $save('booking_deposit_late_minutes', $data['late_minutes']);
         $save('booking_deposit_admin_share_percent', $data['admin_share_percent']);
+        $save('booking_deposit_ask_days', $data['ask_days']);
         Cache::forget(CACHE_BUSINESS_SETTINGS);
         Toastr::success(translate('Booking deposit settings saved'));
         return back();

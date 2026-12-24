@@ -240,7 +240,9 @@ class BusinessPulse
             $c(fn() => \Modules\UserManagement\Entities\WithdrawRequest::where('status', PENDING)->count()), ['status' => 'pending']);
         $add('refunds_pending', 'Parcel refunds to decide', 'Customers asked for a refund on a parcel.', 'admin.trip.refund.index', 'trip', 'bi-arrow-counterclockwise', 2,
             $c(fn() => \Modules\TripManagement\Entities\ParcelRefund::where('status', PENDING)->count()), ['pending']);
-        $add('money_back', 'Deposits to send back', 'Customers who paid a deposit and got no ride: send it by Mobile Money.', 'admin.booking-deposit.money-back', 'trip', 'bi-phone', 1,
+        $add('deposit_cases', 'Deposits to decide', 'The ride did not take place. See what happened, then give the deposit back, share it with the driver, or keep it.', 'admin.booking-deposit.cases', 'trip', 'bi-shield-check', 1,
+            $c(fn() => \Modules\TripManagement\Service\DepositCases::toDecide()->count()));
+        $add('money_back', 'Deposits to send back', 'E-Ride agreed to give these deposits back: send them by Mobile Money.', 'admin.booking-deposit.money-back', 'trip', 'bi-phone', 1,
             $c(fn() => \Modules\TripManagement\Entities\MoneyBack::where('status', 'pending')->count()));
         $add('resellers_owed', 'Resellers to pay', 'Resellers owed their commission on delivered orders.', 'admin.store-reseller.index', 'store_edit', 'bi-people', 3,
             $c(fn() => \Modules\StoreManagement\Lib\StoreResellers::owed()->filter(fn($r) => $r['owed'] >= \Modules\StoreManagement\Lib\StoreSettings::all()['reseller_min_payout'])->count()));

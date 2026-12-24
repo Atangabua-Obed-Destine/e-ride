@@ -10,10 +10,10 @@
 
             <div class="row g-3 mb-3">
                 @foreach ([
-                    ['Held_now', getCurrencyFormat($stats['held']), 'Paid deposits of trips not finished yet'],
-                    ['Kept_this_month', getCurrencyFormat($stats['forfeited']), 'Customers who cancelled late'],
+                    ['Held_now', getCurrencyFormat($stats['held']), 'Trips not finished yet, and deposits to decide'],
+                    ['Kept_this_month', getCurrencyFormat($stats['forfeited']), 'Decided by E-Ride: not given back'],
                     ['Paid_to_drivers_this_month', getCurrencyFormat($stats['to_drivers']), 'Their share of kept deposits'],
-                    ['Refunded_this_month', getCurrencyFormat($stats['refunded']), 'No driver found, and free cancels'],
+                    ['Given back this month', getCurrencyFormat($stats['refunded']), 'Decided by E-Ride: given back to the customer'],
                     ['Not_paid_this_month', $stats['expired'], 'Trips cancelled because the deposit was not paid'],
                 ] as [$label, $value, $hint])
                     <div class="col-sm-6 col-lg">
@@ -34,7 +34,7 @@
                         <select name="status" class="form-select w-auto" onchange="this.form.submit()">
                             <option value="">{{ translate('All_statuses') }}</option>
                             @foreach (\Modules\TripManagement\Http\Controllers\Web\BookingDepositController::STATUSES as $s)
-                                <option value="{{ $s }}" {{ $status === $s ? 'selected' : '' }}>{{ translate($s) }}</option>
+                                <option value="{{ $s }}" {{ $status === $s ? 'selected' : '' }}>{{ $s === 'held' ? translate('Held: E-Ride decides') : translate($s) }}</option>
                             @endforeach
                         </select>
                         <input type="search" name="search" value="{{ $search }}" class="form-control w-auto" placeholder="{{ translate('Trip_ID') }}">

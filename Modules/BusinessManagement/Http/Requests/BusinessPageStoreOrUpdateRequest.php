@@ -19,6 +19,8 @@ class BusinessPageStoreOrUpdateRequest extends FormRequest
             'name' => 'nullable',
             'short_description' => 'required|max:900',
             'long_description' => 'required',
+            'short_description_fr' => 'nullable|max:900',
+            'long_description_fr' => 'nullable',
             'image' => 'sometimes|mimes:' . str_replace(['.', ' '], '', IMAGE_ACCEPTED_EXTENSIONS) . '|max:' . convertBytesToKiloBytes(maxUploadSize('image')),
         ];
     }

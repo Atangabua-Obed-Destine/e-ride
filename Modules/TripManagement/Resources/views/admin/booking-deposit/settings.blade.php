@@ -16,7 +16,7 @@
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div class="flex-grow-1" style="min-width: 240px">
                             <h5 class="mb-1">{{ translate('Ask_for_a_booking_deposit') }}</h5>
-                            <p class="fs-12 text-muted mb-0">{{ translate('After a driver accepts a ride or parcel, the customer pays the deposit before the driver sets off. It counts toward the fare, and it is the least a ride costs: a shorter ride still costs the deposit. If the driver cancels, it goes to the next driver we find. If the customer cancels late they lose it, and it replaces the cancellation fee. Food and shop orders are already prepaid and never ask for one.') }}</p>
+                            <p class="fs-12 text-muted mb-0">{{ translate('After a driver accepts a ride or parcel, the customer pays the deposit before the driver sets off. It counts toward the fare, and it is the least a ride costs: a shorter ride still costs the deposit. If the driver cancels, it goes to the next driver we find. If the ride does not take place, E-Ride holds it: the customer can ask for it in the app, and you decide (Booking deposits, To decide). Nothing goes back, nor to the driver, by itself. Food and shop orders are already prepaid and never ask for one.') }}</p>
                             <p class="fs-12 text-warning mb-0 mt-2">{{ translate('Turn this on only when customers and drivers have the app version that supports deposits. Older customer apps cannot pay, so their trips would be cancelled after the payment time.') }}</p>
                         </div>
                         <label class="switcher">
@@ -38,19 +38,24 @@
                                 <div class="fs-12 text-muted mt-1">{{ translate('When it runs out, the trip is cancelled and the driver is free for other requests. A MoMo payment already in progress gets 2 more minutes. Also the time to pay when booking a scheduled ride.') }}</div>
                             </div>
                             <div class="col-sm-6">
-                                <label class="form-label">{{ translate('Free_cancellation_after_paying_(seconds)') }}</label>
+                                <label class="form-label">{{ translate('Cancelled right after paying (seconds)') }}</label>
                                 <input type="number" name="free_cancel_seconds" class="form-control" required min="0" max="600" value="{{ $settings['free_cancel_seconds'] }}">
-                                <div class="fs-12 text-muted mt-1">{{ translate('A customer who changes their mind right after paying gets the deposit back. 0 to turn off.') }}</div>
+                                <div class="fs-12 text-muted mt-1">{{ translate('When you decide, you are told that the customer changed their mind this soon after paying. 0 to turn off.') }}</div>
                             </div>
                             <div class="col-sm-6">
                                 <label class="form-label">{{ translate('Driver_late_allowance_(minutes)') }}</label>
                                 <input type="number" name="late_minutes" class="form-control" required min="1" max="120" value="{{ $settings['late_minutes'] }}">
-                                <div class="fs-12 text-muted mt-1">{{ translate('If the driver is this many minutes past the arrival time shown and not at the pickup, the customer can cancel and get the deposit back.') }}</div>
+                                <div class="fs-12 text-muted mt-1">{{ translate('When you decide, you are told that the driver was this many minutes past the arrival time shown, and not at the pickup.') }}</div>
                             </div>
                             <div class="col-sm-6">
-                                <label class="form-label">{{ translate('E-Ride_share_of_a_kept_deposit_(%)') }}</label>
+                                <label class="form-label">{{ translate('E-Ride share when a deposit goes to the driver (%)') }}</label>
                                 <input type="number" name="admin_share_percent" class="form-control" required min="0" max="100" step="0.01" value="{{ $settings['admin_share_percent'] }}">
-                                <div class="fs-12 text-muted mt-1">{{ translate('When a customer cancels late, the driver gets the rest, added to their wallet. 0 gives it all to the driver.') }}</div>
+                                <div class="fs-12 text-muted mt-1">{{ translate('When you decide that the driver earned the deposit, it is shared: this part stays with E-Ride, the rest is added to their wallet. You can change the amounts each time.') }}</div>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">{{ translate('Time to ask for a deposit (days)') }}</label>
+                                <input type="number" name="ask_days" class="form-control" required min="1" max="90" value="{{ $settings['ask_days'] }}">
+                                <div class="fs-12 text-muted mt-1">{{ translate('After a ride that did not take place, the customer has this many days to ask for the deposit in the app.') }}</div>
                             </div>
                         </div>
                     </div>
@@ -94,14 +99,14 @@
                                 <div class="fs-12 text-muted mt-1">{{ translate('Both are reminded again at the pickup time. 0: only at the pickup time.') }}</div>
                             </div>
                             <div class="col-sm-6">
-                                <label class="form-label">{{ translate('Free cancellation until (minutes before the pickup)') }}</label>
+                                <label class="form-label">{{ translate('Cancelled in good time (minutes before the pickup)') }}</label>
                                 <input type="number" name="scheduled_free_cancel_minutes" class="form-control" required min="0" max="2880" value="{{ $settings['scheduled_free_cancel_minutes'] }}">
-                                <div class="fs-12 text-muted mt-1">{{ translate('Before that, a customer who cancels gets the deposit back. After it, the driver and E-Ride share it as for any late cancel. While no driver has taken the ride, cancelling is always free.') }}</div>
+                                <div class="fs-12 text-muted mt-1">{{ translate('When you decide, you are told that the customer cancelled earlier than this, or before a driver had taken the ride.') }}</div>
                             </div>
                             <div class="col-sm-6">
                                 <label class="form-label">{{ translate('No driver: cancel this long after the pickup time (minutes)') }}</label>
                                 <input type="number" name="scheduled_no_driver_minutes" class="form-control" required min="0" max="240" value="{{ $settings['scheduled_no_driver_minutes'] }}">
-                                <div class="fs-12 text-muted mt-1">{{ translate('The customer is told, and a paid deposit is sent back (Booking deposits > To send back). A driver who drops a scheduled ride before its time: it is offered to other drivers and the deposit carries over.') }}</div>
+                                <div class="fs-12 text-muted mt-1">{{ translate('The customer is told, and can ask for a paid deposit (Booking deposits, To decide). A driver who drops a scheduled ride before its time: it is offered to other drivers and the deposit carries over.') }}</div>
                             </div>
                         </div>
                     </div>

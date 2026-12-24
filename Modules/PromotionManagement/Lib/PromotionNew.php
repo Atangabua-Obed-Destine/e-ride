@@ -307,6 +307,17 @@ function buildDeviceNotificationPayload($fcm_token, $title, $description, $statu
         ];
     }
 
+    // "A driver accepted: pay the deposit": the customer app rings (call-style alert) for the few
+    // minutes there are to pay. Data-only on Android, so the app itself can ring while it is closed.
+    if (($notificationData['extra']['ring'] ?? null) === 'deposit') {
+        unset($payload['message']['notification'], $payload['message']['android']['notification']);
+        $payload['message']['android']['ttl'] = '170s';
+        $payload['message']['apns']['payload']['aps']['alert'] = [
+            'title' => (string)$title,
+            'body' => (string)$description,
+        ];
+    }
+
     return $payload;
 }
 

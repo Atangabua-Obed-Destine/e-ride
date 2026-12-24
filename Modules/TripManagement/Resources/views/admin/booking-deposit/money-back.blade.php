@@ -20,7 +20,7 @@
                             <a class="btn btn-sm {{ $status === 'sent' ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('admin.booking-deposit.money-back', ['status' => 'sent']) }}">{{ translate('Sent') }}</a>
                         </div>
                     </div>
-                    <p class="fs-12 text-muted">{{ translate('These customers paid a deposit and got no ride. Send each amount by Mobile Money to the number shown, then write the transaction reference. The customer is told, with the reference. Oldest first, the same day if you can.') }}</p>
+                    <p class="fs-12 text-muted">{{ translate('E-Ride agreed to give these deposits back. Send each amount by Mobile Money to the number shown, then write the transaction reference. The customer is told, with the reference. Oldest first, the same day if you can.') }}</p>
                     <div class="table-responsive">
                         <table class="table table-borderless align-middle">
                             <thead class="table-light"><tr>

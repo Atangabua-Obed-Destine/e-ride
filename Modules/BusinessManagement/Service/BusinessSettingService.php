@@ -501,6 +501,10 @@ class BusinessSettingService extends BaseService implements BusinessSettingServi
         $value['name'] = $data['type'];
         $value['short_description'] = $data['short_description'];
         $value['long_description'] = $data['long_description'];
+        // The French text (PolicyPages); empty, French readers get the first one.
+        foreach (['short_description_fr', 'long_description_fr'] as $key) {
+            $value[$key] = array_key_exists($key, $data) ? (string)$data[$key] : ($page->value[$key] ?? '');
+        }
         if ($page) {
             $page = $this->businessSettingRepository->update(id: $page->id, data: ['key_name' => $data['type'], 'settings_type' => PAGES_SETTINGS, 'value' => $value]);
         } else {

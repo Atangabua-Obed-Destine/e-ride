@@ -46,6 +46,8 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
 
     Route::group(['prefix' => 'booking-deposit', 'as' => 'booking-deposit.'], function () {
         Route::get('/', [BookingDepositController::class, 'index'])->name('index');
+        Route::get('cases', [BookingDepositController::class, 'cases'])->name('cases');
+        Route::put('cases/{case}', [BookingDepositController::class, 'decide'])->name('cases.decide');
         Route::get('money-back', [BookingDepositController::class, 'moneyBack'])->name('money-back');
         Route::put('money-back/{id}', [BookingDepositController::class, 'moneyBackSent'])->name('money-back.sent');
         Route::get('settings', [BookingDepositController::class, 'settings'])->name('settings');

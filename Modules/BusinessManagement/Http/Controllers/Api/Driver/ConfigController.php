@@ -134,11 +134,11 @@ class ConfigController extends Controller
             'currency_code' => $info->firstWhere('key_name', 'currency_code')?->value ?? null,
             'currency_symbol' => $info->firstWhere('key_name', 'currency_symbol')->value ?? '$',
             'currency_symbol_position' => $info->firstWhere('key_name', 'currency_symbol_position')?->value ?? null,
-            'about_us' => $info->firstWhere('key_name', 'about_us')?->value ?? null,
-            'privacy_policy' => $info->firstWhere('key_name', 'privacy_policy')?->value ?? null,
-            'terms_and_conditions' => $info->firstWhere('key_name', 'terms_and_conditions')?->value ?? null,
-            'legal' => $info->firstWhere('key_name', 'legal')?->value,
-            'refund_policy' => $info->firstWhere('key_name', 'refund_policy')?->value,
+            'about_us' => \Modules\BusinessManagement\Lib\PolicyPages::in($info->firstWhere('key_name', 'about_us')?->value),
+            'privacy_policy' => \Modules\BusinessManagement\Lib\PolicyPages::in($info->firstWhere('key_name', 'privacy_policy')?->value),
+            'terms_and_conditions' => \Modules\BusinessManagement\Lib\PolicyPages::in($info->firstWhere('key_name', 'terms_and_conditions')?->value),
+            'legal' => \Modules\BusinessManagement\Lib\PolicyPages::in($info->firstWhere('key_name', 'legal')?->value),
+            'refund_policy' => \Modules\BusinessManagement\Lib\PolicyPages::in($info->firstWhere('key_name', 'refund_policy')?->value),
             'verification' => (bool)$info->firstWhere('key_name', 'driver_verification')?->value ?? 0,
             'sms_verification' => (bool)$info->firstWhere('key_name', 'sms_verification')?->value ?? 0,
             'email_verification' => (bool)$info->firstWhere('key_name', 'email_verification')?->value ?? 0,
@@ -230,8 +230,8 @@ class ConfigController extends Controller
 
     public function cancellationReasonList()
     {
-        $ongoingRide = $this->cancellationReasonService->getBy(criteria: ['cancellation_type' => 'ongoing_ride', 'user_type' => 'driver', 'is_active' => 1])->pluck('title')->toArray();
-        $acceptedRide = $this->cancellationReasonService->getBy(criteria: ['cancellation_type' => 'accepted_ride', 'user_type' => 'driver', 'is_active' => 1])->pluck('title')->toArray();
+        $ongoingRide = $this->cancellationReasonService->getBy(criteria: ['cancellation_type' => 'ongoing_ride', 'user_type' => 'driver', 'is_active' => 1], orderBy: ['created_at' => 'asc'])->map(fn($r) => translate($r->title))->values()->all();
+        $acceptedRide = $this->cancellationReasonService->getBy(criteria: ['cancellation_type' => 'accepted_ride', 'user_type' => 'driver', 'is_active' => 1], orderBy: ['created_at' => 'asc'])->map(fn($r) => translate($r->title))->values()->all();
         $data = [
             'ongoing_ride' => $ongoingRide,
             'accepted_ride' => $acceptedRide,
@@ -241,8 +241,8 @@ class ConfigController extends Controller
 
     public function parcelCancellationReasonList()
     {
-        $ongoingRide = $this->parcelCancellationReasonService->getBy(criteria: ['cancellation_type' => 'ongoing_ride', 'user_type' => 'driver', 'is_active' => 1])->pluck('title')->toArray();
-        $acceptedRide = $this->parcelCancellationReasonService->getBy(criteria: ['cancellation_type' => 'accepted_ride', 'user_type' => 'driver', 'is_active' => 1])->pluck('title')->toArray();
+        $ongoingRide = $this->parcelCancellationReasonService->getBy(criteria: ['cancellation_type' => 'ongoing_ride', 'user_type' => 'driver', 'is_active' => 1], orderBy: ['created_at' => 'asc'])->map(fn($r) => translate($r->title))->values()->all();
+        $acceptedRide = $this->parcelCancellationReasonService->getBy(criteria: ['cancellation_type' => 'accepted_ride', 'user_type' => 'driver', 'is_active' => 1], orderBy: ['created_at' => 'asc'])->map(fn($r) => translate($r->title))->values()->all();
         $data = [
             'ongoing_ride' => $ongoingRide,
             'accepted_ride' => $acceptedRide,

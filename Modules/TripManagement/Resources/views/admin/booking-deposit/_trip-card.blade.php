@@ -28,6 +28,9 @@
                         <div class="d-flex justify-content-between"><span>{{ translate('To_the_driver') }}</span><span>{{ getCurrencyFormat($deposit->driver_share) }}</span></div>
                         <div class="d-flex justify-content-between"><span>{{ translate('To_E-Ride') }}</span><span>{{ getCurrencyFormat($deposit->admin_share) }}</span></div>
                     @endif
+                    @if ($deposit->status === 'held')
+                        <a class="fw-semibold" href="{{ route('admin.booking-deposit.cases', ['tab' => \Modules\TripManagement\Entities\DepositCase::where('deposit_id', $deposit->id)->whereNotNull('asked_at')->exists() ? 'asked' : 'quiet']) }}">{{ translate('Decide about this deposit') }}</a>
+                    @endif
                     @if ($deposit->refunded_amount > 0)
                         <div class="d-flex justify-content-between"><span>{{ $deposit->refunded_to === 'momo' ? translate('Sent back by Mobile Money') : translate('Refunded_to_wallet') }}</span><span>{{ getCurrencyFormat($deposit->refunded_amount) }}</span></div>
                     @endif

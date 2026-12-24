@@ -175,7 +175,7 @@ class ScheduledRideService
         return $n;
     }
 
-    /** No driver took it, some minutes past its time: cancelled, and a paid deposit refunded. */
+    /** No driver took it, some minutes past its time: cancelled, and a paid deposit held. */
     protected function cancelUntaken(Carbon $now): int
     {
         $grace = DepositSettings::all()['scheduled_no_driver_minutes'];
@@ -200,8 +200,8 @@ class ScheduledRideService
                 $n++;
                 $deposit = $this->deposits->onTripCancelled($trip->id, 'no_driver', PENDING);
                 $trip = TripRequest::with(['customer', 'tempNotifications.user'])->find($trip->id);
-                // A refunded deposit has its own push (with the amount); otherwise this one.
-                if (!$deposit || $deposit->status !== TripDeposit::REFUNDED) {
+                // A held deposit has its own push (how to ask for it); otherwise this one.
+                if (!$deposit || $deposit->status !== TripDeposit::HELD) {
                     $this->push($trip->customer, $trip, 'scheduled_no_driver', 'No driver for your scheduled ride',
                         'No driver could take your ride at {time}, so it was cancelled. You can book a ride now.', ['time' => $this->time($trip)]);
                 }

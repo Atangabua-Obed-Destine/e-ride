@@ -27,17 +27,19 @@ class DepositSettings
             'scheduled_before_minutes' => min(1440, max(10, (int)$get('booking_deposit_scheduled_before_minutes', 60))),
             // Minutes to pay a scheduled ride's deposit once a driver accepts (or when asked before the pickup).
             'scheduled_window_minutes' => max(1, (int)$get('booking_deposit_scheduled_window_minutes', 30)),
-            // A scheduled ride cancels for free until this many minutes before the pickup.
+            // A scheduled ride cancelled earlier than this many minutes before the pickup is "in good time" for staff.
             'scheduled_free_cancel_minutes' => min(2880, max(0, (int)$get('booking_deposit_scheduled_free_cancel_minutes', 60))),
             // Reminders to rider and driver this many minutes before a scheduled ride (0: none), and again at its time.
             'scheduled_reminder_minutes' => min(1440, max(0, (int)$get('booking_deposit_scheduled_reminder_minutes', 60))),
-            // A scheduled ride no driver accepted is cancelled (deposit refunded) this many minutes after its pickup time.
+            // A scheduled ride no driver accepted is cancelled (its deposit held) this many minutes after its pickup time.
             'scheduled_no_driver_minutes' => min(240, max(0, (int)$get('booking_deposit_scheduled_no_driver_minutes', 15))),
-            // After paying, the customer can still cancel for free this long.
+            // Cancelled this soon after paying: staff are told, when they decide about the deposit.
             'free_cancel_seconds' => max(0, (int)$get('booking_deposit_free_cancel_seconds', 60)),
-            // A driver this many minutes past the promised arrival lets the customer cancel for free.
+            // A driver this many minutes past the promised arrival is late: staff are told, when they decide.
             'late_minutes' => max(1, (int)$get('booking_deposit_late_minutes', 10)),
-            // E-Ride's share of a forfeited deposit; the driver gets the rest.
+            // How many days the customer can ask for the deposit of a ride that did not take place.
+            'ask_days' => min(90, max(1, (int)$get('booking_deposit_ask_days', 7))),
+            // E-Ride's share when a deposit is given to the driver; the driver gets the rest.
             'admin_share_percent' => min(100, max(0, (float)$get('booking_deposit_admin_share_percent', $commission))),
         ];
     }

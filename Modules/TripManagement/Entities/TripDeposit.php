@@ -21,9 +21,11 @@ class TripDeposit extends Model
     public const PAID = 'paid';
     /** Counted toward the fare at payment (a lower fare becomes the deposit). */
     public const APPLIED = 'applied';
-    /** Kept after a late customer cancel: shared between the driver and E-Ride. */
+    /** Paid, and the ride did not take place: E-Ride holds it until staff decide (DepositCase). */
+    public const HELD = 'held';
+    /** Decided: not (all) given back; the driver's and E-Ride's shares are on it. */
     public const FORFEITED = 'forfeited';
-    /** Given back: to the wallet, or by Mobile Money (refunded_to). */
+    /** Decided: given back, to the wallet or by Mobile Money (refunded_to). */
     public const REFUNDED = 'refunded';
     /** Not paid in time; the trip was cancelled, nothing moved. */
     public const EXPIRED = 'expired';
@@ -31,7 +33,7 @@ class TripDeposit extends Model
     protected $fillable = [
         'trip_request_id', 'customer_id', 'driver_id', 'zone_id', 'vehicle_category_id', 'amount', 'status',
         'payment_method', 'payment_request_id', 'due_at', 'paid_at', 'settled_at', 'applied_amount',
-        'driver_share', 'admin_share', 'refunded_amount', 'refunded_to', 'minimum_added', 'note', 'kind', 'booking_fee',
+        'driver_share', 'admin_share', 'refunded_amount', 'refunded_to', 'minimum_added', 'driver_km_paid', 'note', 'kind', 'booking_fee',
     ];
 
     /** The small booking deposit. */
@@ -52,6 +54,7 @@ class TripDeposit extends Model
         'refunded_amount' => 'float',
         'minimum_added' => 'float',
         'booking_fee' => 'float',
+        'driver_km_paid' => 'float',
         'due_at' => 'datetime',
         'paid_at' => 'datetime',
         'settled_at' => 'datetime',

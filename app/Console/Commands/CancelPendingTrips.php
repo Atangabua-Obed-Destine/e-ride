@@ -42,8 +42,8 @@ class CancelPendingTrips extends Command
                     }
                     $trip->tripStatus()->update([CANCELLED => now()]);
                     // A deposit paid before the first driver cancelled, and no other was found: it is
-                    // given back, and its own message says so.
-                    $moneyBack = app(TripDepositService::class)->onTripCancelled($trip->id, 'no_driver', PENDING)?->status === \Modules\TripManagement\Entities\TripDeposit::REFUNDED;
+                    // held, and its own message says how to ask for it.
+                    $held = app(TripDepositService::class)->onTripCancelled($trip->id, 'no_driver', PENDING)?->status === \Modules\TripManagement\Entities\TripDeposit::HELD;
                     if ($at = $trip->coordinate?->pickup_coordinates) {
                         DemandGaps::note(DemandGaps::NO_DRIVER, $at->latitude, $at->longitude, $trip->is_move ? 'move' : ($trip->type == PARCEL ? 'parcel' : 'ride'), (string)$trip->customer_id, null, null, $trip);
                     }
@@ -53,7 +53,7 @@ class CancelPendingTrips extends Command
                     // (StoreOrderService::syncFromTrip). Its customer is not told "cancelled",
                     // only the drivers who were offered it.
                     $storeTrip = \Modules\StoreManagement\Entities\StoreOrder::where('trip_request_id', $trip->id)->exists();
-                    $storeTrip || $moneyBack || sendDeviceNotification(fcm_token: $trip->customer->fcm_token,
+                    $storeTrip || $held || sendDeviceNotification(fcm_token: $trip->customer->fcm_token,
                         title: translate(key: $trip->type == PARCEL ? 'No driver took your parcel' : 'No driver took your ride', locale: $trip->customer?->current_language_key),
                         description: translate(key: $trip->type == PARCEL ? 'You have not been charged. Please try again in a few minutes.' : 'You have not been charged. Ask again, or choose another vehicle.', locale: $trip->customer?->current_language_key),
                         status: 1,

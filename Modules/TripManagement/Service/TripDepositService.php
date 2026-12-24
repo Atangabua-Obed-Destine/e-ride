@@ -21,6 +21,7 @@ use Modules\Gateways\Services\FapshiPayments;
 use Modules\Gateways\Traits\Payment;
 use Modules\StoreManagement\Entities\StoreOrder;
 use Modules\TransactionManagement\Entities\Transaction;
+use Modules\TripManagement\Entities\DepositCase;
 use Modules\TripManagement\Entities\MoneyBack;
 use Modules\TripManagement\Entities\TripDeposit;
 use Modules\TripManagement\Entities\TripRequest;
@@ -42,9 +43,9 @@ use Throwable;
  *
  * The deposit is always the deposit (E-Ride, 2026-12-24): it counts toward the fare and is the
  * least a ride costs, so nothing of it is left over (raiseToDeposit). When the driver cancels it
- * stays on the booking and goes to the next driver (carryOver); it goes back only when the
- * customer got no ride and it was not their doing. An upfront payment (kind full) is the fare
- * itself: only E-Ride's booking fee may be kept.
+ * stays on the booking and goes to the next driver (carryOver). When there is no ride in the end,
+ * E-Ride holds it (hold) and staff decide: nothing goes back, nor to the driver, by itself.
+ * An upfront payment (kind full) is the fare itself, and follows the same rule.
  *
  * Money:
  *  - Paying moves nothing into the admin ledger: E-Ride just holds it.
@@ -54,11 +55,10 @@ use Throwable;
  *    charges the fare minus the deposit, and the normal digital ledger books
  *    the whole fare. Cash: the driver collects the fare minus the deposit, and
  *    the deposit is moved to what E-Ride owes the driver.
- *  - Customer cancels late: forfeited, split between the driver (receivable)
- *    and E-Ride (commission) by the admin's share setting.
- *  - No ride (no driver found, E-Ride cancels, a free cancel): given back (giveBack), to the
- *    wallet where the admin offers it, else by Mobile Money (MoneyBack, sent by staff).
- *  - A MoMo payment that lands after the deposit closed is given back the same way.
+ *  - No ride, whoever cancelled: held, with a case (DepositCases). The customer asks for it in the
+ *    app; staff decide how much goes back to the customer (giveBack: the wallet where the admin
+ *    offers it, else Mobile Money, sent by staff), to the driver (receivable) and to E-Ride.
+ *  - A MoMo payment that lands after the deposit closed, or twice, is a case of its own.
  */
 class TripDepositService
 {
@@ -229,7 +229,7 @@ class TripDepositService
         $existing = TripDeposit::where('trip_request_id', $trip->id)->first();
         if ($existing) {
             if (!$existing->driver_id && $trip->driver_id) {
-                $existing->update(['driver_id' => $trip->driver_id]);
+                $existing->update(['driver_id' => $trip->driver_id, 'driver_km_paid' => $existing->isPaid() ? app(DepositCases::class)->driverKm($trip) : null]);
             }
             return $existing;
         }
@@ -286,8 +286,18 @@ class TripDepositService
         $this->push($trip->customer, $trip, 'deposit_due',
             'Confirm your scheduled ride',
             'Pay the {amount} deposit within {minutes} min to keep your driver for the ride at {time}. It counts toward your fare.',
-            ['amount' => getCurrencyFormat($deposit->amount), 'minutes' => $minutes, 'time' => Carbon::parse($trip->scheduled_at)->format('H:i')]);
+            ['amount' => getCurrencyFormat($deposit->amount), 'minutes' => $minutes, 'time' => Carbon::parse($trip->scheduled_at)->format('H:i')], $this->ring($trip, $deposit));
         return $deposit;
+    }
+
+    /** Extra push fields that make the customer's phone ring to pay, until when, and the button. */
+    public function ring(TripRequest $trip, TripDeposit $deposit): array
+    {
+        return [
+            'ring' => 'deposit',
+            'ring_until' => (string)$deposit->due_at?->toIso8601String(),
+            'button' => translate(key: 'Pay now', locale: $trip->customer?->current_language_key),
+        ];
     }
 
     /** The "driver found" push, asking for the deposit. [title, body] in the customer's language. */
@@ -431,7 +441,8 @@ class TripDepositService
             // The same payment reported twice: already applied.
             if ($deposit->payment_request_id === $paymentRequest->id
                 || Transaction::where('attribute', 'trip_deposit_late_payment')->where('trx_ref_id', $paymentRequest->id)->exists()
-                || MoneyBack::where('payment_request_id', $paymentRequest->id)->exists()) {
+                || MoneyBack::where('payment_request_id', $paymentRequest->id)->exists()
+                || DepositCase::where('payment_request_id', $paymentRequest->id)->exists()) {
                 return;
             }
             if ($deposit->status === TripDeposit::AWAITING) {
@@ -439,11 +450,9 @@ class TripDepositService
                 $this->markPaid($deposit, $paymentRequest->payment_method);
                 return;
             }
-            // Paid after the deposit expired or the trip was cancelled, or paid
-            // twice: the money is given back, never lost.
-            $to = $this->giveBack($deposit, (float)$paymentRequest->payment_amount, 'Paid after the trip was closed',
-                'Late or duplicate booking deposit payment added to customer wallet', 'trip_deposit_late_payment', $paymentRequest->id);
-            DB::afterCommit(fn() => $this->pushCustomer($deposit, 'late_payment', $to, (float)$paymentRequest->payment_amount));
+            // Paid after the deposit expired or the trip was cancelled, or paid twice: held, never lost.
+            // The customer is told, and asks for it in the app.
+            app(DepositCases::class)->open($deposit, DepositCase::LATE_PAYMENT, null, (float)$paymentRequest->payment_amount, $paymentRequest->id);
         });
     }
 
@@ -472,6 +481,8 @@ class TripDepositService
         $deposit->status = TripDeposit::PAID;
         $deposit->payment_method = $method;
         $deposit->paid_at = now();
+        // Kept, to see later whether the driver came closer.
+        $deposit->driver_km_paid = app(DepositCases::class)->driverKm(TripRequest::with('coordinate')->find($deposit->trip_request_id));
         $deposit->save();
         DB::afterCommit(function () use ($deposit) {
             $trip = TripRequest::with(['driver', 'customer'])->find($deposit->trip_request_id);
@@ -533,8 +544,8 @@ class TripDepositService
     // ---------------------------------------------------------------- cancel
 
     /**
-     * Whether a customer cancel would be free now, and why. The apps show
-     * this before the customer confirms.
+     * Whether something speaks for the customer if they cancel now, and what. The deposit is held
+     * either way: the app says so before they confirm, and staff see it when they decide.
      *
      * @return array{free: bool, reason: ?string, free_until: ?Carbon}
      */
@@ -631,35 +642,24 @@ class TripDepositService
                 return $deposit;
             }
             if ($by === 'no_driver') {
-                return $this->refund($deposit, 'No driver accepted the ride', 'refunded_no_driver');
+                return $this->hold($deposit, DepositCase::NO_DRIVER);
             }
             if ($by !== 'customer') {
-                return $this->refund($deposit, $by === 'driver' ? 'Driver cancelled after the deposit was paid' : 'Cancelled by E-Ride', 'refunded_driver_cancelled');
+                return $this->hold($deposit, $by === 'driver' ? DepositCase::DRIVER_CANCELLED : DepositCase::ERIDE_CANCELLED);
             }
             $terms = match (true) {
                 $forceFree => ['free' => true, 'reason' => 'identity_mismatch'],
                 $previousStatus === PENDING => ['free' => true, 'reason' => 'no_driver_yet'],
                 default => $this->cancelTerms($deposit),
             };
-            if ($terms['free']) {
-                return $this->refund($deposit, match ($terms['reason']) {
-                    'driver_late' => 'Customer cancelled: driver late',
-                    'area_paused' => 'Customer cancelled: trip to or from an area paused for safety',
-                    'no_driver_yet' => 'Customer cancelled before a driver took it',
-                    'before_pickup' => 'Customer cancelled the scheduled ride in good time',
-                    'identity_mismatch' => 'Customer cancelled: driver or vehicle did not match',
-                    default => 'Customer cancelled within the free window',
-                }, 'refunded_free_cancel');
-            }
-            // Paid upfront: only E-Ride's booking fee is kept, the fare comes back.
-            return $deposit->isFull() ? $this->forfeitFee($deposit) : $this->forfeit($deposit);
+            return $this->hold($deposit, DepositCase::CUSTOMER_CANCELLED, $terms['free'] ? $terms['reason'] : null);
         });
     }
 
     /**
      * A driver dropped a ride or parcel whose deposit was paid, and E-Ride offers it to
      * others: the paid deposit moves to the new trip, so the customer pays nothing
-     * again. False when there is nothing to move (the caller then refunds as usual).
+     * again. False when there is nothing to move (the caller then has it held).
      */
     public function carryOver(string $oldTripId, TripRequest $newTrip): bool
     {
@@ -685,7 +685,7 @@ class TripDepositService
      * admin offers it; otherwise by Mobile Money, on the list of what E-Ride has to send. A wallet
      * nobody can use is no way to give money back. Returns where it went: wallet or momo.
      */
-    protected function giveBack(TripDeposit $deposit, float $amount, string $why, string $label, string $attribute = 'trip_deposit_refund', ?string $paymentRequestId = null): string
+    protected function giveBack(TripDeposit $deposit, float $amount, string $why, string $label, string $attribute = 'trip_deposit_refund', ?string $paymentRequestId = null, ?string $phone = null): string
     {
         if ($deposit->payment_method === 'wallet' && !$paymentRequestId || PaymentWays::wallet()) {
             $this->creditWallet($deposit->customer_id, $amount, $deposit->trip_request_id, $attribute, $label, $paymentRequestId);
@@ -698,8 +698,8 @@ class TripDepositService
             'customer_id' => $deposit->customer_id,
             'payment_request_id' => $paymentRequestId,
             'amount' => $amount,
-            // Fapshi does not say which number paid: the account's, which the customer may change.
-            'phone' => $customer?->phone,
+            // Fapshi does not say which number paid: the one the customer gave, else the account's.
+            'phone' => $phone ?: $customer?->phone,
             'name' => trim($customer?->first_name . ' ' . $customer?->last_name) ?: null,
             'why' => $why,
             'status' => MoneyBack::PENDING,
@@ -720,38 +720,47 @@ class TripDepositService
         return (bool)$done;
     }
 
-    protected function refund(TripDeposit $deposit, string $note, string $pushEvent): TripDeposit
+    /** The ride does not take place: E-Ride holds the deposit until staff decide. */
+    protected function hold(TripDeposit $deposit, string $situation, ?string $hint = null): TripDeposit
     {
-        $deposit->refunded_to = $this->giveBack($deposit, $deposit->amount, $note, 'Booking deposit refunded to customer wallet');
-        $deposit->status = TripDeposit::REFUNDED;
-        $deposit->refunded_amount = $deposit->amount;
-        $deposit->settled_at = now();
-        $deposit->note = $note;
+        $deposit->status = TripDeposit::HELD;
+        $deposit->note = DepositCase::SITUATIONS[$situation];
         $deposit->save();
-        DB::afterCommit(fn() => $this->pushCustomer($deposit, $pushEvent));
+        app(DepositCases::class)->open($deposit, $situation, $hint);
         return $deposit;
     }
 
-    /** A late customer cancel of a ride paid upfront: E-Ride keeps its booking fee, the rest comes back. */
-    protected function forfeitFee(TripDeposit $deposit): TripDeposit
+    /**
+     * What staff decided about a case, moved: back to the customer, to the driver (receivable), and
+     * the rest E-Ride's own. In the caller's transaction, once.
+     */
+    public function settleCase(DepositCase $case): void
     {
-        $fee = $this->feePart($deposit);
-        $back = round($deposit->amount - $fee, 2);
-        if ($back > 0) {
-            $deposit->refunded_to = $this->giveBack($deposit, $back, 'Customer cancelled: booking fee kept', 'Upfront payment refunded to customer wallet, booking fee kept');
+        $deposit = TripDeposit::whereKey($case->deposit_id)->lockForUpdate()->firstOrFail();
+        $late = (bool)$case->payment_request_id;
+        if (!$late && $deposit->status !== TripDeposit::HELD) {
+            throw ValidationException::withMessages(['case' => translate('This deposit was already decided.')]);
         }
-        if ($fee > 0) {
-            $this->bookFee($deposit, $fee);
+        $to = null;
+        if ($case->to_customer > 0) {
+            $to = $late
+                ? $this->giveBack($deposit, $case->to_customer, DepositCase::SITUATIONS[$case->situation], 'Late or duplicate booking deposit payment added to customer wallet', 'trip_deposit_late_payment', $case->payment_request_id, $case->phone)
+                : $this->giveBack($deposit, $case->to_customer, DepositCase::SITUATIONS[$case->situation], 'Booking deposit refunded to customer wallet', phone: $case->phone);
         }
-        $deposit->status = TripDeposit::FORFEITED;
-        $deposit->driver_share = 0;
-        $deposit->admin_share = $fee;
-        $deposit->refunded_amount = $back;
+        $this->payDriver($deposit, $case->to_driver);
+        $fee = $late ? 0.0 : min($case->to_eride, $this->feePart($deposit));
+        $fee > 0 && $this->bookFee($deposit, $fee);
+        $this->keep($deposit, round($case->to_eride - $fee, 2));
+        if ($late) {
+            return;
+        }
+        $deposit->status = $case->to_customer + 0.009 >= $deposit->amount ? TripDeposit::REFUNDED : TripDeposit::FORFEITED;
+        $deposit->refunded_to = $to;
+        $deposit->refunded_amount = $case->to_customer;
+        $deposit->driver_share = $case->to_driver;
+        $deposit->admin_share = $case->to_eride;
         $deposit->settled_at = now();
-        $deposit->note = 'Customer cancelled after the free window: booking fee kept';
         $deposit->save();
-        DB::afterCommit(fn() => $this->pushCustomer($deposit, 'forfeited_fee'));
-        return $deposit;
     }
 
     /** E-Ride's booking fee, kept (the trip was paid, or cancelled late). Never the driver's. */
@@ -772,78 +781,58 @@ class TripDepositService
         ]);
     }
 
-    /** A late customer cancel: the driver and E-Ride share the deposit. */
-    protected function forfeit(TripDeposit $deposit, string $note = 'Customer cancelled after the free window'): TripDeposit
+    /** The driver's part of a held deposit: owed to them, like any earning. */
+    protected function payDriver(TripDeposit $deposit, float $amount): void
     {
-        $isMove = (bool)TripRequest::whereKey($deposit->trip_request_id)->value('is_move');
-        $adminShare = round($deposit->amount * DepositSettings::forTrip($deposit->trip_request_id)['admin_share_percent'] / 100, 2);
-        $driverShare = round($deposit->amount - $adminShare, 2);
+        if ($amount <= 0 || !$deposit->driver_id) {
+            return;
+        }
+        $driverAccount = $this->lockedAccount($deposit->driver_id);
+        $driverAccount->receivable_balance += $amount;
+        $driverAccount->save();
+        Transaction::create([
+            'attribute' => 'deposit_compensation',
+            'attribute_id' => $deposit->trip_request_id,
+            'credit' => $amount,
+            'balance' => $driverAccount->receivable_balance,
+            'user_id' => $deposit->driver_id,
+            'account' => 'receivable_balance',
+            'trx_type' => 'Customer cancelled: deposit compensation added to driver receivable balance',
+        ]);
         $adminId = $this->adminUserId();
-
-        if ($driverShare > 0 && $deposit->driver_id) {
-            $driverAccount = $this->lockedAccount($deposit->driver_id);
-            $driverAccount->receivable_balance += $driverShare;
-            $driverAccount->save();
-            Transaction::create([
-                'attribute' => 'deposit_compensation',
-                'attribute_id' => $deposit->trip_request_id,
-                'credit' => $driverShare,
-                'balance' => $driverAccount->receivable_balance,
-                'user_id' => $deposit->driver_id,
-                'account' => 'receivable_balance',
-                'trx_type' => 'Customer cancelled: deposit compensation added to driver receivable balance',
-            ]);
-        }
         $adminAccount = $this->lockedAccount($adminId);
-        if ($driverShare > 0 && $deposit->driver_id) {
-            $adminAccount->payable_balance += $driverShare;
-            Transaction::create([
-                'attribute' => 'deposit_compensation',
-                'attribute_id' => $deposit->trip_request_id,
-                'credit' => $driverShare,
-                'balance' => $adminAccount->payable_balance,
-                'user_id' => $adminId,
-                'account' => 'payable_balance',
-                'trx_type' => 'Deposit compensation owed to the driver added to admin payable balance',
-            ]);
-        } else {
-            // No driver to pay: E-Ride keeps it all.
-            $adminShare = $deposit->amount;
-            $driverShare = 0;
-        }
-        if ($adminShare > 0) {
-            $adminAccount->received_balance += $adminShare;
-            Transaction::create([
-                'attribute' => 'deposit_commission',
-                'attribute_id' => $deposit->trip_request_id,
-                'credit' => $adminShare,
-                'balance' => $adminAccount->received_balance,
-                'user_id' => $adminId,
-                'account' => 'received_balance',
-                'trx_type' => 'Forfeited booking deposit share added to admin received balance',
-            ]);
-        }
+        $adminAccount->payable_balance += $amount;
         $adminAccount->save();
+        Transaction::create([
+            'attribute' => 'deposit_compensation',
+            'attribute_id' => $deposit->trip_request_id,
+            'credit' => $amount,
+            'balance' => $adminAccount->payable_balance,
+            'user_id' => $adminId,
+            'account' => 'payable_balance',
+            'trx_type' => 'Deposit compensation owed to the driver added to admin payable balance',
+        ]);
+    }
 
-        $deposit->status = TripDeposit::FORFEITED;
-        $deposit->driver_share = $driverShare;
-        $deposit->admin_share = $adminShare;
-        $deposit->settled_at = now();
-        $deposit->note = $note;
-        $deposit->save();
-
-        DB::afterCommit(function () use ($deposit, $driverShare, $isMove) {
-            $trip = TripRequest::find($deposit->trip_request_id);
-            $driver = $deposit->driver_id ? User::find($deposit->driver_id) : null;
-            if ($trip && $driver && $driverShare > 0) {
-                $this->push($driver, $trip, 'deposit_compensation',
-                    'You earned {amount} for this cancellation',
-                    'The customer cancelled after paying the deposit. {amount} was added to your wallet.',
-                    ['amount' => getCurrencyFormat($driverShare)]);
-            }
-            $this->pushCustomer($deposit, $isMove ? 'forfeited_move' : 'forfeited');
-        });
-        return $deposit;
+    /** The part of a held deposit that is E-Ride's own. */
+    protected function keep(TripDeposit $deposit, float $amount): void
+    {
+        if ($amount <= 0) {
+            return;
+        }
+        $adminId = $this->adminUserId();
+        $adminAccount = $this->lockedAccount($adminId);
+        $adminAccount->received_balance += $amount;
+        $adminAccount->save();
+        Transaction::create([
+            'attribute' => 'deposit_commission',
+            'attribute_id' => $deposit->trip_request_id,
+            'credit' => $amount,
+            'balance' => $adminAccount->received_balance,
+            'user_id' => $adminId,
+            'account' => 'received_balance',
+            'trx_type' => 'Forfeited booking deposit share added to admin received balance',
+        ]);
     }
 
     // ------------------------------------------------------------------ move
@@ -885,9 +874,8 @@ class TripDepositService
 
     /**
      * "We couldn't agree": customer and driver met at the pickup but did not
-     * agree on the price. Treated as a customer cancel after the driver
-     * arrived: the trip is cancelled, the driver released and the deposit
-     * forfeited with the move share. $by: customer or driver.
+     * agree on the price: the trip is cancelled, the driver released and the
+     * booking fee held for staff to decide. $by: customer or driver.
      */
     public function noAgreement(TripRequest $trip, string $by): void
     {
@@ -920,7 +908,7 @@ class TripDepositService
                     'trip_type' => RIDE_REQUEST,
                 ]);
             }
-            $this->forfeit($deposit, 'No agreement on the price (' . $by . ')');
+            $this->hold($deposit, DepositCase::NO_AGREEMENT);
             return $driverId;
         });
 
@@ -1293,11 +1281,14 @@ class TripDepositService
             // Where a refund went, or would go now: wallet or momo; and how far it is.
             'back_to' => $deposit->refunded_to ?: ($deposit->payment_method === 'wallet' || PaymentWays::wallet() ? 'wallet' : 'momo'),
             ...$this->presentBack($deposit),
+            // The ride did not take place: what the customer can ask, and what E-Ride answered.
+            'case' => auth('api')->id() === $deposit->customer_id ? app(DepositCases::class)->present(app(DepositCases::class)->latest($deposit->id)) : null,
             // The least this ride costs, and how much that added to the fare.
             'is_minimum' => !$deposit->isFull() && !($trip?->is_move ?? false),
             'minimum_added' => round((float)$deposit->minimum_added, 2),
             'driver_share' => round($deposit->driver_share, 2),
-            'cancel_is_free' => $terms['free'],
+            // Cancelling now costs nothing only while it is not paid; paid, it is held and E-Ride decides.
+            'cancel_is_free' => $deposit->status === TripDeposit::AWAITING,
             'cancel_free_reason' => $terms['reason'],
             'free_cancel_until' => $terms['free_until']?->toIso8601String(),
             'server_time' => now()->toIso8601String(),
@@ -1351,72 +1342,13 @@ class TripDepositService
         ]);
     }
 
-    /** $to and $sum: where a late payment went back, and how much. */
-    protected function pushCustomer(TripDeposit $deposit, string $event, ?string $to = null, ?float $sum = null): void
+    /** A push about a deposit, for DepositCases. $said: the staff's own words, added as they are. */
+    public function tell(?User $user, TripRequest $trip, string $action, string $title, string $body, array $replace = [], array $extra = [], string $said = ''): void
     {
-        $trip = TripRequest::with('customer')->find($deposit->trip_request_id);
-        if (!$trip) {
-            return;
-        }
-        $amount = ['amount' => getCurrencyFormat($sum ?? ($event === 'forfeited' ? $deposit->amount : ($deposit->refunded_amount ?: $deposit->amount)))];
-        if (($to ?? $deposit->refunded_to) === 'momo') {
-            $this->pushSendingBack($deposit, $trip, $event, $amount);
-            return;
-        }
-        if ($deposit->isFull()) {
-            // The whole price was paid upfront.
-            match ($event) {
-                'refunded_driver_cancelled' => $this->push($trip->customer, $trip, 'deposit_refunded',
-                    'Your driver cancelled',
-                    'The {amount} you paid is back in your E-Ride wallet. You can book again, or report the driver from the trip details.', $amount),
-                'refunded_no_driver' => $this->push($trip->customer, $trip, 'deposit_refunded',
-                    'No driver for your scheduled ride',
-                    'No driver could take your ride, so it was cancelled. The {amount} you paid is back in your E-Ride wallet.', $amount),
-                'refunded_free_cancel' => $this->push($trip->customer, $trip, 'deposit_refunded',
-                    'Payment refunded', 'The {amount} you paid is back in your E-Ride wallet.', $amount),
-                'forfeited_fee' => $this->push($trip->customer, $trip, 'deposit_forfeited',
-                    'Trip cancelled', 'You cancelled after paying, so E-Ride kept the {fee} booking fee. {amount} is back in your E-Ride wallet.',
-                    $amount + ['fee' => getCurrencyFormat($deposit->admin_share)]),
-                'late_payment' => $this->push($trip->customer, $trip, 'deposit_refunded',
-                    'Payment added to your wallet', 'Your payment arrived after the trip closed, so it was added to your E-Ride wallet.'),
-                default => null,
-            };
-            return;
-        }
-        match ($event) {
-            'refunded_driver_cancelled' => $this->push($trip->customer, $trip, 'deposit_refunded',
-                'Your driver cancelled',
-                'Your {amount} deposit is back in your E-Ride wallet. You can book again, or report the driver from the trip details.', $amount),
-            'refunded_no_driver' => $this->push($trip->customer, $trip, 'deposit_refunded',
-                'No driver for your scheduled ride',
-                'No driver could take your ride, so it was cancelled. Your {amount} deposit is back in your E-Ride wallet.', $amount),
-            'refunded_free_cancel' => $this->push($trip->customer, $trip, 'deposit_refunded',
-                'Deposit refunded', 'Your {amount} deposit is back in your E-Ride wallet.', $amount),
-            'forfeited' => $this->push($trip->customer, $trip, 'deposit_forfeited',
-                'Trip cancelled', 'You cancelled after confirming, so the {amount} deposit went to your driver.', $amount),
-            'forfeited_move' => $this->push($trip->customer, $trip, 'deposit_forfeited',
-                'Move cancelled', 'The move was cancelled after the driver came, so the {amount} booking fee is not refunded.', $amount),
-            'late_payment' => $this->push($trip->customer, $trip, 'deposit_refunded',
-                'Payment added to your wallet', 'Your deposit payment arrived after the trip closed, so it was added to your E-Ride wallet.'),
-            default => null,
-        };
+        $this->push($user, $trip, $action, $title, $body, $replace, $extra, $said);
     }
 
-    /** The same news when the money goes back by Mobile Money. */
-    protected function pushSendingBack(TripDeposit $deposit, TripRequest $trip, string $event, array $amount): void
-    {
-        [$title, $body] = match ($event) {
-            'refunded_driver_cancelled' => ['Your driver cancelled', 'We are sending your {amount} back by Mobile Money. You can book again, or report the driver from the trip details.'],
-            'refunded_no_driver' => ['No driver for your ride', 'No driver could take your ride, so it was cancelled. We are sending your {amount} back by Mobile Money.'],
-            'forfeited_fee' => ['Trip cancelled', 'You cancelled after paying, so E-Ride kept the {fee} booking fee. We are sending {amount} back by Mobile Money.'],
-            'late_payment' => ['We are sending your money back', 'Your payment of {amount} arrived after the trip closed. We are sending it back by Mobile Money.'],
-            default => ['We are sending your money back', 'We are sending your {amount} back by Mobile Money.'],
-        };
-        $this->push($trip->customer, $trip, $event === 'forfeited_fee' ? 'deposit_forfeited' : 'deposit_refunded', $title, $body,
-            $amount + ['fee' => getCurrencyFormat($deposit->admin_share)]);
-    }
-
-    protected function push(?User $user, TripRequest $trip, string $action, string $title, string $body, array $replace = [], array $extra = []): void
+    protected function push(?User $user, TripRequest $trip, string $action, string $title, string $body, array $replace = [], array $extra = [], string $said = ''): void
     {
         if (!$user?->fcm_token) {
             return;
@@ -1426,7 +1358,7 @@ class TripDepositService
             sendDeviceNotification(
                 fcm_token: $user->fcm_token,
                 title: translate(key: $title, replace: $replace, locale: $locale),
-                description: translate(key: $body, replace: $replace, locale: $locale),
+                description: translate(key: $body, replace: $replace, locale: $locale) . $said,
                 status: 1,
                 ride_request_id: $trip->id,
                 type: $trip->type,

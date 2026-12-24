@@ -1164,7 +1164,9 @@ class TripRequestController extends Controller
             type: $trip->type,
             notification_type: $trip->type == RIDE_REQUEST ? 'trip' : 'parcel',
             action: $push['action'],
-            user_id: $trip->customer->id
+            user_id: $trip->customer->id,
+            // The customer has a few minutes to pay: their phone rings like a call.
+            notificationData: $deposit?->isAwaiting() ? ['extra' => app(TripDepositService::class)->ring($trip, $deposit)] : []
         );
         $this->tripRequestService->sendDriverIdentityVerificationPush($trip);
         // The driver hears of a pause or a fresh danger report at the pickup or destination.

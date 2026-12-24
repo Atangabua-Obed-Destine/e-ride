@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\TripManagement\Entities\MoneyBack;
 use Modules\TripManagement\Entities\TripDeposit;
 use Modules\TripManagement\Entities\TripRequest;
+use Modules\TripManagement\Service\DepositCases;
 use Modules\TripManagement\Service\TripDepositService;
 use Throwable;
 
@@ -68,6 +69,31 @@ class TripDepositController extends Controller
         // Only while it is still waiting: the number staff read must be the one the money goes to.
         $changed = MoneyBack::whereKey($back->id)->where('status', MoneyBack::PENDING)->update(['phone' => $phone]);
         return response()->json(responseFormatter($changed ? DEFAULT_UPDATE_200 : DEFAULT_400, ['phone' => $phone]), $changed ? 200 : 403);
+    }
+
+    /** The ride did not take place: the customer asks for the deposit, and E-Ride decides. */
+    public function askBack(Request $request, string $tripId, DepositCases $cases): JsonResponse
+    {
+        $data = $request->validate([
+            'reason' => 'required|string|max:40',
+            'comment' => 'nullable|string|max:500',
+            'phone' => ['nullable', 'string', 'max:20', 'regex:/^(\+?237)?6[0-9 ]{8,12}$/'],
+        ]);
+        $phone = empty($data['phone']) ? null : '+237' . substr(preg_replace('/\D/', '', $data['phone']), -9);
+        $trip = $this->ownTrip($tripId);
+        $case = $trip?->deposit ? $cases->latest($trip->deposit->id) : null;
+        if (!$case) {
+            return response()->json(responseFormatter(TRIP_REQUEST_404), 403);
+        }
+        try {
+            $cases->ask($case, $data['reason'], $data['comment'] ?? null, $phone);
+        } catch (ValidationException $e) {
+            return $this->problem($e);
+        }
+        return response()->json(responseFormatter(DEFAULT_200, [
+            'trip_id' => $trip->id,
+            'deposit' => $this->deposits->present($trip->deposit->fresh(), $trip),
+        ]));
     }
 
     /** A link for the app's payment webview, for a gateway (MoMo through Fapshi). */

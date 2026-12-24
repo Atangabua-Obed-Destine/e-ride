@@ -2,7 +2,8 @@
 /*
  * The deposit is always the deposit: it is the least a ride costs (shown before booking, and at the
  * end), it stays on the booking and goes to the next driver when the driver cancels (rides and
- * parcels), and money goes back, by Mobile Money, only when the customer got no ride.
+ * parcels). No ride in the end: E-Ride holds it, the customer asks for it, staff decide, and nothing
+ * goes back, nor to the driver, by itself.
  * Through the real app requests, wallet switched off as on production. Rolled back.
  *   php tests/Rides/deposit_rule_test.php
  */
@@ -16,9 +17,11 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 use Modules\Gateways\Entities\PaymentRequest;
+use Modules\TripManagement\Entities\DepositCase;
 use Modules\TripManagement\Entities\MoneyBack;
 use Modules\TripManagement\Entities\TripDeposit;
 use Modules\TripManagement\Entities\TripRequest;
+use Modules\TripManagement\Service\DepositCases;
 use Modules\TripManagement\Service\TripDepositService;
 use Modules\UserManagement\Entities\UserAccount;
 
@@ -89,6 +92,11 @@ run(function () {
         return $rows->map(fn($r) => $r->title . ' | ' . $r->description)->all();
     };
     $of = fn(TripRequest $t) => TripDeposit::where('trip_request_id', $t->id)->first();
+    $todo = function (string $key) {
+        Illuminate\Support\Facades\Cache::flush(); // counted once a minute, and once per request
+        (new ReflectionProperty(Modules\AdminModule\Lib\BusinessPulse::class, 'memo'))->setValue(null, []);
+        return Modules\AdminModule\Lib\BusinessPulse::attentionCount($key);
+    };
 
     /* ---------------------------------------------------------------- the least a ride costs */
     [$code, $b] = $estimate();
@@ -144,37 +152,75 @@ run(function () {
     $terms = $deposits->cancelTerms($d->fresh(), $next->fresh(['time', 'coordinate', 'tripStatus']));
     check('an old deposit does not make the new driver late', $terms['free'] === false, $terms);
 
-    /* ---------------------------------------------------------------- nobody else: money back by Mobile Money */
+    /* ---------------------------------------------------------------- nobody else: E-Ride holds it, the customer asks */
     $driverCancels($next, $second);
     $last = TripRequest::where('customer_id', $rider->id)->where('current_status', PENDING)->latest()->first();
     check('a second driver cancels: again offered, deposit and all', $last && $of($last)?->status === TripDeposit::PAID);
     [, $b] = api('GET', '/api/customer/ride/deposit/' . $last->id, [], $rider);
-    check('while looking, cancelling is free', $b['data']['deposit']['cancel_is_free'] === true && $b['data']['deposit']['cancel_free_reason'] === 'no_driver_yet' && $b['data']['deposit']['back_to'] === 'momo', $b['data']['deposit']);
+    check('while looking: cancelling is not "free", but it is known that no driver has it', $b['data']['deposit']['cancel_is_free'] === false && $b['data']['deposit']['cancel_free_reason'] === 'no_driver_yet' && $b['data']['deposit']['back_to'] === 'momo' && $b['data']['deposit']['case'] === null, $b['data']['deposit']);
     DB::table('trip_requests')->where('id', $last->id)->update(['updated_at' => now()->subHours(1)]);
     $told();
     Artisan::call('trip-request:cancel');
     $pushes = $told();
     $d = $of($last);
-    $back = MoneyBack::where('trip_request_id', $last->id)->first();
-    check('no driver in time: cancelled, and the deposit is to be sent back', $last->fresh()->current_status === CANCELLED && $d->status === TripDeposit::REFUNDED && $d->refunded_to === 'momo' && $back && $back->amount == 500 && $back->status === 'pending' && $back->phone === $rider->phone, [$d->toArray(), $back?->toArray()]);
-    check('not into a wallet nobody can use', $wallet($rider) == 0);
-    check('one message, saying so', count($pushes) === 1 && str_contains($pushes[0], 'back by Mobile Money'), $pushes);
+    $case = DepositCase::where('deposit_id', $d->id)->first();
+    check('no driver in time: cancelled, the deposit held, nothing sent', $last->fresh()->current_status === CANCELLED && $d->status === TripDeposit::HELD && $case?->situation === 'no_driver' && $case->status === 'open' && $case->asked_at === null && MoneyBack::count() === 0 && $wallet($rider) == 0, [$d->toArray(), $case?->toArray()]);
+    check('one message, saying how to ask for it', count($pushes) === 1 && str_contains($pushes[0], 'ask for your') && !str_contains($pushes[0], 'sending'), $pushes);
+    check('staff will know who had it before', ($case->facts['before']['driver_id'] ?? null) === $second->id && isset($case->facts['paid_at'], $case->facts['closed_at']), $case->facts);
     Artisan::call('trip-request:cancel');
-    check('once only', MoneyBack::count() === 1);
+    check('once only', DepositCase::count() === 1);
+    check('nobody has to look yet', $todo('deposit_cases') === 0);
+    $askFor = fn(TripRequest $t, array $data, $as) => api('POST', '/api/customer/ride/deposit/' . $t->id . '/ask-back', $data, $as);
+    [, $b] = api('GET', '/api/customer/ride/deposit/' . $last->id, [], $rider);
+    $c = $b['data']['deposit']['case'] ?? [];
+    check('the app can offer to ask, with the reasons', $b['data']['deposit']['status'] === 'held' && ($c['can_ask'] ?? null) === true && ($c['reasons'][0]['key'] ?? '') === 'no_ride' && ($c['reasons'][0]['label'] ?? '') !== '', $c);
+    [, $b] = api('GET', '/api/customer/ride/deposit/' . $last->id, [], $rider, ['X-Localization' => 'fr']);
+    check('in French too', ($b['data']['deposit']['case']['reasons'][0]['label'] ?? '') === "J'ai payé et je n'ai pas eu de course", $b['data']['deposit']['case']['reasons'] ?? $b);
+    check('not somebody else', $askFor($last, ['reason' => 'no_ride'], person('Thief'))[0] === 403);
+    check('a reason that does not fit is refused', $askFor($last, ['reason' => 'driver_late'], $rider)[0] === 403 && $case->fresh()->asked_at === null);
+    check('"something else" needs words', $askFor($last, ['reason' => 'other'], $rider)[0] === 403);
+    check('a wrong number is refused', $askFor($last, ['reason' => 'no_ride', 'phone' => '12'], $rider)[0] !== 200 && $case->fresh()->asked_at === null);
+    [$code, $b] = $askFor($last, ['reason' => 'no_ride', 'comment' => 'I waited at the gate', 'phone' => '677 00 00 09'], $rider);
+    $case->refresh();
+    check('asked: kept, with the number', $code === 200 && $case->asked_at && $case->reason === 'no_ride' && $case->phone === '+237677000009' && $b['data']['deposit']['case']['can_ask'] === false && $b['data']['deposit']['case']['asked_at'], [$b, $case->toArray()]);
+    check('nothing is sent before E-Ride decides', MoneyBack::count() === 0 && $of($last)->status === TripDeposit::HELD);
+    [$code] = $askFor($last, ['reason' => 'other', 'comment' => 'again'], $rider);
+    check('asked twice: the first one stands', $code === 200 && $case->fresh()->reason === 'no_ride');
+    check('on the to-do list', $todo('deposit_cases') === 1);
+
+    $staff = person('Boss', 'super-admin');
+    $panel = function (...$request) {
+        Auth::shouldUse('web'); // an app request before this one had made its own guard the default
+        return admin(...$request);
+    };
+    $decide = fn(DepositCase $c, array $data) => $panel('PUT', '/admin/booking-deposit/cases/' . $c->id, $data, $staff);
+    [$code, $html] = $panel('GET', '/admin/booking-deposit/cases', [], $staff);
+    check('staff see what happened and what the customer says', $code === 200 && str_contains($html, 'I waited at the gate') && str_contains($html, 'No driver was found') && str_contains($html, 'Second'), $code);
+    check('they are offered to give it back', app(DepositCases::class)->suggest($case) === [500.0, 0.0], app(DepositCases::class)->suggest($case));
+    $decide($case, ['to_customer' => 600]);
+    check('never more than was paid', $case->fresh()->status === 'open' && MoneyBack::count() === 0);
+    $decide($case, ['to_customer' => 0, 'to_driver' => 100]);
+    check('no driver to pay on this one', $case->fresh()->status === 'open');
+    $decide($case, ['to_customer' => 0]);
+    check('refused without a word to the customer: not accepted', $case->fresh()->status === 'open');
+    $told();
+    [$code] = $decide($case, ['to_customer' => 500]);
+    $pushes = $told();
+    $d = $of($last);
+    $back = MoneyBack::where('trip_request_id', $last->id)->first();
+    check('E-Ride agrees: to be sent, to the number the customer gave', $code === 302 && $case->fresh()->status === 'decided' && $d->status === TripDeposit::REFUNDED && $d->refunded_to === 'momo' && $back && $back->amount == 500 && $back->status === 'pending' && $back->phone === '+237677000009', [$d->toArray(), $back?->toArray()]);
+    check('the customer is told, once', count($pushes) === 1 && str_contains($pushes[0], 'back by Mobile Money'), $pushes);
+    $decide($case, ['to_customer' => 500]);
+    check('decided once', MoneyBack::count() === 1);
 
     /* ---------------------------------------------------------------- the number, and staff */
     $number = fn(string $phone, $as) => api('PUT', '/api/customer/ride/deposit/' . $last->id . '/money-back', ['phone' => $phone], $as);
     check('the customer gives another number', $number('677 11 22 33', $rider)[0] === 200 && $back->fresh()->phone === '+237677112233', $back->fresh()->phone);
     check('nobody else can', $number('699999999', person('Thief'))[0] === 403 && $back->fresh()->phone === '+237677112233');
     check('nonsense is refused', $number('12345', $rider)[0] !== 200 && $back->fresh()->phone === '+237677112233');
-    $staff = person('Boss', 'super-admin');
-    $panel = function (...$request) {
-        Auth::shouldUse('web'); // an app request before this one had made its own guard the default
-        return admin(...$request);
-    };
     [$code, $html] = $panel('GET', '/admin/booking-deposit/money-back', [], $staff);
     check('staff see who to pay, how much and where', $code === 200 && str_contains($html, '+237677112233') && str_contains($html, '500'), $code);
-    check('and it is on the to-do list', Modules\AdminModule\Lib\BusinessPulse::attentionCount('money_back') === 1, Modules\AdminModule\Lib\BusinessPulse::attentionCount('money_back'));
+    check('and it is on the to-do list', $todo('money_back') === 1, $todo('money_back'));
     $told();
     [$code] = $panel('PUT', '/admin/booking-deposit/money-back/' . $back->id, ['reference' => 'MP241224.1'], $staff);
     $pushes = $told();
@@ -188,12 +234,49 @@ run(function () {
 
     /* ---------------------------------------------------------------- the customer cancels */
     DB::table('driver_details')->whereIn('user_id', [$first->id, $second->id])->update(['availability_status' => 'available', 'ride_count' => 0]);
-    $trip = $book();
-    $take($trip, $first);
-    $pay($trip);
-    api('PUT', '/api/customer/ride/update-status/' . $trip->id, ['status' => 'cancelled'], $rider);
+    $earned = fn() => (float)UserAccount::where('user_id', $first->id)->value('receivable_balance');
+    $kept = fn(TripRequest $t) => (float)DB::table('transactions')->where('attribute', 'deposit_commission')->where('attribute_id', $t->id)->sum('credit');
+    $lost = function () use ($book, $take, $pay, $first, $rider, $of) {
+        DB::table('driver_details')->where('user_id', $first->id)->update(['availability_status' => 'available', 'ride_count' => 0]);
+        $t = $book();
+        $take($t, $first);
+        $pay($t);
+        api('PUT', '/api/customer/ride/update-status/' . $t->id, ['status' => 'cancelled'], $rider);
+        return [$t, DepositCase::where('deposit_id', $of($t)->id)->first()];
+    };
+    $before = $earned();
+    $told();
+    [$trip, $case] = $lost();
+    $pushes = $told();
+    check('the customer cancels: held, nobody is paid', $of($trip)->status === TripDeposit::HELD && $case->situation === 'customer_cancelled' && $case->driver_id === $first->id && $earned() === $before && MoneyBack::count() === 1 && $kept($trip) == 0, [$of($trip)->toArray(), $case?->toArray()]);
+    check('told that E-Ride holds it, and that they can complain', (bool)array_filter($pushes, fn($p) => str_contains($p, 'E-Ride holds your')), $pushes);
+    check('the distance of the driver is kept', array_key_exists('km_closed', $case->facts), $case->facts);
+    check('offered to staff: shared with the driver, 10% for E-Ride', app(DepositCases::class)->suggest($case) === [0.0, 450.0], app(DepositCases::class)->suggest($case));
+    [$code] = $askFor($trip, ['reason' => 'asked_me_to_cancel'], $rider);
+    $told();
+    $decide($case, ['to_customer' => 0, 'to_driver' => 450, 'note' => 'The driver was at the pickup.']);
     $d = $of($trip);
-    check('the customer cancels: the deposit is kept, shared with the driver', $d->status === TripDeposit::FORFEITED && abs($d->driver_share - 450) < 0.01 && MoneyBack::count() === 1, $d->toArray());
+    check('the driver did their part: shared', $code === 200 && $d->status === TripDeposit::FORFEITED && abs($d->driver_share - 450) < 0.01 && abs($d->admin_share - 50) < 0.01 && abs($earned() - $before - 450) < 0.01 && abs($kept($trip) - 50) < 0.01, $d->toArray());
+    check('the customer who asked is told why', str_contains(implode($told()), 'The driver was at the pickup.'));
+    check('the ledger holds: what E-Ride owes and keeps is the deposit', abs((float)DB::table('transactions')->where('attribute_id', $trip->id)->where('attribute', 'deposit_compensation')->where('user_id', $first->id)->sum('credit') + $kept($trip) - 500) < 0.01);
+    [$trip, $case] = $lost();
+    $told();
+    $decide($case, ['to_customer' => 0]);
+    check('kept by E-Ride, nobody asked: no message', $of($trip)->status === TripDeposit::FORFEITED && $of($trip)->driver_share == 0 && abs($kept($trip) - 500) < 0.01 && $told() === []);
+    check('asked after the decision: sent to support', $askFor($trip, ['reason' => 'driver_late'], $rider)[0] === 403);
+    [$trip, $case] = $lost();
+    DB::table('deposit_cases')->where('id', $case->id)->update(['created_at' => now()->subDays(8)]);
+    check('a week later it is too late to ask', $askFor($trip, ['reason' => 'driver_late'], $rider)[0] === 403 && $case->fresh()->asked_at === null);
+    check('but staff still have to close it', DepositCases::toDecide()->whereKey($case->id)->exists());
+    [$code, $html] = $panel('GET', '/admin/booking-deposit/cases?tab=quiet', [], $staff);
+    check('it is in "Nobody asked"', $code === 200 && str_contains($html, 'the time to ask is over'), $code);
+    [$code, $html] = $panel('GET', '/admin/booking-deposit/cases?tab=decided', [], $staff);
+    check('and the decided ones are kept', $code === 200 && str_contains($html, 'The driver was at the pickup.'), $code);
+    foreach (['/admin/booking-deposit', '/admin/booking-deposit?status=held', '/admin/booking-deposit/settings', '/admin/driver-report'] as $page) {
+        [$code] = $panel('GET', $page, [], $staff);
+        check('page ' . $page . ' opens', $code === 200, $code);
+    }
+    $n = MoneyBack::count();
 
     /* ---------------------------------------------------------------- paid too late, and where the wallet is on */
     DB::table('driver_details')->whereIn('user_id', [$first->id, $second->id])->update(['availability_status' => 'available', 'ride_count' => 0]);
@@ -205,13 +288,20 @@ run(function () {
         'payer_information' => '{}', 'receiver_information' => '{}', 'additional_data' => '{}', 'external_redirect_link' => 'x', 'payment_platform' => 'app']);
     $deposits->onGatewayPaid($late->fresh());
     $deposits->onGatewayPaid($late->fresh());
-    check('paid after the time ran out: sent back, once', MoneyBack::where('payment_request_id', $late->id)->count() === 1 && $wallet($rider) == 0, MoneyBack::where('trip_request_id', $trip->id)->get()->toArray());
+    $case = DepositCase::where('payment_request_id', $late->id)->get();
+    check('paid after the time ran out: held, once', $case->count() === 1 && $case[0]->situation === 'late_payment' && MoneyBack::count() === $n && $wallet($rider) == 0, $case->toArray());
+    [$code, $b] = $askFor($trip, ['reason' => 'no_ride'], $rider);
+    $decide($case[0], ['to_customer' => 500]);
+    check('asked and agreed: to be sent', $code === 200 && MoneyBack::where('payment_request_id', $late->id)->count() === 1 && $of($trip)->status === TripDeposit::EXPIRED, $b);
     $set('payment_wallet_status', 1);
     $trip = $book();
     $take($trip, $first);
     $pay($trip);
     $n = MoneyBack::count();
     $deposits->onTripCancelled($trip->id, 'admin', ACCEPTED);
+    $case = DepositCase::where('deposit_id', $of($trip)->id)->first();
+    check('E-Ride cancelled: held too, to be given back', $case->situation === 'eride_cancelled' && app(DepositCases::class)->suggest($case) === [500.0, 0.0]);
+    $decide($case, ['to_customer' => 500]);
     check('where the admin offers the wallet, it goes there', $wallet($rider) == 500 && MoneyBack::count() === $n && $of($trip)->refunded_to === 'wallet');
     $trip->fresh()->update(['current_status' => CANCELLED]);
     $set('payment_wallet_status', 0);

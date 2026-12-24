@@ -103,6 +103,12 @@
                         <h5 class="mb-2 text-capitalize">{{ translate('long_description') }}</h5>
                         <textarea id="summernote"
                                   name="long_description">{{ $data?->value['long_description'] }}</textarea>
+
+                        <h5 class="mb-2 mt-4">{{ translate('In French') }}</h5>
+                        <p class="fs-12 text-muted">{{ translate('Shown to people who use E-Ride in French. Left empty, they read the text above.') }}</p>
+                        <textarea name="short_description_fr" rows="3" maxlength="800" class="form-control mb-3" placeholder="{{ translate('short_description') }}">{{ $data?->value['short_description_fr'] ?? '' }}</textarea>
+                        <textarea id="summernote-fr"
+                                  name="long_description_fr">{{ $data?->value['long_description_fr'] ?? '' }}</textarea>
                         <div class="col-12 d-flex justify-content-end mt-5">
                             <button type="submit"
                                     class="btn btn-primary text-capitalize cmn_focus">{{ translate('submit') }}</button>
@@ -134,7 +140,7 @@
             }
         });
         $(document).ready(function () {
-            $('#summernote').summernote({
+            $('#summernote, #summernote-fr').summernote({
                 placeholder: '{{ translate('describe_about_this_page') }}',
                 tabsize: 2,
                 height: 200,

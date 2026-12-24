@@ -205,33 +205,32 @@ try {
     check('deposit smaller than the fare: not settled, the customer pays the rest', $trip->payment_status !== PAID && $deposit->fresh()->status === TripDeposit::PAID, [$trip->payment_status, $deposit->fresh()->status]);
     $setZone(['pay_timing' => 'upfront', 'upfront_booking_fee' => 300]);
 
-    // ----------------------------------------------------------- late cancel, free cancel, driver cancel
+    // ----------------------------------------------------------- cancelled: held, staff decide
+    $cases = app(\Modules\TripManagement\Service\DepositCases::class);
+    $boss = \Modules\UserManagement\Entities\User::where('user_type', 'super-admin')->first();
+    $caseOf = fn($deposit) => \Modules\TripManagement\Entities\DepositCase::where('deposit_id', $deposit->id)->first();
     $trip = $book(2000);
     $deposit = $payMomo($accept($trip), 10);
     $walletBefore = $wallet();
     $deposits->onTripCancelled($trip->id, 'customer', ACCEPTED);
+    $case = $caseOf($deposit);
+    check('late cancel: held, nothing moves by itself', $deposit->fresh()->status === TripDeposit::HELD && abs($wallet() - $walletBefore) < 0.01 && $feeBooked($trip) == 0);
+    check('late cancel: suggested, only the fee is kept', $cases->suggest($case) === [2000.0, 0.0], $cases->suggest($case));
+    $cases->decide($case, $boss, 2000, 0, null);
     $deposit = $deposit->fresh();
-    check('late cancel: only the fee is kept', $deposit->status === TripDeposit::FORFEITED && $deposit->admin_share == 300 && $deposit->refunded_amount == 2000 && $deposit->driver_share == 0,
+    check('decided: only the fee is kept', $deposit->status === TripDeposit::FORFEITED && $deposit->admin_share == 300 && $deposit->refunded_amount == 2000 && $deposit->driver_share == 0,
         $deposit->only(['status', 'admin_share', 'refunded_amount', 'driver_share']));
-    check('late cancel: the fare is back in the wallet', abs($wallet() - $walletBefore - 2000) < 0.01);
-    check('late cancel: E-Ride booked the fee', abs($feeBooked($trip) - 300) < 0.01);
-
-    $trip = $book(2000);
-    $deposit = $accept($trip);
-    $deposit->forceFill(['status' => TripDeposit::PAID, 'payment_method' => 'fapshi', 'paid_at' => now()])->save();
-    $walletBefore = $wallet();
-    $deposits->onTripCancelled($trip->id, 'customer', ACCEPTED);
-    if (\Modules\TripManagement\Lib\DepositSettings::all()['free_cancel_seconds'] > 0) {
-        check('free cancel (just paid): everything back, fee too', $deposit->fresh()->status === TripDeposit::REFUNDED && abs($wallet() - $walletBefore - 2300) < 0.01);
-    } else {
-        check('no free time after paying (set to 0): only the fee is kept', $deposit->fresh()->status === TripDeposit::FORFEITED && abs($wallet() - $walletBefore - 2000) < 0.01);
-    }
+    check('decided: the fare is back in the wallet', abs($wallet() - $walletBefore - 2000) < 0.01);
+    check('decided: E-Ride booked the fee', abs($feeBooked($trip) - 300) < 0.01);
 
     $trip = $book(2000);
     $deposit = $payMomo($accept($trip), 10);
     $walletBefore = $wallet();
     $deposits->onTripCancelled($trip->id, 'driver', ACCEPTED);
-    check('driver cancels: everything back, fee too', $deposit->fresh()->status === TripDeposit::REFUNDED && abs($wallet() - $walletBefore - 2300) < 0.01 && $feeBooked($trip) == 0);
+    $case = $caseOf($deposit);
+    check('driver cancels: held, everything suggested back, fee too', $deposit->fresh()->status === TripDeposit::HELD && $cases->suggest($case) === [2300.0, 0.0], $cases->suggest($case));
+    $cases->decide($case, $boss, 2300, 0, null);
+    check('decided: everything back', $deposit->fresh()->status === TripDeposit::REFUNDED && abs($wallet() - $walletBefore - 2300) < 0.01 && $feeBooked($trip) == 0);
 
     // ------------------------------------------------------------------ someone else
     $setZone(['pay_timing' => 'after', 'someone_else_status' => 1, 'someone_else_booking_fee' => 500]);
