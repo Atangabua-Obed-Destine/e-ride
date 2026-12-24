@@ -360,7 +360,8 @@ class AccountEraser
         }
         DB::table('oauth_refresh_tokens')->whereIn('access_token_id', DB::table('oauth_access_tokens')->where('user_id', $this->id)->select('id'))->delete();
         DB::table('oauth_access_tokens')->where('user_id', $this->id)->delete();
-        DB::table('oauth_auth_codes')->where('user_id', $this->id)->delete();
+        // A number column on some databases, where MySQL refuses to compare it with our ids.
+        DB::table('oauth_auth_codes')->whereRaw('CAST(user_id AS CHAR) = ?', [$this->id])->delete();
         DB::table('personal_access_tokens')->where('tokenable_id', $this->id)->delete();
         $this->drop('otp_verifications', DB::table('otp_verifications')->whereIn('phone_or_email', array_values(array_filter([$user->phone, $user->email]))));
         $user->email && $this->drop('newsletter_subscriptions', DB::table('newsletter_subscriptions')->where('email', $user->email));
