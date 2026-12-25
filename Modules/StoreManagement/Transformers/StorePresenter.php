@@ -127,6 +127,7 @@ class StorePresenter
                 'phone' => $order->store->phone,
             ] : null,
             'items' => $withItems ? $order->items->map(fn($i) => [
+                'id' => $i->id,
                 'name' => $i->name,
                 'quantity' => $i->quantity,
                 'unit_price' => $i->unit_price,
@@ -139,11 +140,13 @@ class StorePresenter
             'refunded_amount' => $order->refunded_amount,
             // eride | shop: who holds the money. A shop-paid order is sent back by the shop to the customer's Mobile Money.
             'paid_to' => $order->paid_to ?? 'eride',
-            // Paying through E-Ride's Fapshi adds the Mobile Money fee on top. A shop with its own
-            // payments takes the order (and a later delivery fee, if paid there) with no fee added.
-            'mobile_money_fee_applies' => !(($order->store?->takesOwnPayments() ?? false)
-                && in_array($order->paid_to, [null, \Modules\StoreManagement\Entities\StoreOrder::PAID_TO_SHOP], true)),
-            'shop_refund_sent' => $order->shop_refund_sent_at !== null,
+            // The Mobile Money fee added on top when paying: E-Ride's, or the setting for a shop's own Fapshi.
+            'mobile_money_fee_applies' => ($fee = self::fee($order)) > 0,
+            'mobile_money_fee' => $fee,
+            // Asking for the money back, and where it stands (one order only: the list does not carry it).
+            'refund' => $withItems ? RefundPresenter::forCustomer($order) : null,
+            'shop_refund_sent' => $order->paid_to === StoreOrder::PAID_TO_SHOP && $withItems
+                && $order->refunds()->whereIn('status', [\Modules\StoreManagement\Entities\StoreRefund::SENT, \Modules\StoreManagement\Entities\StoreRefund::DONE])->exists(),
             'drop_address' => $order->drop_address,
             'receiver_name' => $order->receiver_name,
             'receiver_phone' => $order->receiver_phone,
@@ -191,9 +194,7 @@ class StorePresenter
                     // To open the fee's page again (left without paying).
                     'pay_url' => route('store-order.pay-delivery', ['order' => $order->id, 'payment_method' => $order->switch['method'] ?? ''])] : null,
             'cancel_reason' => $order->cancel_reason,
-            // A paid order is cancelled (and refunded) by the customer only when refunds are on.
-            'can_cancel' => in_array($order->status, [StoreOrder::AWAITING_CONFIRMATION, StoreOrder::CHANGES_PROPOSED, StoreOrder::AWAITING_PAYMENT, StoreOrder::PLACED], true)
-                && ($order->payment_status !== StoreOrder::PAID || \Modules\StoreManagement\Lib\StoreSettings::refunds()),
+            'can_cancel' => in_array($order->status, [StoreOrder::AWAITING_CONFIRMATION, StoreOrder::CHANGES_PROPOSED, StoreOrder::AWAITING_PAYMENT, StoreOrder::PLACED], true),
             // Confirm before payment: who has to act, and by when.
             'respond_by' => in_array($order->status, [StoreOrder::AWAITING_CONFIRMATION, StoreOrder::PLACED], true) && $order->placed_at
                 ? $order->placed_at->copy()->addMinutes(\Modules\StoreManagement\Lib\StoreSettings::all()['partner_response_minutes'])->toIso8601String() : null,
@@ -212,6 +213,16 @@ class StorePresenter
                 'cancelled_at' => $order->cancelled_at?->toIso8601String(),
             ],
         ];
+    }
+
+    /** What Mobile Money adds on top: what was paid, or what it would be now. Before payment, whoever's Fapshi takes it. */
+    private static function fee(StoreOrder $order): int
+    {
+        if ($order->payment_status !== StoreOrder::UNPAID && $order->paid_to === StoreOrder::PAID_TO_SHOP) {
+            return (int)$order->pay_fee;
+        }
+        $own = $order->payment_status === StoreOrder::UNPAID && ($order->store?->takesOwnPayments() ?? false);
+        return \Modules\StoreManagement\Lib\StoreMoney::shownFee((float)$order->total, $own);
     }
 
     public static function distanceKm(float $lat1, float $lng1, float $lat2, float $lng2): float

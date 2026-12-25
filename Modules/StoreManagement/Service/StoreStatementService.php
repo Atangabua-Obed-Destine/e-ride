@@ -13,16 +13,21 @@ use Modules\Gateways\Library\Payment as PaymentInfo;
 use Modules\Gateways\Library\Receiver;
 use Modules\Gateways\Traits\Payment;
 use Modules\StoreManagement\Entities\Store;
+use Modules\StoreManagement\Entities\StoreAdjustment;
 use Modules\StoreManagement\Entities\StoreOrder;
+use Modules\StoreManagement\Entities\StorePayout;
 use Modules\StoreManagement\Entities\StoreStatement;
+use Modules\StoreManagement\Lib\StoreMoney;
 use Modules\StoreManagement\Lib\StoreSettings;
 use Modules\UserManagement\Entities\User;
 
 /**
  * Weekly statements of businesses paid into their own Fapshi: what each owes E-Ride for the orders
- * delivered Monday to Sunday (E-Ride's riders' delivery fees, resellers, own-delivery share, store covers).
- * Made every Monday morning, due after StoreSettings statement_due_days, paid by Mobile Money into
- * E-Ride's account (or marked paid by an admin). Late by statement_pause_days: app orders pause until paid.
+ * settled Monday to Sunday (E-Ride's riders' delivery fees, its percentage, resellers, own-delivery share,
+ * store covers), less what E-Ride owes it (StoreAdjustment). Made every Monday morning, or before when the
+ * business wants to pay early; due after statement_due_days, paid by Mobile Money into E-Ride's account,
+ * taken from what E-Ride holds for it, or marked paid by an admin. Late by statement_pause_days, or owing
+ * more than its limit: held (StoreMoney::heldFor) until paid.
  */
 class StoreStatementService
 {
@@ -34,52 +39,114 @@ class StoreStatementService
     /** Makes the statements of every finished week not made yet. Returns how many. */
     public function generate(?CarbonInterface $now = null): int
     {
-        $now = Carbon::instance($now ?? now());
-        $weekStart = $now->copy()->startOfWeek();
-        $made = 0;
+        $weekStart = Carbon::instance($now ?? now())->startOfWeek();
         $brandIds = StoreOrder::where('paid_to', StoreOrder::PAID_TO_SHOP)->whereNull('statement_id')
-            ->where('status', StoreOrder::DELIVERED)->where('delivered_at', '<', $weekStart)
+            ->whereNotNull('settled_at')->where('settled_at', '<', $weekStart)
             ->join('stores', 'stores.id', '=', 'store_orders.store_id')
             ->selectRaw('COALESCE(stores.parent_id, stores.id) AS brand_id')->distinct()->pluck('brand_id');
-        foreach ($brandIds as $brandId) {
-            $brand = Store::find($brandId);
+        // Without orders, but with more to pay than to receive (a refund E-Ride sent for it).
+        $owing = StoreAdjustment::whereNull('settled_in')->where('created_at', '<', $weekStart)->groupBy('store_id')->havingRaw('SUM(amount) < 0')->pluck('store_id');
+        $made = 0;
+        foreach ($brandIds->merge($owing)->unique() as $brandId) {
+            $brand = Store::withTrashed()->find($brandId);
             if ($brand) {
-                $made += $this->buildFor($brand, $weekStart);
+                $made += count($this->buildFor($brand, $weekStart));
             }
         }
         return $made;
     }
 
-    /** One statement per finished week with orders, for one business. */
-    protected function buildFor(Store $brand, Carbon $before): int
+    /**
+     * What a business owes up to now, before Monday: it pays early (to come back under its limit).
+     * @throws ValidationException when it owes nothing more
+     */
+    public function early(Store $brand): StoreStatement
     {
-        $kitchens = $brand->kitchens()->pluck('id');
-        $orders = StoreOrder::whereIn('store_id', $kitchens)->where('paid_to', StoreOrder::PAID_TO_SHOP)->whereNull('statement_id')
-            ->where('status', StoreOrder::DELIVERED)->where('delivered_at', '<', $before)->orderBy('delivered_at')->get();
-        $made = 0;
-        foreach ($orders->groupBy(fn(StoreOrder $o) => $o->delivered_at->copy()->startOfWeek()->toDateString()) as $from => $week) {
-            DB::transaction(function () use ($brand, $from, $week, &$made) {
-                $start = Carbon::parse($from);
-                $statement = StoreStatement::firstOrCreate(
-                    ['store_id' => $brand->id, 'period_from' => $start->toDateString()],
-                    ['period_to' => $start->copy()->endOfWeek()->toDateString(), 'due_at' => now()->addDays(StoreSettings::all()['statement_due_days'])->endOfDay()]
-                );
-                if ($statement->status === StoreStatement::PAID) {
-                    return; // a paid week never changes; late orders go on the next one
+        $made = array_filter($this->buildFor($brand, now()->addSecond(), true), fn(StoreStatement $s) => $s->status === StoreStatement::DUE);
+        return end($made) ?: throw ValidationException::withMessages(['statement' => translate('You owe nothing more right now.')]);
+    }
+
+    /**
+     * One statement per week with orders, for one business. A statement never changes once made: orders
+     * settled later for the same week go on another one.
+     * @return StoreStatement[]
+     */
+    protected function buildFor(Store $brand, Carbon $before, bool $early = false): array
+    {
+        $lock = 'eride:store-statement:' . $brand->id;
+        $got = DB::selectOne('SELECT GET_LOCK(?, 10) AS l', [$lock]);
+        if ((int)($got->l ?? 0) !== 1) {
+            return [];
+        }
+        try {
+            $weeks = StoreMoney::unbilled($brand)->where('settled_at', '<', $before)->orderBy('settled_at')->get()
+                ->groupBy(fn(StoreOrder $o) => $o->settled_at->copy()->startOfWeek()->toDateString());
+            $adjustments = fn() => StoreAdjustment::where('store_id', $brand->id)->whereNull('settled_in')
+                ->where(fn($q) => $q->where('created_at', '<', $before)->orWhere('reason', 'carried'));
+            if ($weeks->isEmpty() && (float)$adjustments()->sum('amount') < 0) {
+                $weeks = collect([$before->copy()->subSecond()->startOfWeek()->toDateString() => collect()]);
+            }
+            $made = [];
+            foreach ($weeks as $from => $orders) {
+                $made[] = DB::transaction(fn() => $this->build($brand, Carbon::parse($from), $orders->pluck('id')->all(), $adjustments(), $early));
+            }
+            return $made;
+        } finally {
+            DB::selectOne('SELECT RELEASE_LOCK(?) AS l', [$lock]);
+        }
+    }
+
+    /** Caller is in a transaction. $adjustments: a query of what waits to be added or taken off. */
+    protected function build(Store $brand, Carbon $start, array $orderIds, $adjustments, bool $early): StoreStatement
+    {
+        $statement = StoreStatement::create([
+            'store_id' => $brand->id, 'period_from' => $start->toDateString(), 'period_to' => $start->copy()->endOfWeek()->toDateString(),
+            'seq' => (int)StoreStatement::where('store_id', $brand->id)->whereDate('period_from', $start->toDateString())->max('seq') + 1,
+            'early' => $early, 'due_at' => now()->addDays(StoreSettings::all()['statement_due_days'])->endOfDay(), 'status' => StoreStatement::DUE,
+        ]);
+        StoreOrder::withoutGlobalScopes()->whereIn('id', $orderIds)->whereNull('statement_id')->update(['statement_id' => $statement->id]);
+        $lines = StoreOrder::withoutGlobalScopes()->where('statement_id', $statement->id)->get();
+        $owed = round((float)$lines->sum('owed_to_eride'), 2);
+        $commission = (float)$lines->sum('commission');
+        $delivery = (float)$lines->filter(fn($o) => $o->isDelivery() && !$o->byStore())->sum(fn($o) => max(0, (float)$o->delivery_fee - (float)$o->eride_received));
+        $rows = $adjustments->lockForUpdate()->get();
+        $credits = round((float)$rows->sum('amount'), 2);
+        StoreAdjustment::whereIn('id', $rows->pluck('id'))->update(['settled_in' => StoreAdjustment::IN_STATEMENT, 'statement_id' => $statement->id]);
+        $total = max(0, round($owed - $credits, 2));
+        $statement->fill(['orders_count' => $lines->count(), 'delivery_fees' => min($delivery, $owed), 'commission' => $commission,
+            'other' => max(0, round($owed - min($delivery, $owed) - $commission, 2)), 'credits' => $credits, 'amount' => $total]);
+        if ($credits > $owed) {
+            // More to receive than to pay: the rest waits for the next one.
+            StoreAdjustment::create(['store_id' => $brand->id, 'amount' => round($credits - $owed, 2), 'reason' => 'carried']);
+        }
+        if ($total < 1) {
+            $statement->fill(['status' => StoreStatement::PAID, 'paid_at' => now(), 'reference' => 'Nothing owed']);
+        }
+        $statement->save();
+        return $statement;
+    }
+
+    /** Statements taken out of what E-Ride holds for the business, when it is enough (a setting). Returns how many. */
+    public function payFromBalance(): int
+    {
+        if (!StoreSettings::all()['statement_from_balance']) {
+            return 0;
+        }
+        $paid = 0;
+        foreach (StoreStatement::where('status', StoreStatement::DUE)->orderBy('period_from')->orderBy('seq')->get() as $statement) {
+            DB::transaction(function () use ($statement, &$paid) {
+                $s = StoreStatement::whereKey($statement->id)->lockForUpdate()->first();
+                $brand = Store::withTrashed()->whereKey($s->store_id)->lockForUpdate()->first();
+                if ($s->status !== StoreStatement::DUE || !$brand || $brand->balance() < $s->amount) {
+                    return;
                 }
-                StoreOrder::whereIn('id', $week->pluck('id'))->whereNull('statement_id')->update(['statement_id' => $statement->id]);
-                $lines = StoreOrder::where('statement_id', $statement->id)->get();
-                $delivery = (float)$lines->filter(fn($o) => !$o->byStore())->sum('delivery_fee');
-                $total = round((float)$lines->sum('owed_to_eride'), 2);
-                $statement->update(['orders_count' => $lines->count(), 'delivery_fees' => min($delivery, $total),
-                    'other' => max(0, round($total - min($delivery, $total), 2)), 'amount' => $total]);
-                if ($total <= 0) {
-                    $statement->update(['status' => StoreStatement::PAID, 'paid_at' => now(), 'reference' => 'Nothing owed']);
-                }
-                $made++;
+                $week = $s->period_from->format('d M') . ' - ' . $s->period_to->format('d M Y');
+                StorePayout::create(['store_id' => $brand->id, 'amount' => $s->amount, 'method' => 'E-Ride statement', 'reference' => $week, 'note' => 'Taken for the statement of ' . $week]);
+                $this->markPaid($s, 'Taken from what E-Ride holds', null);
+                $paid++;
             });
         }
-        return $made;
+        return $paid;
     }
 
     /** The checkout link at E-Ride's own Fapshi, for the owner. */
@@ -133,10 +200,11 @@ class StoreStatementService
                 $s->update(['status' => StoreStatement::PAID, 'paid_at' => now(), 'reference' => Str::limit(trim($reference), 110, '') ?: null, 'paid_by' => $byUserId]);
             }
         });
-        $brand = $statement->store()->first();
+        $brand = $statement->store()->withTrashed()->first();
         if ($brand?->statement_paused_at && !$this->late($brand)->exists()) {
             $brand->forceFill(['statement_paused_at' => null])->save();
         }
+        $brand && $this->markLimit($brand);
         return $statement->fresh();
     }
 
@@ -147,7 +215,30 @@ class StoreStatementService
             ->where('due_at', '<', Carbon::instance($now ?? now())->subDays($days));
     }
 
-    /** Statements late beyond the allowed days pause app orders of that business. Returns how many paused. */
+    /** Owes more than its limit: held; back under it: free again. Returns whether it is held. */
+    public function markLimit(Store $brand): bool
+    {
+        $limit = StoreMoney::limit($brand);
+        $over = $limit !== null && StoreMoney::owed($brand)['total'] > $limit;
+        if ($over !== ($brand->limit_reached_at !== null)) {
+            $brand->forceFill(['limit_reached_at' => $over ? now() : null])->save();
+        }
+        return $over;
+    }
+
+    /** Every business with its own Fapshi, or held for its limit. Returns how many are newly held. */
+    public function markLimits(): int
+    {
+        $new = 0;
+        Store::whereNull('parent_id')->where(fn($q) => $q->where('own_payments', 1)->orWhereNotNull('limit_reached_at'))->get()
+            ->each(function (Store $brand) use (&$new) {
+                $before = $brand->limit_reached_at !== null;
+                $new += $this->markLimit($brand) && !$before ? 1 : 0;
+            });
+        return $new;
+    }
+
+    /** Statements late beyond the allowed days: the business is held. Returns how many newly held. */
     public function pauseLate(?CarbonInterface $now = null): int
     {
         $paused = 0;

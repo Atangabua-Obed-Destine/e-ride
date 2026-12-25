@@ -174,6 +174,14 @@ class AccountEraser
     {
         $this->blank('store_orders', DB::table('store_orders')->where('customer_id', $this->id), ['drop_address' => self::GONE, 'drop_latitude' => DB::raw('ROUND(drop_latitude, 2)'), 'drop_longitude' => DB::raw('ROUND(drop_longitude, 2)'),
             'receiver_name' => self::GONE, 'receiver_phone' => '', 'note' => null, 'delivery_quote' => null, 'proposal' => null]);
+        // Money given back stays proven: how much, when, to which number. What was said and shown goes.
+        $refunds = fn() => DB::table('store_refunds')->where('customer_id', $this->id);
+        foreach ($refunds()->pluck('photos') as $photos) {
+            $this->file('papers', 'store/refund/', $photos);
+        }
+        $this->blank('store_refund_events', DB::table('store_refund_events')->whereIn('store_refund_id', $refunds()->select('id'))->where('event', '!=', 'sent'), ['words' => null]);
+        $this->blank('store_refunds', $refunds()->whereNull('sent_at'), ['phone' => null, 'phone_name' => null]);
+        $this->blank('store_refunds', $refunds(), ['comment' => null, 'photos' => null, 'note' => null, 'store_words' => null, 'not_received_words' => null]);
         $this->blank('store_reviews', DB::table('store_reviews')->where('customer_id', $this->id), ['comment' => null]);
         $this->blank('store_resellers', DB::table('store_resellers')->where('user_id', $this->id), ['momo_phone' => '', 'momo_name' => self::GONE, 'status' => 'paused', 'pause_reason' => null]);
         $this->drop('store_staff', DB::table('store_staff')->where('user_id', $this->id));

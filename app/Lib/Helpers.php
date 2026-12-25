@@ -41,7 +41,9 @@ if (!function_exists('translate')) {
             $langFilePath = base_path("resources/lang/$locale/lang.php");
             $translations = include $langFilePath;
 
-            $defaultValue = ucfirst(str_replace('_', ' ', $normalizedKey));
+            // As written, with its apostrophes and question marks: the key loses them. Curly ones, so
+            // a text inside a script or an attribute never closes it.
+            $defaultValue = ucfirst(str_replace('_', ' ', readableText($key)));
             $translatedValue = str_replace(['{', '}'], [':', ''], $defaultValue);
 
             if (!array_key_exists($normalizedKey, $translations)) {
@@ -80,12 +82,16 @@ if (!function_exists('translate')) {
             // every "." in the key as nesting, so a sentence key ending in a
             // full stop was never found and came back as "lang.<key>".
             $value = $translations[$normalizedKey];
+            // Kept from the key before ("the stores  part"): the text as written instead.
+            if ($locale === 'en' && $defaultValue !== $normalizedKey && $value === str_replace(['{', '}'], [':', ''], ucfirst(str_replace('_', ' ', $normalizedKey)))) {
+                $value = $translatedValue;
+            }
             if (is_string($value)) {
                 return translateReplace($value, $replace);
             }
             return trans("lang.$normalizedKey", $replace, $locale);
         } catch (Exception) {
-            return translateReplace(str_replace(['{', '}'], [':', ''], ucfirst(str_replace('_', ' ', $normalizedKey))), $replace);
+            return translateReplace(str_replace(['{', '}'], [':', ''], ucfirst(str_replace('_', ' ', readableText($key)))), $replace);
         }
     }
 }
@@ -129,6 +135,14 @@ if (!function_exists('defaultLang')) {
             $lang = App::getLocale();
         }
         return $lang;
+    }
+}
+if (!function_exists('readableText')) {
+    /** A text of the code as people read it: curly apostrophes and quotes, no "<" or ">". */
+    function readableText(string $text): string
+    {
+        $text = preg_replace(['/\s\s+/', '/(^|[\s(])"/', '/"/'], [' ', '$1“', '”'], $text);
+        return str_replace(["'", '<', '>'], ['’', ' ', ' '], $text);
     }
 }
 if (!function_exists('removeSpecialCharacters')) {

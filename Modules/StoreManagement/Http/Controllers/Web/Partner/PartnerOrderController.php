@@ -125,6 +125,7 @@ class PartnerOrderController extends Controller
             'server_time' => now()->toIso8601String(),
             'store' => ['is_open' => $store->is_open, 'open_now' => $store->isOpenNow()],
             'orders' => $orders->map(fn(StoreOrder $o) => $this->present($o, $responseMinutes))->values(),
+            'refunds' => \Modules\StoreManagement\Entities\StoreRefund::forStore($store->brand()->id, $store->isBranch() ? [$store->id] : null)->count(),
         ]);
     }
 
@@ -340,7 +341,7 @@ class PartnerOrderController extends Controller
             'whatsapp' => $o->isActive() ? $this->whatsappNumber($o->receiver_phone) : null,
             // Before payment; after payment only when no rider has taken it (E-Ride
             // keeps calling riders until the store gives up on it).
-            'can_cancel' => in_array($o->status, [StoreOrder::CHANGES_PROPOSED], true) || $o->isConfirmedUnpaid() || $noRider,
+            'can_cancel' => in_array($o->status, [StoreOrder::CHANGES_PROPOSED], true) || $o->isConfirmedUnpaid() || $noRider || $this->orders->storeMayStop($o),
             'no_rider' => $noRider,
             // POS Innova at this kitchen: did the salesperson ring it up there yet?
             // Room service: the room to carry it to, and whether it goes on the room bill (nothing paid in E-Ride).
@@ -353,7 +354,7 @@ class PartnerOrderController extends Controller
                 'matches' => $o->pos_matches,
             ] : null,
             'rider_attempts' => (int)$o->rider_attempts,
-            'refunds' => StoreSettings::refunds(),
+            'shop_paid' => $o->paid_to === StoreOrder::PAID_TO_SHOP,
             'prep_minutes' => $o->prep_minutes,
             'ready_at' => $o->ready_at?->toIso8601String(),
             'picked_up_at' => $o->picked_up_at?->toIso8601String(),

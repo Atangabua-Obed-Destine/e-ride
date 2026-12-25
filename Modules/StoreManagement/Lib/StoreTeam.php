@@ -24,7 +24,7 @@ use Throwable;
  */
 class StoreTeam
 {
-    public const PERMISSIONS = ['orders', 'open_close', 'availability', 'menu', 'settings', 'riders', 'earnings'];
+    public const PERMISSIONS = ['orders', 'open_close', 'availability', 'menu', 'settings', 'riders', 'earnings', 'refunds'];
     public const ROLES = [
         'manager' => self::PERMISSIONS,
         'sales' => ['orders', 'open_close', 'availability'],
@@ -45,6 +45,7 @@ class StoreTeam
         'partner.store.open' => 'open_close',
         'partner.riders' => 'riders', 'partner.riders.add' => 'riders', 'partner.riders.mode' => 'riders', 'partner.riders.remove' => 'riders',
         'partner.earnings' => 'earnings',
+        'partner.refunds' => 'refunds', 'partner.refunds.answer' => 'refunds', 'partner.refunds.sent' => 'refunds',
         'partner.share' => null,
         'partner.share.look' => 'settings', 'partner.share.design' => 'settings', 'partner.share.design.remove' => 'settings',
     ];

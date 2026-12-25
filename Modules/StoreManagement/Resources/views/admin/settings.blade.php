@@ -9,13 +9,14 @@
             @if ($errors->any())
                 <div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
             @endif
-            <form action="{{ route('admin.store-setting.update') }}" method="POST">
+            <style>.food-settings .form-label { text-transform: none; }</style>
+            <form action="{{ route('admin.store-setting.update') }}" method="POST" class="food-settings">
                 @csrf @method('PUT')
                 <div class="card mb-3">
                     <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
                         <div class="flex-grow-1" style="min-width: 240px">
                             <h5 class="mb-1">{{ translate('Food_&_Shops_in_the_customer_app') }}</h5>
-                            <p class="fs-12 text-muted mb-0">{{ translate('When on, customers see the service on the home screen and can order from active, open stores. The store confirms each order, then the customer pays by Mobile Money. E-Ride keeps the delivery fee; partners receive the full food price.') }}</p>
+                            <p class="fs-12 text-muted mb-0">{{ translate('When on, customers see the service on the home screen and can order from active, open stores. The store confirms each order, then the customer pays by Mobile Money. The customer pays food and delivery together; below you set whose Fapshi takes it and what E-Ride keeps.') }}</p>
                         </div>
                         <label class="switcher">
                             <input type="hidden" name="status" value="0">
@@ -50,20 +51,91 @@
                     </div>
                 </div>
 
-                <div class="card mb-3">
-                    <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-3">
-                        <div class="flex-grow-1" style="min-width: 240px">
-                            <h5 class="mb-1">{{ translate('Refunds') }}</h5>
-                            <p class="fs-12 text-muted mb-0">{{ translate('When on, a paid order that is cancelled (by you, or by the store when no rider comes) is refunded to the customer E-Ride wallet, and the customer is told so. Needs the wallet switched on in Ways to pay. When off, nothing is refunded or promised: you are alerted and your team settles with the customer.') }}</p>
-                            @if($settings['refund_status'] && !\Modules\TripManagement\Lib\PaymentWays::wallet())
-                                <p class="fs-12 text-danger mb-0 mt-1">{{ translate('The wallet is switched off in Ways to pay, so refunds are off too.') }}</p>
-                            @endif
+                @php
+                    $switch = fn(string $key, string $label, string $hint) => view('storemanagement::admin._switch', ['key' => $key, 'on' => $settings[$key], 'label' => translate($label), 'hint' => translate($hint)]);
+                @endphp
+                <div class="card mb-3" id="refunds">
+                    <div class="card-body">
+                        <h5 class="mb-1">{{ translate('Refunds') }}</h5>
+                        <p class="fs-12 text-muted mb-3">{{ translate('A paid order that is stopped always gives the money back, by Mobile Money. These rules are for the rest: when a customer may ask, how long everybody has, and who pays.') }}
+                            <a href="{{ route('admin.store-refund.index') }}">{{ translate('See the refunds') }}</a></p>
+                        {{ $switch('refund_status', 'Customers can ask for their money in the app', 'Off: they write to support, and your team opens the refund from the order.') }}
+                        <div class="row g-3 mt-0">
+                            <div class="col-sm-6">
+                                <label class="form-label">{{ translate('A customer can ask after delivery for (hours)') }}</label>
+                                <input type="number" name="refund_ask_hours" class="form-control" required min="1" max="720" value="{{ $settings['refund_ask_hours'] }}">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">{{ translate('Not delivered: a customer can ask this long after it was ready (minutes)') }}</label>
+                                <input type="number" name="refund_late_minutes" class="form-control" required min="15" max="600" value="{{ $settings['refund_late_minutes'] }}">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">{{ translate('The store must answer within (hours)') }}</label>
+                                <input type="number" name="refund_answer_hours" class="form-control" required min="1" max="168" value="{{ $settings['refund_answer_hours'] }}">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">{{ translate('When the store does not answer') }}</label>
+                                <select name="refund_no_answer" class="form-select">
+                                    <option value="eride" @selected($settings['refund_no_answer'] === 'eride')>{{ translate('E-Ride decides') }}</option>
+                                    <option value="accept" @selected($settings['refund_no_answer'] === 'accept')>{{ translate('The refund is accepted, at the store\'s cost') }}</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">{{ translate('An agreed refund must be sent within (hours)') }}</label>
+                                <input type="number" name="refund_send_hours" class="form-control" required min="1" max="336" value="{{ $settings['refund_send_hours'] }}">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">{{ translate('Closed when the customer says nothing for (days)') }}</label>
+                                <input type="number" name="refund_close_days" class="form-control" required min="1" max="30" value="{{ $settings['refund_close_days'] }}">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">{{ translate('Photos of what was received') }}</label>
+                                <select name="refund_photo" class="form-select">
+                                    <option value="optional" @selected($settings['refund_photo'] === 'optional')>{{ translate('The customer may add them') }}</option>
+                                    <option value="required" @selected($settings['refund_photo'] === 'required')>{{ translate('At least one is needed') }}</option>
+                                    <option value="off" @selected($settings['refund_photo'] === 'off')>{{ translate('Not asked') }}</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">{{ translate('A rider at fault pays (% of the refund, suggested)') }}</label>
+                                <input type="number" name="refund_rider_percent" class="form-control" required min="0" max="100" step="1" value="{{ $settings['refund_rider_percent'] }}">
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label">{{ translate('No rider came: who pays for the food already made') }}</label>
+                                <select name="no_rider_bearer" class="form-select">
+                                    <option value="store" @selected($settings['no_rider_bearer'] === 'store')>{{ translate('The store') }}</option>
+                                    <option value="eride" @selected($settings['no_rider_bearer'] === 'eride')>E-Ride</option>
+                                </select>
+                            </div>
                         </div>
-                        <label class="switcher">
-                            <input type="hidden" name="refund_status" value="0">
-                            <input class="switcher_input" type="checkbox" name="refund_status" value="1" {{ $settings['refund_status'] ? 'checked' : '' }}>
-                            <span class="switcher_control"></span>
-                        </label>
+                        {{ $switch('store_cancels_paid', 'A store may stop a paid order it can no longer make', 'The customer gets all the money back at once, at the store\'s cost. Off: only when no rider came.') }}
+                        {{ $switch('failed_fee_on_store', 'A delivery that fails through the store\'s fault: the store also pays the rider who came', 'Off: E-Ride pays the rider.') }}
+                        {{ $switch('refund_fee_back', 'Give the Mobile Money fee back too', 'Off: the customer gets back the price of the order. Fapshi keeps its fee in every case.') }}
+                    </div>
+                </div>
+
+                <div class="card mb-3" id="money">
+                    <div class="card-body">
+                        <h5 class="mb-1">{{ translate('What E-Ride and Mobile Money take') }}</h5>
+                        <p class="fs-12 text-muted mb-3">{{ translate('E-Ride\'s percentage counts on the food only, from the next order. A store can have its own on its page. Its commission on deliveries is set with the parcel fares.') }}
+                            <a href="{{ route('admin.store-money.index') }}">{{ translate('See the money') }}</a></p>
+                        <div class="row g-3">
+                            <div class="col-sm-4">
+                                <label class="form-label">{{ translate('E-Ride\'s part of the food (%)') }}</label>
+                                <input type="number" name="commission_percent" class="form-control" required min="0" max="100" step="0.5" value="{{ $settings['commission_percent'] }}">
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label">{{ translate('Mobile Money fee at a store\'s own Fapshi (%)') }}</label>
+                                <input type="number" name="fee_percent" class="form-control" required min="0" max="20" step="0.1" value="{{ $settings['fee_percent'] }}">
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label">{{ translate('Who pays that fee') }}</label>
+                                <select name="fee_payer" class="form-select">
+                                    <option value="customer" @selected($settings['fee_payer'] === 'customer')>{{ translate('The customer, on top of the order') }}</option>
+                                    <option value="store" @selected($settings['fee_payer'] === 'store')>{{ translate('The store, out of what it receives') }}</option>
+                                </select>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -159,7 +231,7 @@
                         <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
                             <div class="flex-grow-1" style="min-width: 240px">
                                 <h5 class="mb-1">{{ translate('Businesses with their own Fapshi') }}</h5>
-                                <p class="fs-12 text-muted mb-0">{{ translate('A business can connect its own Fapshi account in its portal (Earnings, Mobile Money). Its customers then pay it directly, items and delivery, and E-Ride holds none of that money. Every Monday E-Ride makes a statement of what the business owes it for the past week (delivery fees of its riders, resellers, shares). Businesses without their own account keep the usual way: E-Ride collects and pays them out.') }}</p>
+                                <p class="fs-12 text-muted mb-0">{{ translate('A business can connect its own Fapshi account in its portal (Earnings, Mobile Money). Its customers then pay it directly, items and delivery, and E-Ride holds none of that money. Every Monday E-Ride makes a statement of what the business owes it for the past week (delivery fees of its riders, resellers, shares). Businesses without their own account use E-Ride\'s Fapshi, and E-Ride pays them out.') }}</p>
                             </div>
                             <label class="switcher">
                                 <input type="hidden" name="own_payments_status" value="0">
@@ -173,10 +245,33 @@
                                 <input type="number" name="statement_due_days" class="form-control" required min="1" max="14" value="{{ $settings['statement_due_days'] }}">
                             </div>
                             <div class="col-sm-4">
-                                <label class="form-label">{{ translate('Days_late_before_app_orders_pause') }}</label>
+                                <label class="form-label">{{ translate('Days late before the store is held') }}</label>
                                 <input type="number" name="statement_pause_days" class="form-control" required min="1" max="30" value="{{ $settings['statement_pause_days'] }}">
                             </div>
+                            <div class="col-sm-4">
+                                <label class="form-label">{{ translate('The most a store may owe E-Ride (FCFA, 0: no limit)') }}</label>
+                                <input type="number" name="owed_limit" class="form-control" required min="0" step="1000" value="{{ (int)$settings['owed_limit'] }}">
+                            </div>
+                            <div class="col-sm-4">
+                                <label class="form-label">{{ translate('Warn the store from (% of its limit)') }}</label>
+                                <input type="number" name="owed_warn_percent" class="form-control" required min="10" max="100" value="{{ $settings['owed_warn_percent'] }}">
+                            </div>
+                            <div class="col-sm-8">
+                                <label class="form-label">{{ translate('A store that is late, over its limit, or did not send a refund') }}</label>
+                                <select name="late_action" class="form-select">
+                                    <option value="fallback" @selected($settings['late_action'] === 'fallback')>{{ translate('Its customers pay E-Ride\'s Fapshi until it has settled') }}</option>
+                                    <option value="pause" @selected($settings['late_action'] === 'pause')>{{ translate('It takes no app orders until it has settled') }}</option>
+                                    <option value="nothing" @selected($settings['late_action'] === 'nothing')>{{ translate('Nothing: only show it to E-Ride and the store') }}</option>
+                                </select>
+                            </div>
                         </div>
+                        {{ $switch('own_payments_required', 'Every store must have its own Fapshi', 'On: a store without one takes no app orders (you can exempt a store on its page). Off: it uses E-Ride\'s Fapshi.') }}
+                        {{ $switch('statement_from_balance', 'Take a statement out of what E-Ride holds for the store', 'When E-Ride holds enough of its money, the statement is paid by itself.') }}
+                        {{ $switch('payment_check', 'Check the stores\' payments with Fapshi every night', 'E-Ride reads them again at each store\'s Fapshi and tells you when something is not the same.') }}
+                        <div class="row g-3 mt-0"><div class="col-sm-4">
+                            <label class="form-label">{{ translate('Check the payments of the last (days)') }}</label>
+                            <input type="number" name="payment_check_days" class="form-control" required min="1" max="30" value="{{ $settings['payment_check_days'] }}">
+                        </div></div>
                     </div>
                 </div>
 

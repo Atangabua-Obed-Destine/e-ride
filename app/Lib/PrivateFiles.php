@@ -6,14 +6,15 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 
 /**
- * Papers of people: ID pictures, licences, papers of a car, face checks, extra sign-up files. They
+ * Papers of people: ID pictures, licences, papers of a car, face checks, extra sign-up files, photos sent with a refund. They
  * live on the 'papers' disk (storage/app/papers), which no web address reaches. A paper opens only
  * through a signed address that stops working after a while, given to the person themself and to staff.
  */
 class PrivateFiles
 {
     public const FOLDERS = ['driver/identity', 'driver/document', 'driver/face-verification', 'customer/identity', 'customer/document',
-        'employee/identity', 'employee/document', 'vehicle/document', 'user/additional-data'];
+        'employee/identity', 'employee/document', 'vehicle/document', 'user/additional-data',
+        'store/refund'];
 
     private const MINUTES = 120;
 

@@ -5,7 +5,6 @@ namespace Modules\StoreManagement\Service;
 use App\Jobs\ProcessPushNotifications;
 use App\Service\BaseService;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
@@ -24,7 +23,9 @@ use Modules\StoreManagement\Entities\Store;
 use Modules\StoreManagement\Entities\StoreItem;
 use Modules\StoreManagement\Entities\StoreOrder;
 use Modules\StoreManagement\Entities\StorePayment;
+use Modules\StoreManagement\Entities\StoreRefund;
 use Modules\StoreManagement\Entities\StoreReview;
+use Modules\StoreManagement\Lib\StoreMoney;
 use Modules\StoreManagement\Lib\StoreRiders;
 use Modules\StoreManagement\Lib\StoreSettings;
 use Modules\TripManagement\Lib\TripReservation;
@@ -46,8 +47,8 @@ use Throwable;
  * the scheduler and a tap in the portal can race safely.
  *
  * Money:
- *  - The customer prepays food + delivery (wallet now, or a gateway).
- *  - Refunds before pickup go to the customer's E-Ride wallet.
+ *  - The customer pays food + delivery once, into the store's own Fapshi or E-Ride's.
+ *  - Money back: StoreRefundService. Who gets what of an order: Lib\StoreMoney.
  *  - The delivery is an ordinary parcel trip created already paid. The
  *    driver's share is booked at pickup with the standard
  *    digitalPaymentTransaction, exactly like a sender-paid parcel, so the
@@ -99,6 +100,10 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         }
         if (!StoreSettings::enabled()) {
             $problems[] = translate('Ordering is not available right now.');
+        }
+        // Late with its E-Ride statement, or without its own Fapshi, when the settings say it then takes no orders.
+        if (StoreMoney::refusal($store)) {
+            $problems[] = translate('This store is not taking orders in the app right now. Try again later.');
         }
         if (!$store->isOpenNow()) {
             $problems[] = translate(key: '{store} is closed right now.', replace: ['store' => $store->displayName()]);
@@ -194,9 +199,9 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             'items_subtotal' => $subtotal,
             'delivery_fee' => $deliveryFee,
             'total' => round($subtotal + $deliveryFee, 2),
-            // Paid through E-Ride's Fapshi: the Mobile Money fee is added on top. A shop
-            // that takes its own payments pays its own Fapshi fee, so none is added.
-            'mobile_money_fee_applies' => !$store->takesOwnPayments(),
+            // The Mobile Money fee added on top when paying: E-Ride's, or the setting for a shop's own Fapshi.
+            'mobile_money_fee_applies' => ($fee = StoreMoney::shownFee(round($subtotal + $deliveryFee, 2), $store->takesOwnPayments())) > 0,
+            'mobile_money_fee' => $fee,
             'distance_km' => $delivery['distance_km'] ?? null,
             'duration_min' => $delivery['duration_min'] ?? null,
             'prep_minutes' => $store->default_prep_minutes,
@@ -246,32 +251,6 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         $order->delivered_by = StoreOrder::BY_STORE;
         $order->delivery_fee = $offer['fee'];
         $order->total = round((float)$order->items_subtotal + $offer['fee'], 2);
-    }
-
-    /** What the store earns on a finished order. Caller saves. */
-    protected function settle(StoreOrder $order): void
-    {
-        // A reseller brought this order: their share of the items comes out of the store's earning.
-        $order->reseller_commission = \Modules\StoreManagement\Lib\StoreResellers::commission($order);
-        if ($order->byStore()) {
-            $share = round((float)$order->delivery_fee * StoreSettings::all()['own_delivery_share_percent'] / 100, 2);
-            $order->own_delivery_share = $share;
-            $order->partner_earning = round((float)$order->items_subtotal + (float)$order->delivery_fee - $share - $order->reseller_commission, 2);
-            return;
-        }
-        // A rider it asked for after choosing its own staff: the difference is the store's.
-        $order->partner_earning = round((float)$order->items_subtotal - (float)$order->store_covers - $order->reseller_commission, 2);
-    }
-
-    /**
-     * Earnings, then for an order paid into the business's own Fapshi what goes on its weekly statement:
-     * everything the customer paid minus what is the business's (E-Ride's riders' delivery fees, resellers, shares).
-     */
-    protected function settleAll(StoreOrder $order): void
-    {
-        $this->settle($order);
-        $order->owed_to_eride = $order->paid_to === StoreOrder::PAID_TO_SHOP
-            ? max(0, round((float)$order->total - (float)$order->partner_earning, 2)) : 0;
     }
 
     /** Delivery fee from this kitchen to a point, or null when it can't deliver there. */
@@ -367,10 +346,6 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
 
     public function place(User $customer, Store $store, array $input): StoreOrder
     {
-        // A business late paying its E-Ride statement takes no app orders until it pays.
-        if ($store->brand()->statement_paused_at) {
-            throw ValidationException::withMessages(['store' => translate('This store is not taking orders in the app right now. Try again later.')]);
-        }
         $way = in_array($input['fulfilment'] ?? null, StoreOrder::WAYS, true) ? $input['fulfilment'] : StoreOrder::DELIVERY;
         $arriveAt = !in_array($way, [StoreOrder::DELIVERY, StoreOrder::ROOM], true) && filled($input['arrive_at'] ?? null) ? Carbon::parse($input['arrive_at']) : null;
         $drop = ['latitude' => $input['drop_latitude'] ?? null, 'longitude' => $input['drop_longitude'] ?? null];
@@ -449,6 +424,7 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                 'total' => $quote['total'],
                 'payment_method' => $input['payment_method'],
                 'payment_status' => StoreOrder::UNPAID,
+                'commission_pct' => StoreMoney::commissionPercent($store),
                 'drop_address' => trim($input['drop_address']),
                 'drop_latitude' => (float)$input['drop_latitude'],
                 'drop_longitude' => (float)$input['drop_longitude'],
@@ -728,6 +704,7 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         }
         if ($payment->purpose === StorePayment::DELIVERY_FEE) {
             if ($order->switch && !$order->isDelivery() && $order->status === StoreOrder::ACCEPTED) {
+                $order->pay_fee = (float)$order->pay_fee + (int)$payment->fee;
                 $this->applySwitch($order, $order->switch, true);
                 $order->save();
                 DB::afterCommit(fn() => $this->notifyCustomer($order, 'now_delivery'));
@@ -738,12 +715,13 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             }
         } elseif ($order->status === StoreOrder::AWAITING_PAYMENT && $order->payment_status === StoreOrder::UNPAID) {
             $order->paid_to = StoreOrder::PAID_TO_SHOP;
+            $order->pay_fee = (int)$payment->fee;
             $this->markPaid($order, 'mobile_money');
             return;
         }
         // Paid after the order closed, or twice: the money is in the business's account, so the business sends it back.
-        $order->shop_refund_due = round((float)$order->shop_refund_due + $payment->amount, 2);
-        $order->save();
+        // Nothing was given for it, so all of it goes back, the Mobile Money fee included.
+        app(StoreRefundService::class)->latePayment($order, (float)$payment->amount, (string)$payment->id, $payment);
         Log::warning('Food & Shops: payment into the business account came too late', ['order' => $order->id, 'amount' => $payment->amount]);
         DB::afterCommit(fn() => $this->notifyCustomer($order, 'paid_late_shop', (float)$payment->amount));
     }
@@ -779,15 +757,11 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
      */
     public function onLatePayment(string $orderId, float $amount, string $reference): void
     {
-        if (!Cache::add('store-order-late-payment:' . $reference, 1, now()->addDays(30))) {
-            return;
-        }
         $order = StoreOrder::find($orderId);
-        if (!$order) {
+        if (!$order || !app(StoreRefundService::class)->latePayment($order, $amount, $reference)) {
             return;
         }
         Log::warning('Food & Shops payment arrived after the order closed', ['order' => $order->id, 'amount' => $amount, 'reference' => $reference]);
-        $this->alertAdmin($order, 'store_order_late_payment_send_it_back');
         DB::afterCommit(fn() => $this->notifyCustomer($order, 'paid_late', $amount));
     }
 
@@ -933,23 +907,36 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                 if ($by === 'partner' && $order->status === StoreOrder::RIDER_REQUESTED && $order->payment_status === StoreOrder::PAID) {
                     return $this->cancelWithoutRider($order, $reason);
                 }
+                if ($by === 'partner' && $this->storeMayStop($order)) {
+                    $this->releaseUnclaimedTrip($order, translate('A rider has already taken this delivery, so the order goes ahead.'));
+                    $order->fill(['status' => StoreOrder::CANCELLED, 'cancelled_at' => now(), 'cancelled_by' => 'partner', 'cancel_reason' => mb_substr($reason, 0, 255), 'switch' => null]);
+                    $this->giveBack($order, StoreRefund::STORE_CANCELLED, StoreRefund::BY_STORE, $reason);
+                    $order->save();
+                    DB::afterCommit(fn() => $this->notifyCustomer($order, 'cancelled'));
+                    return $order;
+                }
                 if ($order->payment_status === StoreOrder::PAID && $by === 'partner') {
                     throw ValidationException::withMessages(['order' => translate('This order is paid, so it can no longer be cancelled. Call the customer, or E-Ride support if there is a real problem.')]);
                 }
                 return $order;
             }
-            if ($order->status === StoreOrder::PLACED && $order->payment_status === StoreOrder::PAID
-                && !$this->refundOrder($order, $order->total)) {
-                $this->alertAdmin($order, 'store_order_paid_cancelled_settle_with_customer');
-            }
+            $paid = $order->status === StoreOrder::PLACED && $order->payment_status === StoreOrder::PAID;
             $order->status = StoreOrder::REJECTED;
             $order->cancelled_at = now();
             $order->cancelled_by = $by;
             $order->cancel_reason = mb_substr($reason, 0, 255);
+            $paid && $this->giveBack($order, StoreRefund::STORE_CANCELLED, StoreRefund::BY_STORE, $reason);
             $order->save();
             DB::afterCommit(fn() => $this->notifyCustomer($order, $by === 'timeout' ? 'timeout' : 'rejected'));
             return $order;
         });
+    }
+
+    /** A paid order the store has not handed over: it ran out, the power is gone (a setting). */
+    public function storeMayStop(StoreOrder $order): bool
+    {
+        return StoreSettings::all()['store_cancels_paid'] && $order->status === StoreOrder::ACCEPTED
+            && $order->payment_status === StoreOrder::PAID && !$order->onRoomBill() && !$order->out_at;
     }
 
     public function cancelByCustomer(StoreOrder $order): StoreOrder
@@ -958,15 +945,10 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             if (!in_array($order->status, [StoreOrder::AWAITING_CONFIRMATION, StoreOrder::CHANGES_PROPOSED, StoreOrder::AWAITING_PAYMENT, StoreOrder::PLACED], true)) {
                 throw ValidationException::withMessages(['order' => translate('The store has already started on this order, so it can no longer be cancelled here. Contact support if there is a problem.')]);
             }
-            if ($order->payment_status === StoreOrder::PAID) {
-                if (!StoreSettings::refunds()) {
-                    throw ValidationException::withMessages(['order' => translate('This order is paid, so it can no longer be cancelled. Call the store, or E-Ride support if there is a problem.')]);
-                }
-                $this->refundOrder($order, $order->total);
-            }
             $order->status = StoreOrder::CANCELLED;
             $order->cancelled_at = now();
             $order->cancelled_by = 'customer';
+            $this->giveBack($order, StoreRefund::CUSTOMER_CANCELLED, StoreRefund::BY_STORE);
             $order->save();
             return $order;
         });
@@ -974,24 +956,49 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
 
     /**
      * The store gives up on a paid order no rider has taken. Caller holds the
-     * order lock. Refunded when refunds are on; otherwise E-Ride's team is
-     * alerted and settles with the customer.
+     * order lock. The customer's money goes back at once; who pays for the food
+     * already made is a setting.
      *
      * @throws ValidationException when a rider has just accepted it
      */
     protected function cancelWithoutRider(StoreOrder $order, string $reason): StoreOrder
     {
         $this->releaseUnclaimedTrip($order, translate('A rider has just accepted this delivery, so the order goes ahead.'));
-        if (!$this->refundOrder($order, $order->total)) {
-            $this->alertAdmin($order, 'store_order_paid_cancelled_settle_with_customer');
-        }
         $order->status = StoreOrder::CANCELLED;
         $order->cancelled_at = now();
         $order->cancelled_by = 'partner';
         $order->cancel_reason = mb_substr($reason, 0, 255);
+        $this->giveBack($order, StoreRefund::NO_RIDER, StoreSettings::all()['no_rider_bearer'], $reason);
         $order->save();
         DB::afterCommit(fn() => $this->notifyCustomer($order, 'cancelled'));
         return $order;
+    }
+
+    /** The money of a paid order that is stopped, back to the customer (nothing when it was not paid). Caller holds the lock. */
+    protected function giveBack(StoreOrder $order, string $source, string $bearer, ?string $words = null): void
+    {
+        if ($order->onRoomBill()) {
+            // On the room bill: E-Ride holds nothing. POS is told (pending "cancelled") and takes it off the bill.
+            $order->payment_status = StoreOrder::REFUNDED;
+            return;
+        }
+        app(StoreRefundService::class)->giveBack($order, $source, $bearer, $words, auth()->id());
+    }
+
+    /**
+     * A refund of the whole order was agreed while nobody has it yet: the order stops. Caller holds the
+     * lock and saves.
+     *
+     * @throws ValidationException when a rider has accepted it
+     */
+    public function stopForRefund(StoreOrder $order): void
+    {
+        $this->releaseUnclaimedTrip($order, translate('A rider has already taken this order, so it cannot be stopped now. Wait until it is delivered or comes back.'));
+        $order->status = StoreOrder::CANCELLED;
+        $order->cancelled_at = now();
+        $order->cancelled_by = 'refund';
+        $order->cancel_reason = translate('Stopped: the money goes back to the customer.');
+        $order->switch = null;
     }
 
     /**
@@ -1039,39 +1046,23 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         });
     }
 
-    public function cancelByAdmin(StoreOrder $order, string $reason, bool $refund = true): StoreOrder
+    /** $bearer: who pays for the refund (store, or eride: the store is paid for the food it made). */
+    public function cancelByAdmin(StoreOrder $order, string $reason, bool $refund = true, string $bearer = StoreRefund::BY_STORE): StoreOrder
     {
-        return $this->locked($order, function (StoreOrder $order) use ($reason, $refund) {
+        return $this->locked($order, function (StoreOrder $order) use ($reason, $refund, $bearer) {
             if (in_array($order->status, StoreOrder::FINAL, true) || $order->status === StoreOrder::PICKED_UP) {
                 throw ValidationException::withMessages(['order' => translate('This order can no longer be cancelled.')]);
             }
             $this->releaseUnclaimedTrip($order, translate('A rider has already accepted this delivery. Ask the rider to cancel it first.'));
-            if ($refund && $order->payment_status === StoreOrder::PAID) {
-                $this->refundOrder($order, $order->total);
-            }
             $order->status = StoreOrder::CANCELLED;
             $order->cancelled_at = now();
             $order->cancelled_by = 'admin';
             $order->cancel_reason = mb_substr($reason, 0, 255);
+            if ($refund) {
+                $this->giveBack($order, StoreRefund::ERIDE_CANCELLED, $bearer, $reason);
+            }
             $order->save();
             DB::afterCommit(fn() => $this->notifyCustomer($order, 'cancelled'));
-            return $order;
-        });
-    }
-
-    public function resolveFailedDelivery(StoreOrder $order, bool $refundFood, ?string $note = null): StoreOrder
-    {
-        return $this->locked($order, function (StoreOrder $order) use ($refundFood, $note) {
-            if ($order->status !== StoreOrder::DELIVERY_FAILED) {
-                return $order;
-            }
-            // The delivery fee was already returned to the wallet by the
-            // parcel return flow; this settles the food.
-            if ($refundFood && $order->payment_status === StoreOrder::PAID) {
-                $this->refundOrder($order, $order->items_subtotal);
-            }
-            $order->cancel_reason = mb_substr(trim(($order->cancel_reason ? $order->cancel_reason . ' | ' : '') . ($note ?? '') . ($refundFood ? ' [food refunded]' : ' [no food refund]')), 0, 255);
-            $order->save();
             return $order;
         });
     }
@@ -1132,7 +1123,9 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         if ($order->isDelivery()) {
             $order->picked_up_at = $order->picked_up_at ?? now();
         }
-        $this->settleAll($order);
+        // The money is final now: the store's, the driver's and E-Ride's parts, and what goes on the store's statement.
+        $order->settled_at = now();
+        StoreMoney::split($order);
         $order->switch = null;
         $order->save();
     }
@@ -1318,7 +1311,7 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             throw ValidationException::withMessages(['order' => translate('There is no delivery fee to pay for this order.')]);
         }
         // An order paid into the business's own Fapshi pays its delivery fee there too.
-        if ($order->paid_to === StoreOrder::PAID_TO_SHOP && $order->store->takesOwnPayments()) {
+        if ($order->paid_to === StoreOrder::PAID_TO_SHOP && $order->store->connected()) {
             $started = app(StorePaymentService::class)->start($order, StorePayment::DELIVERY_FEE);
             if (empty($started['link'])) {
                 throw ValidationException::withMessages(['payment_method' => $started['error'] ?? translate('This payment method is not available.')]);
@@ -1363,6 +1356,10 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             }
             if ($order->switch && !$order->isDelivery() && $order->status === StoreOrder::ACCEPTED) {
                 $order->delivery_payment_request_id = $paymentRequest->id;
+                if ($order->paid_to === StoreOrder::PAID_TO_SHOP) {
+                    // The store has the rest of the order, E-Ride this fee: the store does not owe it.
+                    $order->eride_received = (float)$paymentRequest->payment_amount;
+                }
                 $this->applySwitch($order, $order->switch, true);
                 $order->save();
                 DB::afterCommit(fn() => $this->notifyCustomer($order, 'now_delivery'));
@@ -1582,6 +1579,8 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                         $order->cancelled_at = now();
                         $order->cancelled_by = 'driver';
                         $order->cancel_reason = mb_substr((string)$trip->trip_cancellation_reason, 0, 255) ?: null;
+                        // E-Ride decides about the money: the rider was paid for the way.
+                        app(StoreRefundService::class)->openFailed($order);
                         $order->save();
                         $this->alertAdmin($order, 'store_order_delivery_failed');
                         DB::afterCommit(fn() => $this->notifyCustomer($order, 'delivery_failed'));
@@ -1770,57 +1769,6 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         });
     }
 
-    /** Refunds to the wallet when Food & Shops refunds are on. False when nothing was credited. */
-    protected function refundOrder(StoreOrder $order, float $amount): bool
-    {
-        if ($order->onRoomBill()) {
-            // On the room bill: E-Ride holds nothing. POS is told (pending "cancelled") and takes it off the bill.
-            $order->payment_status = StoreOrder::REFUNDED;
-            return true;
-        }
-        $amount = round(min($amount, $order->total - $order->refunded_amount), 2);
-        if ($amount > 0 && $order->paid_to === StoreOrder::PAID_TO_SHOP) {
-            // The money is in the business's own Fapshi: the business sends it back, and its portal says so.
-            $order->shop_refund_due = round((float)$order->shop_refund_due + $amount, 2);
-            $order->refunded_amount = round($order->refunded_amount + $amount, 2);
-            if ($order->refunded_amount + 0.00001 >= $order->total) {
-                $order->payment_status = StoreOrder::REFUNDED;
-            }
-            return true;
-        }
-        if ($amount <= 0 || !StoreSettings::refunds()) {
-            return false;
-        }
-        $this->creditWallet($order->customer_id, $amount, $order->id, 'store_order_refund', 'Food & shop order refunded to customer wallet');
-        $order->refunded_amount = round($order->refunded_amount + $amount, 2);
-        $order->refunded_at = now();
-        if ($order->refunded_amount + 0.00001 >= $order->total) {
-            $order->payment_status = StoreOrder::REFUNDED;
-        }
-        return true;
-    }
-
-    protected function creditWallet(string $userId, float $amount, string $orderId, string $attribute, string $label, ?string $reference = null): void
-    {
-        $account = UserAccount::where('user_id', $userId)->lockForUpdate()->first();
-        if (!$account) {
-            $account = UserAccount::create(['user_id' => $userId]);
-            $account = UserAccount::whereKey($account->id)->lockForUpdate()->first();
-        }
-        $account->wallet_balance += $amount;
-        $account->save();
-        Transaction::create([
-            'attribute' => $attribute,
-            'attribute_id' => $orderId,
-            'credit' => $amount,
-            'balance' => $account->wallet_balance,
-            'user_id' => $userId,
-            'account' => 'wallet_balance',
-            'trx_ref_id' => $reference,
-            'trx_type' => $label,
-        ]);
-    }
-
     protected function notifyCustomer(StoreOrder $order, string $event, ?float $paidAmount = null): void
     {
         try {
@@ -1834,10 +1782,9 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             // Cancelled after payment with refunds off: no refund is promised.
             $paidNoRefund = $order->payment_status === StoreOrder::PAID && (float)$order->refunded_amount <= 0;
             $rider = trim((string)$order->trip?->driver?->first_name) ?: translate(key: 'Your rider', locale: $locale);
-            // Paid into the business's own Fapshi: the business sends money back, not E-Ride's wallet.
-            $refundLine = $order->paid_to === StoreOrder::PAID_TO_SHOP
-                ? translate(key: '{store} sends {amount} back to your Mobile Money number.', replace: ['store' => $store, 'amount' => $amount], locale: $locale)
-                : translate(key: '{amount} has been refunded to your E-Ride wallet.', replace: ['amount' => $amount], locale: $locale);
+            // Whoever received the money sends it back.
+            $refundLine = translate(key: '{store} sends {amount} back to your Mobile Money number.',
+                replace: ['store' => $order->paid_to === StoreOrder::PAID_TO_SHOP ? $store : 'E-Ride', 'amount' => $amount], locale: $locale);
             [$title, $body] = match ($event) {
                 'placed' => [
                     translate(key: 'Order sent to {store}', replace: ['store' => $store], locale: $locale),
@@ -1946,9 +1893,7 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                 ],
                 'delivery_failed' => [
                     translate(key: 'Your order could not be delivered', locale: $locale),
-                    StoreSettings::refunds()
-                        ? translate(key: 'Our team will contact you. The delivery fee has been returned to your wallet.', locale: $locale)
-                        : translate(key: 'Our team will contact you.', locale: $locale),
+                    translate(key: 'E-Ride is looking at what happened and will tell you about your money here.', locale: $locale),
                 ],
                 'paid_late' => [
                     translate(key: 'Payment not used for your order', locale: $locale),

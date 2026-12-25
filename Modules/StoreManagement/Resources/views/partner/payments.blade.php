@@ -3,7 +3,7 @@
 @section('title', translate('Mobile Money'))
 
 @section('content')
-    @php($own = $brand->takesOwnPayments())
+    @php($own = $brand->connected())
     <h1 class="fs-4 fw-bold mb-1">{{ translate('Mobile Money') }}</h1>
     <p class="text-muted mb-3" style="font-size:14px">
         {{ $own ? translate('Customers pay straight into your Fapshi account: food, goods and delivery. Each week E-Ride sends a statement of what you owe it for its riders.')
@@ -11,9 +11,7 @@
     </p>
     @if(session('fapshi_error'))<div class="alert alert-danger" role="alert">{{ session('fapshi_error') }}</div>@endif
     @if($errors->any())<div class="alert alert-danger"><ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>@endif
-    @if($brand->statement_paused_at)
-        <div class="alert alert-warning" role="alert">{{ translate('App orders are paused because an E-Ride statement is late. Pay it below and orders come back by themselves.') }}</div>
-    @endif
+    @include('storemanagement::partner._money-notice')
 
     @if($isBranch)
         <div class="p-card p-3">{{ translate(key: 'Mobile Money is managed by the owner of {brand}.', replace: ['brand' => $brand->name]) }}</div>
@@ -82,15 +80,41 @@
             </div>
 
             <div class="col-lg-6">
+                <div class="p-card p-3 mb-3" id="owed">
+                    <h2 class="fs-6 fw-bold mb-1">{{ translate('What you owe E-Ride now') }}</h2>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="fs-3 fw-bold flex-grow-1">{{ getCurrencyFormat($owed['total']) }}</div>
+                        @if($owed['total'] >= 1)
+                            <form method="POST" action="{{ route('partner.payments.pay-now') }}" class="m-0">@csrf
+                                <button type="submit" class="btn btn-primary" style="border-radius:6px">{{ $owed['due'] > 0 ? translate('Pay the oldest statement') : translate('Pay now') }}</button>
+                            </form>
+                        @endif
+                    </div>
+                    <div class="text-muted" style="font-size:13px">
+                        {{ translate(key: 'Statements {due}, orders since {new}', replace: ['due' => getCurrencyFormat($owed['due']), 'new' => getCurrencyFormat($owed['unbilled'])]) }}@if($owed['credits'] > 0), {{ translate(key: 'less {amount} E-Ride owes you', replace: ['amount' => getCurrencyFormat($owed['credits'])]) }}@elseif($owed['credits'] < 0), {{ translate(key: 'plus {amount} of corrections', replace: ['amount' => getCurrencyFormat(-$owed['credits'])]) }}@endif.
+                        @if($limit) {{ translate(key: 'Your limit is {amount}.', replace: ['amount' => getCurrencyFormat($limit)]) }}@endif
+                    </div>
+                </div>
+
+                <div class="p-card p-3 mb-3">
+                    <h2 class="fs-6 fw-bold mb-1">{{ translate('How the money is shared') }}</h2>
+                    <ul class="ps-3 mb-0 text-muted" style="font-size:14px">
+                        <li>{{ $percent > 0 ? translate(key: 'Food: yours, less {percent}% for E-Ride.', replace: ['percent' => $percent + 0]) : translate('Food: all yours. E-Ride takes no percentage.') }}</li>
+                        <li>{{ translate('Delivery by an E-Ride rider: the fee goes to E-Ride, which pays the rider.') }}</li>
+                        <li>{{ $rules['own_delivery_share_percent'] > 0 ? translate(key: 'Delivery by your own staff: yours, less {percent}% for E-Ride.', replace: ['percent' => $rules['own_delivery_share_percent'] + 0]) : translate('Delivery by your own staff: all yours.') }}</li>
+                        <li>{{ $rules['fee_payer'] === 'customer' ? translate(key: 'Mobile Money fee ({percent}%): the customer pays it on top.', replace: ['percent' => $rules['fee_percent'] + 0]) : translate(key: 'Mobile Money fee ({percent}%): Fapshi takes it from what you receive.', replace: ['percent' => $rules['fee_percent'] + 0]) }}</li>
+                    </ul>
+                </div>
+
                 <div class="p-card p-3 mb-3">
                     <h2 class="fs-6 fw-bold mb-1">{{ translate('E-Ride statements') }}</h2>
-                    <p class="text-muted" style="font-size:13px">{{ translate(key: 'Every Monday: what you owe E-Ride for the orders of the past week paid into your account (delivery fees of E-Ride riders, resellers). App orders pause after {days} days late.', replace: ['days' => $pauseDays]) }}</p>
+                    <p class="text-muted" style="font-size:13px">{{ translate(key: 'Every Monday: what you owe E-Ride for the orders of the past week paid into your account. You have {days} days to pay it.', replace: ['days' => $rules['statement_due_days']]) }}@if($rules['statement_from_balance']) {{ translate('When E-Ride holds enough of your money, it is taken from there.') }}@endif</p>
                     @forelse($statements as $st)
                         <div class="d-flex align-items-center gap-2 py-2 border-top" style="font-size:14px">
                             <div class="flex-grow-1">
                                 <div class="fw-semibold">{{ $st->period_from->format('d M') }} – {{ $st->period_to->format('d M Y') }}</div>
                                 <div class="text-muted" style="font-size:12px">
-                                    {{ translate(key: '{n} orders', replace: ['n' => $st->orders_count]) }} · {{ translate('Delivery fees') }} {{ getCurrencyFormat($st->delivery_fees) }}@if($st->other > 0) · {{ translate('Other') }} {{ getCurrencyFormat($st->other) }}@endif
+                                    {{ translate(key: '{n} orders', replace: ['n' => $st->orders_count]) }} · {{ translate('Delivery fees') }} {{ getCurrencyFormat($st->delivery_fees) }}@if($st->commission > 0) · {{ translate('E-Ride\'s part of the food') }} {{ getCurrencyFormat($st->commission) }}@endif @if($st->credits != 0) · {{ translate('Corrections') }} {{ getCurrencyFormat(-$st->credits) }}@endif @if($st->other > 0) · {{ translate('Other') }} {{ getCurrencyFormat($st->other) }}@endif
                                 </div>
                             </div>
                             <div class="text-end">
@@ -110,22 +134,18 @@
                     @endforelse
                 </div>
 
+                @if($corrections->isNotEmpty())
                 <div class="p-card p-3">
-                    <h2 class="fs-6 fw-bold mb-1">{{ translate('Money to send back to customers') }}</h2>
-                    <p class="text-muted" style="font-size:13px">{{ translate('Orders paid into your account that were cancelled, or paid twice. Send the amount back by Mobile Money, then write the reference here.') }}</p>
-                    @forelse($sendBack as $o)
-                        <form method="POST" action="{{ route('partner.payments.sent-back', $o->id) }}" class="d-flex flex-wrap align-items-center gap-2 py-2 border-top" style="font-size:14px">@csrf
-                            <div class="flex-grow-1" style="min-width:160px">
-                                <div class="fw-semibold">#{{ $o->ref_id }} · {{ getCurrencyFormat($o->shop_refund_due) }}</div>
-                                <div class="text-muted" style="font-size:12px">{{ $o->customer?->first_name }} · {{ $o->customer?->phone }}</div>
-                            </div>
-                            <input name="reference" class="form-control form-control-sm" style="max-width:160px" maxlength="80" required placeholder="{{ translate('Reference') }}" aria-label="{{ translate('Reference') }}">
-                            <button type="submit" class="btn btn-sm btn-outline-success" style="border-radius:6px">{{ translate('Sent') }}</button>
-                        </form>
-                    @empty
-                        <p class="text-muted mb-0" style="font-size:14px">{{ translate('Nothing to send back.') }}</p>
-                    @endforelse
+                    <h2 class="fs-6 fw-bold mb-1">{{ translate('Corrections') }}</h2>
+                    @foreach($corrections as $a)
+                        <div class="d-flex align-items-center gap-2 py-2 border-top" style="font-size:14px">
+                            <div class="flex-grow-1"><div>{{ $a->label() }}{{ $a->order ? ' · #' . $a->order->ref_id : '' }}</div>
+                                <div class="text-muted" style="font-size:12px">{{ $a->created_at->format('d M Y') }}{{ $a->note ? ' · ' . $a->note : '' }}</div></div>
+                            <b class="{{ $a->amount < 0 ? 'text-danger' : 'text-success' }}" style="white-space:nowrap">{{ $a->amount > 0 ? '+' : '-' }} {{ getCurrencyFormat(abs($a->amount)) }}</b>
+                        </div>
+                    @endforeach
                 </div>
+                @endif
             </div>
         </div>
     @endif

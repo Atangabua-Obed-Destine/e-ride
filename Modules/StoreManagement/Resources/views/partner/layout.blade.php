@@ -29,6 +29,8 @@
         .p-nav a i { font-size: 20px; }
         .p-nav a.active { color: var(--red); }
         .p-nav .p-badge { position: absolute; top: 4px; left: calc(50% + 6px); background: var(--red); color: #fff; border-radius: 999px; font-size: 11px; min-width: 18px; height: 18px; padding: 0 5px; display: none; align-items: center; justify-content: center; font-weight: 800; }
+        .p-refunds { display: flex; align-items: center; gap: 10px; background: var(--red-soft); border: 1px solid var(--red); color: var(--red); border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; font-weight: 700; font-size: 14px; text-decoration: none; }
+        .p-refunds[hidden] { display: none; }
         .p-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; }
         .btn { border-radius: 12px; font-weight: 700; }
         .btn-primary { background: var(--red); border-color: var(--red); }
@@ -78,12 +80,18 @@
     @if($may('partner.orders'))<a href="{{ route('partner.orders') }}" class="{{ request()->routeIs('partner.orders') ? 'active' : '' }}"><i class="bi bi-receipt"></i>{{ translate('Orders') }}<span class="p-badge" data-new-badge></span></a>@endif
     @if($may('partner.menu'))<a href="{{ route('partner.menu') }}" class="{{ request()->routeIs('partner.menu') ? 'active' : '' }}"><i class="bi bi-card-list"></i>{{ translate('Menu') }}</a>@endif
     @if($may('partner.store'))<a href="{{ route('partner.store') }}" class="{{ request()->routeIs('partner.store') || request()->routeIs('partner.riders') || request()->routeIs('partner.pos*') ? 'active' : '' }}"><i class="bi bi-shop"></i>{{ translate('Store') }}</a>@endif
-    @if($may('partner.earnings'))<a href="{{ route('partner.earnings') }}" class="{{ request()->routeIs('partner.earnings') || request()->routeIs('partner.orders.history') || request()->routeIs('partner.payments') ? 'active' : '' }}"><i class="bi bi-wallet2"></i>{{ translate('Earnings') }}</a>@endif
+    @if($may('partner.earnings'))<a href="{{ route('partner.earnings') }}" class="{{ request()->routeIs('partner.earnings') || request()->routeIs('partner.orders.history') || request()->routeIs('partner.payments') || request()->routeIs('partner.refunds') ? 'active' : '' }}"><i class="bi bi-wallet2"></i>{{ translate('Earnings') }}</a>@endif
     <a href="{{ route('partner.share') }}" class="{{ request()->routeIs('partner.share') ? 'active' : '' }}"><i class="bi bi-share"></i>{{ translate('Share') }}</a>
     @if(!$partnerStaff)<a href="{{ route('partner.team') }}" class="{{ request()->routeIs('partner.team*') ? 'active' : '' }}"><i class="bi bi-people"></i>{{ translate('Team') }}</a>@endif
 </nav>
 
+@php($refundsWaiting = $may('partner.refunds') ? \Modules\StoreManagement\Entities\StoreRefund::forStore($partnerStore->brand()->id, $partnerStore->isBranch() ? [$partnerStore->id] : null)->count() : 0)
 <main class="p-main">
+    @if($may('partner.refunds') && !request()->routeIs('partner.refunds'))
+        <a href="{{ route('partner.refunds') }}" class="p-refunds" data-refund-bar data-one="{{ translate('A customer waits for their money: answer or send it.') }}" data-many="{{ translate('{n} customers wait for their money: answer or send it.') }}" @if(!$refundsWaiting) hidden @endif>
+            <i class="bi bi-arrow-counterclockwise"></i><span data-refund-text>{{ $refundsWaiting === 1 ? translate('A customer waits for their money: answer or send it.') : translate(key: '{n} customers wait for their money: answer or send it.', replace: ['n' => $refundsWaiting]) }}</span><i class="bi bi-chevron-right ms-auto"></i>
+        </a>
+    @endif
     @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
     @yield('content')
 </main>
@@ -95,6 +103,13 @@
         el.className = 'p-toast'; el.setAttribute('role', 'status'); el.textContent = text;
         document.body.appendChild(el);
         setTimeout(function () { el.remove(); }, 3200);
+    };
+    /* The board stays open all day: its feed says how many refunds wait. */
+    window.partnerRefunds = function (n) {
+        var bar = document.querySelector('[data-refund-bar]');
+        if (!bar) return;
+        bar.hidden = !n;
+        bar.querySelector('[data-refund-text]').textContent = n === 1 ? bar.dataset.one : bar.dataset.many.replace('{n}', n);
     };
     window.partnerPost = function (url, body) {
         return fetch(url, {

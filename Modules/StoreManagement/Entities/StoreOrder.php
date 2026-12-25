@@ -73,6 +73,7 @@ class StoreOrder extends Model
         'reseller_id', 'reseller_pct', 'reseller_commission', 'reseller_payout_id',
         'paid_to', 'owed_to_eride', 'statement_id', 'shop_refund_due', 'shop_refund_sent_at', 'shop_refund_ref',
         'hotel_id', 'hotel_stay_id', 'room_label', 'pos_charged_to_room',
+        'settled_at', 'pay_fee', 'commission_pct', 'commission', 'eride_received', 'driver_part', 'eride_part',
     ];
 
     /** Where the customer's money went: to E-Ride (paid out later) or the business's own Fapshi. */
@@ -99,6 +100,13 @@ class StoreOrder extends Model
         'refunded_amount' => 'float',
         'partner_earning' => 'float',
         'owed_to_eride' => 'float',
+        'settled_at' => 'datetime',
+        'pay_fee' => 'float',
+        'commission_pct' => 'float',
+        'commission' => 'float',
+        'eride_received' => 'float',
+        'driver_part' => 'float',
+        'eride_part' => 'float',
         'shop_refund_due' => 'float',
         'shop_refund_sent_at' => 'datetime',
         'pos_rung_up_at' => 'datetime',
@@ -189,6 +197,12 @@ class StoreOrder extends Model
     public function trip(): BelongsTo
     {
         return $this->belongsTo(TripRequest::class, 'trip_request_id');
+    }
+
+    /** Money going back to the customer, newest first. */
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(StoreRefund::class)->latest()->orderByDesc('id');
     }
 
     public function review(): \Illuminate\Database\Eloquent\Relations\HasOne

@@ -11,6 +11,10 @@
                 @include('storemanagement::admin.orders._status', ['status' => $order->status])
             </div>
 
+            @foreach($order->refunds as $r)
+                @include('storemanagement::admin.refunds._card', ['r' => $r, 'withOrder' => false])
+            @endforeach
+
             <div class="row g-3">
                 <div class="col-lg-7">
                     <div class="card mb-3"><div class="card-body">
@@ -29,9 +33,6 @@
                         @endif
                         <div class="d-flex justify-content-between fw-bold fs-16 mt-1"><span>{{ translate('Total_paid') }}</span><span>{{ getCurrencyFormat($order->total) }}</span></div>
                         <div class="fs-12 text-muted mt-1">{{ translate('Payment') }}: {{ $order->payment_method }} · {{ $order->payment_status }}{{ $order->paid_at ? ' · ' . $order->paid_at->format('d M H:i') : '' }}</div>
-                        @if($order->refunded_amount > 0)
-                            <div class="fs-12 text-success">{{ translate('Refunded_to_wallet') }}: {{ getCurrencyFormat($order->refunded_amount) }}</div>
-                        @endif
                         @if($order->note)<div class="alert alert-warning fs-12 mt-3 mb-0">{{ $order->note }}</div>@endif
                     </div></div>
 
@@ -71,6 +72,9 @@
                 </div>
 
                 <div class="col-lg-5">
+                    @if($order->paid_at && !$order->onRoomBill())
+                        @include('storemanagement::admin.orders._money')
+                    @endif
                     <div class="card mb-3"><div class="card-body">
                         <h5 class="mb-2">{{ translate('Deliver_to') }}</h5>
                         <div class="fw-semibold">{{ $order->receiver_name }}</div>
@@ -104,35 +108,30 @@
                                 <form action="{{ route('admin.store-order.cancel', $order) }}" method="POST" onsubmit='return confirm(@json(translate("Cancel this order?")))'>
                                     @csrf
                                     <input type="text" name="reason" class="form-control mb-2" required maxlength="200" placeholder="{{ translate('Reason_shown_to_the_customer') }}">
-                                    <input type="hidden" name="refund" value="0">
-                                    @if(\Modules\StoreManagement\Lib\StoreSettings::refunds())
-                                        <label class="d-flex align-items-center gap-2 fs-12 mb-2">
-                                            <input type="checkbox" name="refund" value="1" checked> {{ translate('Refund_the_full_amount_to_the_customer_wallet') }}
+                                    @if($order->payment_status === 'paid')
+                                        <input type="hidden" name="refund" value="0">
+                                        <label class="d-flex align-items-center gap-2 fs-12 mb-2" style="text-transform: none">
+                                            <input type="checkbox" name="refund" value="1" checked> {{ $order->paid_to === \Modules\StoreManagement\Entities\StoreOrder::PAID_TO_SHOP ? translate('Give all the money back: the store sends it') : translate('Give all the money back: E-Ride sends it') }}
                                         </label>
-                                    @elseif($order->payment_status === 'paid')
-                                        <p class="fs-12 text-muted mb-2">{{ translate('Refunds are off in Food & Shops settings: nothing is credited. Settle with the customer yourself.') }}</p>
+                                        <label class="fs-12" for="cancel-bearer">{{ translate('Who pays for the food') }}</label>
+                                        <select id="cancel-bearer" name="bearer" class="form-select form-select-sm mb-2">
+                                            <option value="store">{{ translate('The store: it earns nothing') }}</option>
+                                            <option value="eride">{{ translate('E-Ride: the store keeps the price of the food') }}</option>
+                                        </select>
                                     @endif
                                     <button type="submit" class="btn btn-outline-danger w-100">{{ translate('Cancel_order') }}</button>
                                 </form>
                             </div></div>
                         @endif
-                        @if($order->status === 'delivery_failed')
-                            <div class="card mb-3 border-danger"><div class="card-body">
-                                <h5 class="mb-1">{{ translate('Delivery_failed') }}</h5>
-                                @if(\Modules\StoreManagement\Lib\StoreSettings::refunds())
-                                    <p class="fs-12 text-muted">{{ translate('The delivery fee went back to the customer wallet automatically. Decide about the food.') }}</p>
-                                @else
-                                    <p class="fs-12 text-muted">{{ translate('Refunds are off in Food & Shops settings. Settle with the customer, then note what was agreed.') }}</p>
-                                @endif
-                                <form action="{{ route('admin.store-order.resolve', $order) }}" method="POST" class="d-grid gap-2">
+                        @if($refundable >= 1 && $order->paid_at && !$order->onRoomBill() && !$order->refunds->contains(fn($r) => in_array($r->status, ['asked', 'to_decide'], true)))
+                            <div class="card mb-3"><div class="card-body">
+                                <h5 class="mb-1">{{ translate('Give money back') }}</h5>
+                                <p class="fs-12 text-muted mb-2">{{ translate(key: 'After a call or a complaint in writing. Up to {amount}. You decide it on the next screen.', replace: ['amount' => getCurrencyFormat($refundable)]) }}</p>
+                                <form action="{{ route('admin.store-order.refund', $order) }}" method="POST" class="d-grid gap-2">
                                     @csrf
-                                    <input type="text" name="note" class="form-control" maxlength="150" placeholder="{{ translate('Note') }}">
-                                    @if(\Modules\StoreManagement\Lib\StoreSettings::refunds())
-                                        <button type="submit" name="refund_food" value="1" class="btn btn-primary">{{ translate('Refund_food_to_customer_wallet') }}</button>
-                                        <button type="submit" name="refund_food" value="0" class="btn btn-outline-secondary">{{ translate('No_food_refund') }}</button>
-                                    @else
-                                        <button type="submit" name="refund_food" value="0" class="btn btn-primary">{{ translate('Save') }}</button>
-                                    @endif
+                                    <input type="number" name="amount" class="form-control form-control-sm" min="1" max="{{ $refundable }}" step="any" required value="{{ round($refundable) }}" aria-label="{{ translate('Amount') }}">
+                                    <input type="text" name="words" class="form-control form-control-sm" maxlength="590" required placeholder="{{ translate('What the customer told you') }}">
+                                    <button class="btn btn-sm btn-outline-primary">{{ translate('Open a refund') }}</button>
                                 </form>
                             </div></div>
                         @endif
@@ -142,3 +141,7 @@
         </div>
     </div>
 @endsection
+
+@push('script')
+    @include('storemanagement::admin.refunds._script')
+@endpush

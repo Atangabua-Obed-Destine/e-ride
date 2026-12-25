@@ -59,7 +59,7 @@ interface StoreOrderServiceInterface extends BaseServiceInterface
     /** Why the order can no longer be paid ($starting: a new payment page), or null while it can. */
     public function paymentClosedReason(string $orderId, bool $starting): ?string;
 
-    /** Money arrived after the order closed: alert the admin to send it back, tell the customer. */
+    /** Money arrived after the order closed: E-Ride must send it back (a refund to send), and the customer is told. */
     public function onLatePayment(string $orderId, float $amount, string $reference): void;
 
     /** SMS to the store: the rider brings the order back; the return code to give them. */
@@ -84,6 +84,8 @@ interface StoreOrderServiceInterface extends BaseServiceInterface
 
     public function reject(StoreOrder $order, string $reason, string $by = 'partner'): StoreOrder;
 
+    public function storeMayStop(StoreOrder $order): bool;
+
     public function cancelByCustomer(StoreOrder $order): StoreOrder;
 
     /**
@@ -93,10 +95,10 @@ interface StoreOrderServiceInterface extends BaseServiceInterface
      */
     public function review(StoreOrder $order, array $data): \Modules\StoreManagement\Entities\StoreReview;
 
-    public function cancelByAdmin(StoreOrder $order, string $reason, bool $refund = true): StoreOrder;
+    public function cancelByAdmin(StoreOrder $order, string $reason, bool $refund = true, string $bearer = 'store'): StoreOrder;
 
-    /** Admin decision on a delivery that failed after pickup. */
-    public function resolveFailedDelivery(StoreOrder $order, bool $refundFood, ?string $note = null): StoreOrder;
+    /** A refund of the whole order was agreed while nobody has it: it stops (StoreRefundService, inside its lock). */
+    public function stopForRefund(StoreOrder $order): void;
 
     public function markReady(StoreOrder $order): StoreOrder;
 

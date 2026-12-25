@@ -114,8 +114,10 @@ class StoreController extends Controller
         $payouts = $store->payouts()->with('author')->latest()->paginate(20);
         $balance = $store->balance();
         $deliveredCount = $store->orders()->where('status', \Modules\StoreManagement\Entities\StoreOrder::DELIVERED)->count();
-        $statements = $store->statements()->latest('period_from')->limit(20)->get();
-        return view('storemanagement::admin.stores.payouts', compact('store', 'payouts', 'balance', 'deliveredCount', 'statements'));
+        $statements = $store->statements()->latest('period_from')->latest('seq')->limit(20)->get();
+        $adjustments = \Modules\StoreManagement\Entities\StoreAdjustment::with(['author', 'order'])->where('store_id', $store->id)->latest()->orderByDesc('id')->limit(30)->get();
+        $owed = \Modules\StoreManagement\Lib\StoreMoney::owed($store);
+        return view('storemanagement::admin.stores.payouts', compact('store', 'payouts', 'balance', 'deliveredCount', 'statements', 'adjustments', 'owed'));
     }
 
     /** Testing only: a demo business takes pretend payments on E-Ride's Fapshi sandbox. */

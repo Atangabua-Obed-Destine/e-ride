@@ -27,5 +27,7 @@ $text = businessConfig('text_color')?->value;
             --secondary-body-color: {{ $text['light'] ?? 'var(--secondary-body-color)' }};
 
         }
+        /* The "light" text colour is white: what a field asks for was white on white. */
+        ::placeholder { color: #8a8f98 !important; }
     </style>
 @endif

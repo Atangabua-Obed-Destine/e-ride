@@ -12,6 +12,8 @@ use Modules\Gateways\Services\FapshiClient;
 use Modules\StoreManagement\Entities\Store;
 use Modules\StoreManagement\Entities\StoreOrder;
 use Modules\StoreManagement\Entities\StorePayment;
+use Modules\StoreManagement\Lib\StoreMoney;
+use Modules\StoreManagement\Lib\StoreSettings;
 use Modules\StoreManagement\Service\Interfaces\StoreOrderServiceInterface;
 use Throwable;
 
@@ -149,10 +151,13 @@ class StorePaymentService
         $order->refresh();
         $brand = $order->store->brand();
         $client = $this->client($brand);
-        if (!$client || !$order->store->takesOwnPayments()) {
+        // A delivery fee follows the order it belongs to, even while new orders pay E-Ride.
+        if (!$client || !($purpose === StorePayment::DELIVERY_FEE ? $order->store->connected() : $order->store->takesOwnPayments())) {
             return ['error' => translate('This store cannot take Mobile Money right now.')];
         }
         $amount = (int)ceil($purpose === StorePayment::DELIVERY_FEE ? (float)($order->switch['fee'] ?? 0) : (float)$order->total);
+        $fee = $amount > 0 ? StoreMoney::payFee($amount) : 0;
+        $amount += $fee;
         if ($amount < FapshiClient::MINIMUM_AMOUNT) {
             return ['error' => translate(key: 'Mobile money payments start at {amount}.', replace: ['amount' => getCurrencyFormat(FapshiClient::MINIMUM_AMOUNT)])];
         }
@@ -170,6 +175,7 @@ class StorePaymentService
             'environment' => $client->environment(),
             'external_id' => 'store-' . substr(str_replace('-', '', $order->id), 0, 12) . '-' . $n,
             'amount' => $amount,
+            'fee' => $fee,
             'status' => StorePayment::CREATED,
         ]);
         $payload = [
@@ -312,6 +318,63 @@ class StorePaymentService
             }
         }
         return true;
+    }
+
+    // ------------------------------------------------------------ checking (E-Ride's own look at the partner's Fapshi)
+
+    /**
+     * Reads a finished payment again at the business's Fapshi and says whether it is still what we have:
+     * ok | mismatch | missing | unreachable. Changes nothing else.
+     */
+    public function check(StorePayment $payment): string
+    {
+        $client = $payment->store ? $this->client($payment->store) : null;
+        $result = 'unreachable';
+        $note = null;
+        if (!$client || $client->environment() !== $payment->environment) {
+            $note = 'The keys of this store changed since this payment.';
+        } elseif (!$payment->trans_id) {
+            $result = 'missing';
+        } else {
+            try {
+                $response = $client->paymentStatus($payment->trans_id);
+                $body = $response->json() ?? [];
+                if ($response->status() === 404) {
+                    [$result, $note] = ['missing', 'Fapshi does not know this payment.'];
+                } elseif (!$response->successful()) {
+                    $note = 'HTTP ' . $response->status();
+                } else {
+                    $says = strtoupper((string)($body['status'] ?? ''));
+                    $amount = (int)($body['amount'] ?? 0);
+                    $same = ($says === 'SUCCESSFUL') === ($payment->status === StorePayment::SUCCESSFUL)
+                        && ($payment->status !== StorePayment::SUCCESSFUL || $amount >= $payment->amount)
+                        && in_array((string)($body['externalId'] ?? $payment->external_id), ['', $payment->external_id], true);
+                    $result = $same ? 'ok' : 'mismatch';
+                    $note = $same ? null : "Fapshi says {$says}, {$amount} XAF; we have {$payment->status}, {$payment->amount} XAF.";
+                }
+            } catch (Throwable $e) {
+                $note = 'Fapshi did not answer.';
+            }
+        }
+        $payment->forceFill(['checked_at' => now(), 'check_result' => $result, 'check_note' => $note ? Str::limit($note, 190, '') : null])->save();
+        return $result;
+    }
+
+    /** Every night: what was paid in the last days, and what "failed" (it may have been paid after all). */
+    public function checkRecent(int $limit = 500): array
+    {
+        $counts = ['ok' => 0, 'mismatch' => 0, 'missing' => 0, 'unreachable' => 0];
+        $s = StoreSettings::all();
+        if (!$s['payment_check']) {
+            return $counts;
+        }
+        StorePayment::whereIn('status', [StorePayment::SUCCESSFUL, StorePayment::EXPIRED, StorePayment::FAILED, StorePayment::MISMATCHED])->whereNotNull('trans_id')
+            ->where('initiated_at', '>=', now()->subDays($s['payment_check_days']))
+            ->where(fn($q) => $q->whereNull('checked_at')->orWhere('checked_at', '<', now()->subHours(12)))
+            ->oldest('checked_at')->limit($limit)->get()->each(function (StorePayment $p) use (&$counts) {
+                $counts[$this->check($p)]++;
+            });
+        return $counts;
     }
 
     /** Settles payments whose webhook never came (Fapshi sends it once). */

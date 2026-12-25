@@ -28,7 +28,7 @@ class StoreOrderController extends Controller
         $orders = StoreOrder::with(['store', 'customer', 'items'])
             ->when($filters['status'] === 'active', fn($q) => $q->whereIn('status', StoreOrder::ACTIVE))
             ->when($filters['status'] === 'attention', fn($q) => $q->where(function ($w) {
-                $w->where('status', StoreOrder::DELIVERY_FAILED)
+                $w->whereHas('refunds', fn($x) => $x->whereIn('status', [\Modules\StoreManagement\Entities\StoreRefund::TO_DECIDE, \Modules\StoreManagement\Entities\StoreRefund::DISPUTED]))
                     ->orWhere(fn($x) => $x->where('status', StoreOrder::RIDER_REQUESTED)->where('rider_attempts', '>=', 3));
             }))
             ->when(!in_array($filters['status'], ['active', 'attention', 'all'], true), fn($q) => $q->where('status', $filters['status']))
@@ -45,15 +45,23 @@ class StoreOrderController extends Controller
 
     public function show(StoreOrder $order): View
     {
-        $order->load(['store', 'customer', 'items', 'trip.driver', 'trip.tripStatus', 'review']);
-        return view('storemanagement::admin.orders.show', compact('order'));
+        $order->load(['store', 'customer', 'items', 'trip.driver', 'trip.tripStatus', 'review', 'refunds.events.user', 'refunds.decider', 'refunds.driver', 'refunds.customer', 'refunds.store']);
+        $refunds = app(\Modules\StoreManagement\Service\StoreRefundService::class);
+        $order->refunds->each->setRelation('order', $order);
+        return view('storemanagement::admin.orders.show', [
+            'order' => $order,
+            'refunds' => $refunds,
+            'refundable' => $order->paid_at ? $refunds->refundable($order) : 0,
+            'payments' => \Modules\StoreManagement\Entities\StorePayment::where('store_order_id', $order->id)->latest()->get(),
+            'statement' => $order->statement_id ? \Modules\StoreManagement\Entities\StoreStatement::find($order->statement_id) : null,
+        ]);
     }
 
     public function cancel(Request $request, StoreOrder $order): RedirectResponse
     {
-        $data = $request->validate(['reason' => 'required|string|max:200', 'refund' => 'nullable|boolean']);
+        $data = $request->validate(['reason' => 'required|string|max:200', 'refund' => 'nullable|boolean', 'bearer' => 'nullable|in:store,eride']);
         try {
-            $this->orders->cancelByAdmin($order, $data['reason'], $request->boolean('refund', true));
+            $this->orders->cancelByAdmin($order, $data['reason'], $request->boolean('refund', true), $data['bearer'] ?? 'store');
             Toastr::success(translate('Order cancelled'));
         } catch (ValidationException $e) {
             Toastr::error(collect($e->errors())->flatten()->first());
@@ -66,14 +74,6 @@ class StoreOrderController extends Controller
     {
         $order->review?->update(['is_hidden' => $request->boolean('hidden')]);
         Toastr::success($request->boolean('hidden') ? translate('Rating hidden') : translate('Rating shown again'));
-        return back();
-    }
-
-    public function resolve(Request $request, StoreOrder $order): RedirectResponse
-    {
-        $data = $request->validate(['refund_food' => 'required|boolean', 'note' => 'nullable|string|max:150']);
-        $this->orders->resolveFailedDelivery($order, $request->boolean('refund_food'), $data['note'] ?? null);
-        Toastr::success(translate('Saved'));
         return back();
     }
 }

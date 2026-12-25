@@ -143,6 +143,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $job('store-orders:tick')->everyMinute();
         // Food & Shops businesses paid into their own Fapshi: missed webhooks, weekly statements, late pauses.
         $job('store-payments:tick')->everyTwoMinutes();
+        $job('store-payments:tick --check')->dailyAt('02:40');
         $job('market-orders:tick')->everyMinute();
         // E-Ride Bus Travel: payments, expiring requests, the timetable opening the coming days.
         $job('bus:tick')->everyMinute();

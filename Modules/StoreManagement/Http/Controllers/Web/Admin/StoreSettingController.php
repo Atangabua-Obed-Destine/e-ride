@@ -37,9 +37,33 @@ class StoreSettingController extends Controller
             'reseller_min_payout' => 'required|numeric|min:0|max:1000000',
             'statement_due_days' => 'required|integer|min:1|max:14',
             'statement_pause_days' => 'required|integer|min:1|max:30',
+            'refund_ask_hours' => 'required|integer|min:1|max:720',
+            'refund_late_minutes' => 'required|integer|min:15|max:600',
+            'refund_answer_hours' => 'required|integer|min:1|max:168',
+            'refund_no_answer' => 'required|in:eride,accept',
+            'refund_send_hours' => 'required|integer|min:1|max:336',
+            'refund_close_days' => 'required|integer|min:1|max:30',
+            'refund_photo' => 'required|in:off,optional,required',
+            'refund_rider_percent' => 'required|numeric|min:0|max:100',
+            'no_rider_bearer' => 'required|in:store,eride',
+            'owed_limit' => 'required|numeric|min:0|max:100000000',
+            'owed_warn_percent' => 'required|integer|min:10|max:100',
+            'late_action' => 'required|in:fallback,pause,nothing',
+            'fee_payer' => 'required|in:customer,store',
+            'fee_percent' => 'required|numeric|min:0|max:20',
+            'commission_percent' => 'required|numeric|min:0|max:100',
+            'payment_check_days' => 'required|integer|min:1|max:30',
         ]);
         updateBusinessSetting(keyName: 'store_ordering_status', settingType: STORE_SETTINGS, value: $request->boolean('status') ? '1' : '0');
-        updateBusinessSetting(keyName: 'store_refund_status', settingType: STORE_SETTINGS, value: $request->boolean('refund_status') ? '1' : '0');
+        updateBusinessSetting(keyName: 'store_refunds_on', settingType: STORE_SETTINGS, value: $request->boolean('refund_status') ? '1' : '0');
+        updateBusinessSetting(keyName: 'store_cancels_paid', settingType: STORE_SETTINGS, value: $request->boolean('store_cancels_paid') ? '1' : '0');
+        foreach (['refund_fee_back', 'failed_fee_on_store', 'own_payments_required', 'statement_from_balance', 'payment_check'] as $key) {
+            updateBusinessSetting(keyName: 'store_' . $key, settingType: STORE_SETTINGS, value: $request->boolean($key) ? '1' : '0');
+        }
+        foreach (['refund_ask_hours', 'refund_late_minutes', 'refund_answer_hours', 'refund_no_answer', 'refund_send_hours', 'refund_close_days', 'refund_photo', 'refund_rider_percent',
+                     'no_rider_bearer', 'owed_limit', 'owed_warn_percent', 'late_action', 'fee_payer', 'fee_percent', 'commission_percent', 'payment_check_days'] as $key) {
+            updateBusinessSetting(keyName: 'store_' . $key, settingType: STORE_SETTINGS, value: (string)$data[$key]);
+        }
         updateBusinessSetting(keyName: 'store_service_label', settingType: STORE_SETTINGS, value: trim($data['service_label']));
         updateBusinessSetting(keyName: 'store_partner_response_minutes', settingType: STORE_SETTINGS, value: (string)$data['partner_response_minutes']);
         updateBusinessSetting(keyName: 'store_rider_lead_minutes', settingType: STORE_SETTINGS, value: (string)$data['rider_lead_minutes']);
@@ -57,6 +81,8 @@ class StoreSettingController extends Controller
         updateBusinessSetting(keyName: 'store_statement_due_days', settingType: STORE_SETTINGS, value: (string)$data['statement_due_days']);
         updateBusinessSetting(keyName: 'store_statement_pause_days', settingType: STORE_SETTINGS, value: (string)$data['statement_pause_days']);
         Cache::forget(CACHE_BUSINESS_SETTINGS);
+        // A new limit counts now, not at the next check.
+        app(\Modules\StoreManagement\Service\StoreStatementService::class)->markLimits();
         Toastr::success(translate('Food & Shops settings saved'));
         return back();
     }

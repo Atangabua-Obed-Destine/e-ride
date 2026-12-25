@@ -11,10 +11,12 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Modules\StoreManagement\Entities\Store;
 use Modules\StoreManagement\Entities\StoreOrder;
+use Modules\StoreManagement\Entities\StoreRefund;
 use Modules\StoreManagement\Entities\StoreReview;
 use Modules\StoreManagement\Lib\StoreBranches;
 use Modules\StoreManagement\Lib\StoreSettings;
 use Modules\StoreManagement\Service\Interfaces\StoreOrderServiceInterface;
+use Modules\StoreManagement\Service\StoreRefundService;
 use Modules\StoreManagement\Transformers\StorePresenter;
 use Modules\ZoneManagement\Lib\Cities;
 use Modules\ZoneManagement\Lib\CitySettings;
@@ -457,6 +459,61 @@ class StoreOrderController extends Controller
             return $this->problem(collect($e->errors())->flatten()->first());
         }
         return response()->json(responseFormatter(DEFAULT_STORE_200, StorePresenter::order($order->fresh()->load(['store', 'items', 'trip.driver', 'review']))));
+    }
+
+    /** "Ask for a refund": what happened, for the whole order or some items, maybe with photos, and the number to pay. */
+    public function askRefund(Request $request, StoreOrder $order): JsonResponse
+    {
+        abort_unless($order->customer_id === auth('api')->id(), 404);
+        // A form with photos sends its lists as text.
+        if (is_string($request->input('items'))) {
+            $request->merge(['items' => json_decode($request->input('items'), true)]);
+        }
+        $data = $request->validate([
+            'reason' => 'required|string|max:30',
+            'comment' => 'nullable|string|max:500',
+            'items' => 'nullable|array|max:50',
+            'items.*.id' => 'required|integer',
+            'items.*.quantity' => 'nullable|integer|min:0|max:' . \Modules\StoreManagement\Service\StoreOrderService::MAX_QTY,
+            'phone' => 'nullable|string|max:25',
+            'name' => 'nullable|string|max:120',
+            'photos' => 'nullable|array|max:' . StoreRefundService::MAX_PHOTOS,
+            'photos.*' => 'image|mimes:jpg,jpeg,png,webp|max:' . convertBytesToKiloBytes(maxUploadSize('image')),
+        ]);
+        return $this->refundStep($order, fn() => app(StoreRefundService::class)->ask($order, auth('api')->user(), ['photos' => $request->file('photos') ?? []] + $data));
+    }
+
+    /** One step on the order's refund: received (or not), another number, or taken back. */
+    public function refundAction(Request $request, StoreOrder $order, string $action): JsonResponse
+    {
+        abort_unless($order->customer_id === auth('api')->id(), 404);
+        $data = $request->validate([
+            'received' => [Rule::requiredIf($action === 'received'), 'boolean'],
+            'words' => 'nullable|string|max:300',
+            'phone' => [Rule::requiredIf($action === 'number'), 'nullable', 'string', 'min:8', 'max:25'],
+            'name' => 'nullable|string|max:120',
+        ]);
+        $refund = $order->refunds()->whereIn('status', StoreRefund::OPEN)->first();
+        if (!$refund) {
+            return $this->problem(translate('There is no refund waiting for this order.'));
+        }
+        $service = app(StoreRefundService::class);
+        $me = auth('api')->user();
+        return $this->refundStep($order, fn() => match ($action) {
+            'received' => $service->customerSays($refund, $me, $request->boolean('received'), $data['words'] ?? null),
+            'number' => $service->number($refund, $me, $data['phone'], $data['name'] ?? ''),
+            'withdraw' => $service->withdraw($refund, $me),
+        });
+    }
+
+    protected function refundStep(StoreOrder $order, callable $do): JsonResponse
+    {
+        try {
+            $do();
+        } catch (ValidationException $e) {
+            return $this->problem(collect($e->errors())->flatten()->first());
+        }
+        return response()->json(responseFormatter(DEFAULT_200, StorePresenter::order($order->fresh()->load(['store', 'items', 'trip.driver', 'review']))));
     }
 
     protected function validateCart(Request $request, array $extra = []): array

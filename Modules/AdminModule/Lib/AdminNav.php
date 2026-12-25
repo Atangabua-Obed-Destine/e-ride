@@ -75,6 +75,8 @@ class AdminNav
             ]],
             ['key' => 'food', 'title' => 'Food & Shops', 'icon' => 'bi-shop', 'items' => [
                 ['title' => 'Orders', 'route' => 'admin.store-order.index', 'icon' => 'bi-bag-check', 'gate' => 'store', 'active' => ['admin/store-orders*'], 'words' => 'food restaurant supermarket'],
+                ['title' => 'Refunds', 'route' => 'admin.store-refund.index', 'icon' => 'bi-arrow-counterclockwise', 'gate' => 'store', 'active' => ['admin/store-refunds*'], 'badge' => 'food_refunds', 'words' => 'food money back customers complaints decide send'],
+                ['title' => 'Food money', 'route' => 'admin.store-money.index', 'icon' => 'bi-cash-stack', 'gate' => 'store', 'active' => ['admin/store-money*'], 'badge' => 'food_payment_problems', 'words' => 'audit fapshi partners owe statements drivers part commission check payments'],
                 ['title' => 'Partner stores', 'route' => 'admin.store.index', 'icon' => 'bi-shop', 'gate' => 'store', 'active' => ['admin/stores*'], 'words' => 'restaurants shops menus payouts'],
                 ['title' => 'Resellers', 'route' => 'admin.store-reseller.index', 'icon' => 'bi-people', 'gate' => 'store_edit', 'active' => ['admin/store-resellers*'], 'badge' => 'resellers_owed', 'words' => 'commission affiliate payouts'],
                 ['title' => 'Food & Shops settings', 'route' => 'admin.store-setting.edit', 'icon' => 'bi-sliders', 'gate' => 'store_edit', 'active' => ['admin/store-settings*'], 'setting' => true],

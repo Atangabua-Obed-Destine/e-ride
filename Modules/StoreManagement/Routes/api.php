@@ -31,6 +31,9 @@ Route::group(['prefix' => 'customer', 'middleware' => ['auth:api', 'maintenance_
     Route::post('store-orders/{order}/keep-way', [StoreOrderController::class, 'keepWay']);
     // "The shop brings it": the customer has their order.
     Route::post('store-orders/{order}/received', [StoreOrderController::class, 'received'])->middleware('throttle:15,1,store-received');
+    // Money back: ask, then say whether it came, change the number, or take the request back.
+    Route::post('store-orders/{order}/refund', [StoreOrderController::class, 'askRefund'])->middleware('throttle:10,1,store-refund');
+    Route::post('store-orders/{order}/refund/{action}', [StoreOrderController::class, 'refundAction'])->whereIn('action', ['received', 'number', 'withdraw'])->middleware('throttle:20,1,store-refund-step');
     Route::get('store-orders/{order}/pay', [StoreOrderController::class, 'pay'])
         ->name('store-order.pay')
         ->withoutMiddleware('auth:api');

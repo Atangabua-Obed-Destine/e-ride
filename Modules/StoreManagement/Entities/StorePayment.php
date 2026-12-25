@@ -23,9 +23,9 @@ class StorePayment extends Model
     public const DELIVERY_FEE = 'delivery_fee';
 
     protected $fillable = ['store_order_id', 'store_id', 'purpose', 'environment', 'external_id', 'trans_id', 'amount', 'status',
-        'medium', 'payment_link', 'raw_response', 'failure_reason', 'initiated_at', 'last_checked_at', 'paid_at'];
+        'medium', 'payment_link', 'raw_response', 'failure_reason', 'initiated_at', 'last_checked_at', 'paid_at', 'fee', 'checked_at', 'check_result', 'check_note'];
 
-    protected $casts = ['amount' => 'integer', 'raw_response' => 'array', 'initiated_at' => 'datetime',
+    protected $casts = ['amount' => 'integer', 'fee' => 'integer', 'checked_at' => 'datetime', 'raw_response' => 'array', 'initiated_at' => 'datetime',
         'last_checked_at' => 'datetime', 'paid_at' => 'datetime'];
 
     public function order(): BelongsTo

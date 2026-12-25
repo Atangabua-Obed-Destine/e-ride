@@ -11,6 +11,7 @@
         'settings' => [translate('Store settings'), translate('Hours, preparation time, delivery (not prices or payouts).')],
         'riders' => [translate('My riders'), translate('Choose the riders who deliver for you.')],
         'earnings' => [translate('Earnings'), translate('See what the store earned.')],
+        'refunds' => [translate('Refunds'), translate('Answer customers who ask for their money, and mark it sent.')],
     ];
     $roleNames = ['manager' => translate('Manager'), 'sales' => translate('Sales')];
     $actions = [
@@ -19,6 +20,7 @@
         'orders.open-riders' => translate('called every rider for order'), 'orders.propose' => translate('proposed changes to order'),
         'menu.item.availability' => translate('changed today\'s availability of'), 'menu.item.save' => translate('edited'), 'menu.item.delete' => translate('deleted a dish'),
         'menu.category.save' => translate('edited a menu section'), 'menu.category.delete' => translate('deleted a menu section'),
+        'refunds.answer' => translate('answered a refund'), 'refunds.sent' => translate('sent a refund'),
         'store.update' => translate('changed the store settings'), 'store.open' => translate('opened or closed the store'),
         'riders.add' => translate('added a rider'), 'riders.remove' => translate('removed a rider'), 'riders.mode' => translate('changed who is called for deliveries'),
     ];

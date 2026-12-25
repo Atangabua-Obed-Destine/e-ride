@@ -19,10 +19,10 @@ class StoreStatement extends Model
     public const PAID = 'paid';
 
     protected $fillable = ['store_id', 'period_from', 'period_to', 'orders_count', 'delivery_fees', 'other', 'amount', 'due_at',
-        'status', 'paid_at', 'reference', 'paid_by'];
+        'status', 'paid_at', 'reference', 'paid_by', 'seq', 'early', 'commission', 'credits'];
 
     protected $casts = ['period_from' => 'date', 'period_to' => 'date', 'due_at' => 'datetime', 'paid_at' => 'datetime',
-        'delivery_fees' => 'float', 'other' => 'float', 'amount' => 'float', 'orders_count' => 'integer'];
+        'delivery_fees' => 'float', 'other' => 'float', 'amount' => 'float', 'orders_count' => 'integer', 'seq' => 'integer', 'early' => 'boolean', 'commission' => 'float', 'credits' => 'float'];
 
     public function store(): BelongsTo
     {
@@ -32,6 +32,11 @@ class StoreStatement extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(StoreOrder::class, 'statement_id');
+    }
+
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(StoreAdjustment::class, 'statement_id');
     }
 
     public function isLate(): bool

@@ -34,6 +34,8 @@ const FINE = [
     'parcel_user_infomations' => ['user_type'],
     'parcel_refunds' => ['readable_id', 'reason', 'approval_note', 'deny_note', 'refund_method', 'status'],
     'store_orders' => ['status', 'fulfilment', 'delivered_by', 'collect_code', 'switch', 'payment_method', 'payment_status', 'cancelled_by', 'cancel_reason', 'paid_to', 'shop_refund_ref', 'pos_sale_id', 'pos_invoice_no', 'pos_rung_by', 'pos_sale_total', 'pos_lines', 'room_label', 'rider_told_id'],
+    'store_refunds' => ['phone', 'phone_name', 'source', 'status', 'reason', 'asked_items', 'payment_reference', 'store_answer', 'bearer', 'sender', 'sent_ref'],
+    'store_refund_events' => ['who', 'event', 'words'],
     'store_resellers' => ['code'],
     'bus_bookings' => ['code', 'source', 'via', 'notify_channel', 'status', 'payment_method', 'decline_reason', 'cancelled_by', 'refund_status', 'refund_ref', 'booker_id_type'],
     'bus_tickets' => ['code', 'seat', 'status'],
@@ -232,14 +234,14 @@ run(function () use ($meta, $row, $find) {
         $bad = collect($find([MARK]))->reject(function ($n, $where) use ($type) {
             [$t, $c] = explode('.', $where);
             // On a trip, these are the customer's words and addresses, not the driver's.
-            if ($type === DRIVER && in_array($t, ['trip_requests', 'deposit_cases', 'lost_items', 'trip_deposits', 'trip_reports', 'trip_status', 'store_orders'], true)) {
+            if ($type === DRIVER && in_array($t, ['trip_requests', 'deposit_cases', 'lost_items', 'trip_deposits', 'trip_reports', 'trip_status', 'store_orders', 'store_refunds'], true)) {
                 return true;
             }
             return array_key_exists($t, FINE) && (FINE[$t] === null || in_array($c, FINE[$t], true));
         })->all();
         check('nothing of theirs is left in the database', $bad === [], $bad);
         $named = $find($reach);
-        unset($named['money_backs.phone']);
+        unset($named['money_backs.phone'], $named['store_refunds.phone']);
         check('nor their name, number or email', $named === [], $named);
         $still = array_filter($files, fn($f) => Storage::disk($f[0])->exists($f[1]));
         check('their ' . count($files) . ' files are gone', $still === [], array_values($still));

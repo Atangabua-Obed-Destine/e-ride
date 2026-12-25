@@ -58,6 +58,8 @@ class AdminGate
 
         'store-orders' => ['store', 'store_edit'],
         'stores' => ['store', 'store'],
+        'store-refunds' => ['store', 'store_edit'],
+        'store-money' => ['store', 'store_edit'],
         'store-resellers' => ['store_edit', 'store_edit'],
         'store-settings' => ['store_edit', 'store_edit'],
 
@@ -128,7 +130,7 @@ class AdminGate
         'trip' => true, 'health-rides' => true, 'move' => true, 'move/settings' => false, 'move/directory' => false, 'move/deposits' => false, 'booking-deposit' => true, 'booking-deposit/settings' => false,
         'safety-alert' => true, 'driver-report' => true, 'lost-items' => true, 'lost-items/settings' => false,
         'safety' => true, 'safety/settings' => false, 'safety/checkin-settings' => false, 'safety/support-desk' => false,
-        'store-orders' => true, 'stores' => true,
+        'store-orders' => true, 'stores' => true, 'store-refunds' => true, 'store-money' => true,
         'market' => true, 'market/settings' => false, 'jobs' => true, 'jobs/settings' => false, 'homes' => true, 'homes/settings' => false,
         'bus' => true, 'bus/settings' => false, 'bus/companies' => false, 'hotel-partners' => true, 'hotel-partners/settings' => false,
         'places' => true, 'places/categories' => false, 'landmarks' => true, 'id-verification' => true,

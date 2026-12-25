@@ -116,6 +116,7 @@
         <span class="live" data-live><b></b><span data-live-label>{{ translate('Live') }}</span></span>
     </div>
 
+    @include('storemanagement::partner._money-notice', ['brand' => $store->brand()])
     <div class="alertbar" data-sound-bar>
         <i class="bi bi-volume-up-fill fs-5"></i>
         <span>{{ translate('Turn on sound so you never miss an order.') }}</span>
@@ -342,8 +343,8 @@
         cancelTitle: @json(translate('Cancel this order')),
         declineTitle: @json(translate('Decline this order')),
         hintUnpaid: @json(translate('Nothing was paid yet. Tell the customer why:')),
-        hintPaid: @json(translate('The customer is refunded to their E-Ride wallet straight away. Tell them why:')),
-        hintPaidNoRefund: @json(translate('The customer has paid. E-Ride will contact them about their money. Tell them why:')),
+        hintPaid: @json(translate('The customer has paid. E-Ride sends all of it back to them. Tell them why:')),
+        hintPaidShop: @json(translate('The customer has paid you. You must send all of it back by Mobile Money (see Refunds). Tell them why:')),
         hintNoRider: @json(translate('No rider has taken this order yet, and E-Ride keeps calling riders. Cancel only if you cannot keep the food.')),
         declineSend: @json(translate('Decline order')),
         cancelSend: @json(translate('Cancel order')),
@@ -634,6 +635,7 @@
                 }
                 seen = ids;
                 orders = d.orders;
+                if (window.partnerRefunds) window.partnerRefunds(d.refunds || 0);
                 if (!document.querySelector('.modal.show')) render();
             })
             .catch(function () {
@@ -702,7 +704,7 @@
         var o = orders.find(function (x) { return x.id === id; }) || {};
         var m = document.getElementById('reject-modal');
         m.querySelector('[data-reject-title]').textContent = cancelling ? T.cancelTitle : T.declineTitle;
-        var paidHint = o.refunds ? T.hintPaid : T.hintPaidNoRefund;
+        var paidHint = o.shop_paid ? T.hintPaidShop : T.hintPaid;
         m.querySelector('[data-reject-hint]').textContent = o.no_rider ? T.hintNoRider + ' ' + paidHint : (o.paid ? paidHint : T.hintUnpaid);
         m.querySelector('[data-reason-norider]').style.display = o.no_rider ? '' : 'none';
         m.querySelector('[data-reason-send]').textContent = cancelling ? T.cancelSend : T.declineSend;

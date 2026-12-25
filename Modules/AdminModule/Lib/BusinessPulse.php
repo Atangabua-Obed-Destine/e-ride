@@ -195,10 +195,18 @@ class BusinessPulse
         $add('trips_waiting', 'Trips waiting for a driver', 'Customers asked for a ride or delivery and no driver has taken it yet.', 'admin.trip.index', 'trip', 'bi-hourglass-split', 1,
             $c(fn() => \Modules\TripManagement\Entities\TripRequest::where('current_status', PENDING)->where(fn($q) => $q->where('ride_request_type', 'regular')->orWhereNull('ride_request_type'))
                 ->where('created_at', '<', now()->subMinutes(5))->count()), ['pending']);
-        $add('food_attention', 'Food & Shops orders in trouble', 'Failed deliveries, or no rider after three calls.', 'admin.store-order.index', 'store', 'bi-exclamation-triangle', 1,
-            $c(fn() => \Modules\StoreManagement\Entities\StoreOrder::where(fn($w) => $w->where(fn($x) => $x->where('status', 'delivery_failed')
-                ->where(fn($y) => $y->whereNull('cancel_reason')->orWhere(fn($z) => $z->where('cancel_reason', 'not like', '%[food refunded]%')->where('cancel_reason', 'not like', '%[no food refund]%'))))
+        $add('food_attention', 'Food & Shops orders in trouble', 'A refund to decide, or no rider after three calls.', 'admin.store-order.index', 'store', 'bi-exclamation-triangle', 1,
+            $c(fn() => \Modules\StoreManagement\Entities\StoreOrder::where(fn($w) => $w
+                ->whereHas('refunds', fn($x) => $x->whereIn('status', ['to_decide', 'disputed']))
                 ->orWhere(fn($x) => $x->where('status', 'rider_requested')->where('rider_attempts', '>=', 3)))->count()), ['status' => 'attention']);
+        $add('food_refunds', 'Food refunds for E-Ride', 'Refunds to decide, that did not reach the customer, or that E-Ride must send by Mobile Money.', 'admin.store-refund.index', 'store', 'bi-arrow-counterclockwise', 1,
+            $c(fn() => \Modules\StoreManagement\Entities\StoreRefund::forStaff()->count()));
+        $add('food_refunds_late', 'Stores that did not send a refund', 'The time to send the money back is over: call the store, or let E-Ride send it and add it to what the store owes.', 'admin.store-refund.index', 'store', 'bi-alarm', 1,
+            $c(fn() => \Modules\StoreManagement\Entities\StoreRefund::where('status', 'to_send')->where('sender', 'store')->where('send_by', '<', now())->count()), ['tab' => 'store']);
+        $add('food_payment_problems', 'Food payments that differ at Fapshi', 'A payment into a store\'s own Fapshi is not the same there as here: check it.', 'admin.store-money.index', 'store', 'bi-search', 2,
+            $c(fn() => \Modules\StoreManagement\Entities\StorePayment::whereIn('check_result', ['mismatch', 'missing'])->count()), ['tab' => 'payments', 'only' => 'problems']);
+        $add('stores_over_limit', 'Stores that owe too much', 'They owe E-Ride more than their limit: their customers pay E-Ride\'s Fapshi, or their orders pause, as set.', 'admin.store-money.index', 'store', 'bi-exclamation-octagon', 2,
+            $c(fn() => \Modules\StoreManagement\Entities\Store::whereNull('parent_id')->whereNotNull('limit_reached_at')->count()));
         $add('safety_areas', 'Danger areas to confirm', 'Drivers reported a danger area: confirm it or lift it.', 'admin.safety.index', 'zone', 'bi-shield-exclamation', 1,
             $c(fn() => \Modules\ZoneManagement\Entities\SafetyArea::where('confirmed', 0)->whereNull('lifted_at')->where('ends_at', '>', now())->count()));
         $add('hotel_slow', 'Hotel guests not answered', 'Guests asked a hotel and the reception has not answered for a while.', 'admin.hotel.index', 'place', 'bi-building-exclamation', 1,

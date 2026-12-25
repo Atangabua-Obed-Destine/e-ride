@@ -80,7 +80,7 @@ class SettingsCatalog
             ]],
             ['key' => 'services', 'title' => 'Services', 'about' => 'Each service has a switch and its own rules.', 'cards' => [
                 ['title' => 'Food & Shops', 'route' => 'admin.store-setting.edit', 'icon' => 'bi-shop', 'gate' => 'store_edit',
-                    'about' => 'Ordering on or off, how long partners have to answer, delivery by the shop, resellers.', 'when' => 'When partners or deliveries need other timings.', 'status' => 'store'],
+                    'about' => 'Ordering on or off, how long partners have to answer, refunds, partners\' own Fapshi and what they may owe, E-Ride\'s percentage, delivery by the shop, resellers.', 'when' => 'When partners, refunds or deliveries need other rules.', 'status' => 'store'],
                 ['title' => 'E-Ride Market', 'route' => 'admin.market.settings', 'icon' => 'bi-basket', 'gate' => 'place',
                     'about' => 'Market on or off, banned words, items per shop, orders, auctions, services, zama.', 'when' => 'When moderation or sellers need new rules.', 'status' => 'market'],
                 ['title' => 'E-Ride Jobs', 'route' => 'admin.jobs.index', 'icon' => 'bi-briefcase', 'gate' => 'place',

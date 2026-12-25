@@ -180,12 +180,13 @@ class PortalController extends Controller
     {
         $store = $this->menuStore($request);
         $ids = $store->isBranch() ? [$store->id] : $store->kitchens()->pluck('id')->all();
-        $delivered = fn() => StoreOrder::with('store.parent')->whereIn('store_id', $ids)->where('status', StoreOrder::DELIVERED);
-        $orders = $delivered()->latest('delivered_at')->paginate(20);
+        // Delivered, and failed ones E-Ride has decided: their money is final.
+        $final = fn() => StoreOrder::with('store.parent')->whereIn('store_id', $ids)->whereNotNull('settled_at');
+        $orders = $final()->latest('settled_at')->paginate(20);
         $payouts = $store->isBranch() ? collect() : $store->payouts()->latest()->limit(20)->get();
         $balance = $store->isBranch() ? null : $store->balance();
-        $today = (float)$delivered()->whereDate('delivered_at', today())->sum('partner_earning');
-        $week = (float)$delivered()->where('delivered_at', '>=', now()->startOfWeek())->sum('partner_earning');
+        $today = (float)$final()->whereDate('settled_at', today())->sum('partner_earning');
+        $week = (float)$final()->where('settled_at', '>=', now()->startOfWeek())->sum('partner_earning');
         $showBranch = count($ids) > 1;
         return view('storemanagement::partner.earnings', compact('store', 'orders', 'payouts', 'balance', 'today', 'week', 'showBranch'));
     }

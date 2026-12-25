@@ -14,6 +14,7 @@ use Modules\MarketManagement\Entities\MarketBooking;
 use Modules\MarketManagement\Entities\MarketOrder;
 use Modules\PlaceManagement\Entities\ListingReservation;
 use Modules\StoreManagement\Entities\StoreOrder;
+use Modules\StoreManagement\Entities\StoreRefund;
 use Modules\TripManagement\Entities\DepositCase;
 use Modules\TripManagement\Entities\MoneyBack;
 use Modules\TripManagement\Service\DepositCases;
@@ -217,6 +218,7 @@ class AccountClosing
             $this->stops($user) !== [] => 'unfinished',
             DepositCase::where($mine('customer_id', 'driver_id'))->where('status', DepositCase::OPEN)->whereNotNull('asked_at')->exists() => 'deposit',
             MoneyBack::where('customer_id', $id)->where('status', MoneyBack::PENDING)->exists() => 'money_back',
+            DB::table('store_refunds')->where('customer_id', $id)->whereIn('status', StoreRefund::OPEN)->exists() => 'food_refund',
             DB::table('withdraw_requests')->where('user_id', $id)->whereIn('status', [PENDING, APPROVED])->exists() => 'withdraw',
             $a && ($a->wallet_balance > 0 || $a->receivable_balance > 0 || $a->pending_balance > 0) => 'balance',
             DB::table('listing_payouts')->where('user_id', $id)->whereNull('paid_at')->exists() => 'rent',
@@ -237,6 +239,7 @@ class AccountClosing
             'unfinished' => 'A trip or an order is not finished',
             'deposit' => 'A deposit is to be decided',
             'money_back' => 'A deposit is to be sent back',
+            'food_refund' => 'Money for a food order is not settled',
             'withdraw' => 'A withdrawal is not settled',
             'balance' => 'There is still money in the account',
             'rent' => 'Rent money is to be sent',

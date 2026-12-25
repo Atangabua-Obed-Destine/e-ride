@@ -5,19 +5,19 @@ namespace Modules\StoreManagement\Http\Controllers\Web\Partner;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Modules\StoreManagement\Entities\Store;
-use Modules\StoreManagement\Entities\StoreOrder;
+use Modules\StoreManagement\Entities\StoreAdjustment;
 use Modules\StoreManagement\Entities\StoreStatement;
+use Modules\StoreManagement\Lib\StoreMoney;
 use Modules\StoreManagement\Lib\StoreSettings;
 use Modules\StoreManagement\Service\StorePaymentService;
 use Modules\StoreManagement\Service\StoreStatementService;
 
 /**
  * The owner's Mobile Money page: connect the business's own Fapshi so customers pay it directly,
- * the weekly E-Ride statements, and money to send back to customers. Owner only (not team logins).
+ * the weekly E-Ride statements and what is owed now. Owner only (not team logins).
  */
 class PartnerPaymentsController extends Controller
 {
@@ -34,7 +34,6 @@ class PartnerPaymentsController extends Controller
     {
         $store = $request->attributes->get('partnerStore');
         $brand = $store->brand();
-        $kitchens = $brand->kitchens()->pluck('id');
         return view('storemanagement::partner.payments', [
             'store' => $store,
             'brand' => $brand,
@@ -42,9 +41,12 @@ class PartnerPaymentsController extends Controller
             'enabled' => StoreSettings::all()['own_payments_status'],
             'keys' => $brand->fapshiValues(),
             'webhookUrl' => $brand->fapshi_code ? route('store.fapshi.webhook', ['code' => $brand->fapshi_code]) : null,
-            'statements' => $brand->statements()->latest('period_from')->limit(12)->get(),
-            'sendBack' => StoreOrder::whereIn('store_id', $kitchens)->where('paid_to', StoreOrder::PAID_TO_SHOP)
-                ->where('shop_refund_due', '>', 0)->whereNull('shop_refund_sent_at')->with('customer')->latest('updated_at')->limit(30)->get(),
+            'statements' => $brand->statements()->latest('period_from')->latest('seq')->limit(12)->get(),
+            'owed' => StoreMoney::owed($brand),
+            'limit' => StoreMoney::limit($brand),
+            'percent' => StoreMoney::commissionPercent($brand),
+            'corrections' => StoreAdjustment::with('order')->where('store_id', $brand->id)->latest()->orderByDesc('id')->limit(12)->get(),
+            'rules' => StoreSettings::all(),
             'pauseDays' => StoreSettings::all()['statement_pause_days'],
         ]);
     }
@@ -75,6 +77,7 @@ class PartnerPaymentsController extends Controller
             return back()->with('fapshi_error', translate('Test the connection first: it must say Connected.'));
         }
         $brand->forceFill(['own_payments' => $on])->save();
+        $this->statements->markLimit($brand);
         return back()->with('success', $on
             ? translate('From the next order, customers pay straight into your Fapshi account.')
             : translate('From the next order, customers pay E-Ride again and E-Ride pays you out.'));
@@ -90,13 +93,15 @@ class PartnerPaymentsController extends Controller
         }
     }
 
-    /** The owner sent the money back to the customer (Mobile Money), with its reference. */
-    public function sentBack(Request $request, string $order): RedirectResponse
+    /** Pay what is owed up to now without waiting for Monday (to come back under the limit). */
+    public function payNow(Request $request): RedirectResponse
     {
-        $data = $request->validate(['reference' => 'required|string|max:80']);
         $brand = $this->brand($request);
-        $row = StoreOrder::whereIn('store_id', $brand->kitchens()->pluck('id'))->where('paid_to', StoreOrder::PAID_TO_SHOP)->findOrFail($order);
-        $row->forceFill(['shop_refund_sent_at' => now(), 'shop_refund_ref' => Str::limit(trim($data['reference']), 80, '')])->save();
-        return back()->with('success', translate('Marked as sent back.'));
+        try {
+            $due = StoreStatement::where('store_id', $brand->id)->where('status', StoreStatement::DUE)->orderBy('period_from')->orderBy('seq')->first();
+            return redirect()->away($this->statements->payLink($due ?? $this->statements->early($brand), $request->user()));
+        } catch (ValidationException $e) {
+            return back()->with('fapshi_error', collect($e->errors())->flatten()->first());
+        }
     }
 }

@@ -35,6 +35,7 @@ class Store extends Model
         'own_delivery', 'own_delivery_fee', 'own_delivery_km', 'riders_mode',
         'is_active', 'sort', 'payout_method', 'payout_number', 'payout_name', 'parent_id', 'branch_name', 'reseller_pct',
         'fapshi', 'fapshi_ok_at', 'fapshi_code', 'own_payments', 'statement_paused_at',
+        'commission_pct', 'owed_limit', 'own_payments_exempt', 'limit_reached_at', 'refund_late_at',
     ];
 
     protected $hidden = ['fapshi'];
@@ -56,6 +57,11 @@ class Store extends Model
         'fapshi_ok_at' => 'datetime',
         'own_payments' => 'boolean',
         'statement_paused_at' => 'datetime',
+        'commission_pct' => 'float',
+        'owed_limit' => 'float',
+        'own_payments_exempt' => 'boolean',
+        'limit_reached_at' => 'datetime',
+        'refund_late_at' => 'datetime',
     ];
 
     public function parent(): BelongsTo
@@ -261,8 +267,17 @@ class Store extends Model
         return is_array($f) && filled($f['api_user'] ?? null) && filled($f['api_key'] ?? null) ? $f : null;
     }
 
-    /** Customers pay this business's own Fapshi account (items and delivery). Set on the brand, for every branch. */
+    /**
+     * Customers pay this business's own Fapshi account now (items and delivery). Set on the brand, for
+     * every branch. Not while it is late or owes too much: they pay E-Ride's until it is settled.
+     */
     public function takesOwnPayments(): bool
+    {
+        return $this->connected() && !\Modules\StoreManagement\Lib\StoreMoney::fallsBack($this);
+    }
+
+    /** Its own Fapshi is connected, tested and switched on. */
+    public function connected(): bool
     {
         $brand = $this->brand();
         return $brand->own_payments && $brand->fapshi_ok_at !== null && $brand->fapshiValues() !== null;
@@ -274,14 +289,16 @@ class Store extends Model
     }
 
     /**
-     * The brand's unpaid balance: delivered food earnings at every kitchen minus payouts (paid to the owner).
+     * What E-Ride holds for the brand: earnings of every kitchen (less refunds) minus payouts (paid to the owner).
      * Orders paid into the business's own Fapshi are left out: that money is already theirs.
      */
     public function balance(): float
     {
         $brand = $this->brand();
-        $earned = (float)StoreOrder::whereIn('store_id', $brand->kitchens()->pluck('id'))->where('status', StoreOrder::DELIVERED)
+        $earned = (float)StoreOrder::whereIn('store_id', $brand->kitchens()->pluck('id'))->whereNotNull('settled_at')
             ->where('paid_to', StoreOrder::PAID_TO_ERIDE)->sum('partner_earning');
+        // What E-Ride owed it beside its orders, paid out with the rest.
+        $earned += (float)StoreAdjustment::where('store_id', $brand->id)->where('settled_in', StoreAdjustment::IN_BALANCE)->sum('amount');
         $paid = (float)$brand->payouts()->sum('amount');
         return round($earned - $paid, 2);
     }

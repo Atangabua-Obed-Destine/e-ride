@@ -40,7 +40,7 @@ class PartnerMiddleware
                 }
                 if ($request->isMethod('GET')) {
                     // The first page this person may open.
-                    $to = collect(['partner.orders', 'partner.menu', 'partner.earnings', 'partner.share'])->first(fn($r) => StoreTeam::allows($staff, $r));
+                    $to = collect(['partner.orders', 'partner.menu', 'partner.earnings', 'partner.refunds', 'partner.share'])->first(fn($r) => StoreTeam::allows($staff, $r));
                     return $route === $to ? abort(403) : redirect()->route($to);
                 }
                 return back()->withErrors(['team' => translate('The owner has not given you this.')]);
