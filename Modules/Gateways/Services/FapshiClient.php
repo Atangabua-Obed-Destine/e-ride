@@ -79,13 +79,26 @@ class FapshiClient
         return max(0, (float)($this->values['fee_fixed'] ?? 0));
     }
 
-    /**
-     * The whole-franc surcharge on an amount, rounded up in the business's
-     * favour so the figure shown is never below what Fapshi takes.
-     */
+    /** The whole-franc fee on an amount paid into E-Ride's own Fapshi. */
     public function surchargeFor(float $amount): int
     {
-        return (int)(ceil($amount * $this->feePercent() / 100) + ceil($this->feeFixed()));
+        return self::feeOnTop($amount, $this->feePercent(), $this->feeFixed());
+    }
+
+    /**
+     * What to add on top of an amount so that, once Fapshi has taken its fee, the whole amount
+     * arrives. Fapshi counts its percentage on everything that is paid, the fee itself included:
+     * 10,735 at 3% is 11,068 to pay, not 11,058. Whole francs, never short. The app counts the
+     * same way (PaymentGateways.feeFor).
+     */
+    public static function feeOnTop(float $amount, float $percent, float $fixed = 0): int
+    {
+        $base = (int)ceil(round($amount, 4));
+        if ($base <= 0) {
+            return 0;
+        }
+        $percent = min(50, max(0, $percent));
+        return (int)ceil(round(($base + ceil(max(0, $fixed))) / (1 - $percent / 100), 4)) - $base;
     }
 
     /**

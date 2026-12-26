@@ -52,11 +52,14 @@ class RevenueShareController extends Controller
             'transport_percent' => 'required|numeric|min:0|max:100',
             'services_percent' => 'required|numeric|min:0|max:100',
             'bus_percent' => 'required|numeric|min:0|max:100',
+            'food_counts' => 'nullable|in:0,1',
+            'food_percent' => 'required|numeric|min:0|max:100',
             'statement_day' => 'required|integer|min:1|max:28',
             'flag_day' => 'required|integer|min:1|max:28|gte:statement_day',
             'pay_day' => 'required|integer|min:1|max:28|gte:flag_day',
         ]);
         $data['status'] = $request->boolean('status') ? '1' : '0';
+        $data['food_counts'] = $request->boolean('food_counts') ? '1' : '0';
         RevenueShareSettings::save($data);
         Toastr::success(translate('Saved'));
         return back();
@@ -126,7 +129,7 @@ class RevenueShareController extends Controller
     {
         $this->authorize('transaction_export');
         $data = $request->validate([
-            'service' => 'required|in:transport,services,bus',
+            'service' => 'required|in:transport,services,food,bus',
             'amount' => 'required|numeric|not_in:0|between:-100000000,100000000',
             'note' => 'required|string|max:300',
         ]);

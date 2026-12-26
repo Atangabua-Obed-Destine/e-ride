@@ -176,6 +176,8 @@ class BusPresenter
             ] : null,
             'drop_point' => $b->dropPoint ? ['id' => $b->dropPoint->id, 'name' => $b->dropPoint->name] : null,
             'amount' => (float)$b->amount,
+            // Added on top when paying by Mobile Money (0: the agency pays it).
+            'mobile_money_fee' => \Modules\BusManagement\Lib\BusSettings::payFee((float)$b->amount),
             'respond_by' => $b->respond_by?->toIso8601String(),
             'pay_by' => $b->pay_by?->toIso8601String(),
             'paid_at' => $b->paid_at?->toIso8601String(),

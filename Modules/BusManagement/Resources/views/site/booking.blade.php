@@ -71,9 +71,10 @@
         @endif
         <div class="sec col" style="gap:10px">
             <div class="row" style="justify-content:space-between"><span class="sm muted">{{ $t->when($at) }} · {{ $t->classLabel($d->class) }}</span><span class="b" style="font-size:20px">{{ $t->money($booking->amount) }}</span></div>
+            @if($payFee = \Modules\BusManagement\Lib\BusSettings::payFee((float)$booking->amount))<div class="row" style="justify-content:space-between"><span class="sm muted">{{ $t('pay_fee') }}</span><span class="sm">{{ $t->money($payFee) }}</span></div>@endif
             <div class="row" style="gap:8px"><span class="tag" style="background:#FFCC00;color:#1D2D2B">MTN MoMo</span><span class="tag" style="background:#1D2D2B;color:#FF7900">Orange Money</span></div>
             <p class="xs muted" style="margin:0">{{ $t('pay_direct', ['agency' => $agency->displayName()]) }}</p>
-            <form method="POST" action="{{ route('bus.web.booking.pay', ['code' => $booking->code]) }}" onsubmit="this.querySelector('button').disabled=true">@csrf<button class="btn" type="submit">{{ $t('pay_amount', ['amount' => $t->money($booking->amount)]) }}</button></form>
+            <form method="POST" action="{{ route('bus.web.booking.pay', ['code' => $booking->code]) }}" onsubmit="this.querySelector('button').disabled=true">@csrf<button class="btn" type="submit">{{ $t('pay_amount', ['amount' => $t->money($booking->amount + $payFee)]) }}</button></form>
             <form method="POST" action="{{ route('bus.web.booking.cancel', ['code' => $booking->code]) }}" onsubmit="return confirm(@json($t('cancel_confirm')))">@csrf<button class="btn ghost" type="submit">{{ $t('cancel_request') }}</button></form>
         </div>
 

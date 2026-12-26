@@ -312,7 +312,7 @@ class BookingService
         $this->recordAnswer($agency, $booking);
         BusPush::send($booking->customer, 'bus_accepted', '{agency} accepted your seats',
             'Pay {amount} before {time} and your tickets are yours.',
-            ['agency' => $agency->displayName(), 'amount' => getCurrencyFormat($booking->amount), 'time' => $booking->pay_by->format('H:i')],
+            ['agency' => $agency->displayName(), 'amount' => getCurrencyFormat($booking->amount + BusSettings::payFee((float)$booking->amount)), 'time' => $booking->pay_by->format('H:i')],
             ['bus_booking_id' => $booking->id]);
         return $booking->fresh();
     }
@@ -521,7 +521,7 @@ class BookingService
     {
         if ($b->status === BusBooking::PAID) {
             // Paid twice: the second payment goes back.
-            $this->oweBack($b, (float)$payment->amount);
+            $this->oweBack($b, $payment->fareAmount());
             return 'refund_due';
         }
         // The departure stopped running meanwhile (cancelled, a lockdown, left):
@@ -531,11 +531,11 @@ class BookingService
         if ($b->status === BusBooking::ACCEPTED && (!$departure || !$departure->isOpen())) {
             $b->update(['status' => BusBooking::CANCELLED, 'cancelled_at' => now(), 'cancelled_by' => 'departure']);
             $this->release($b);
-            $this->oweBack($b, (float)$payment->amount);
+            $this->oweBack($b, $payment->fareAmount());
             return 'refund_due';
         }
         if ($b->status !== BusBooking::ACCEPTED && !$this->reclaim($b)) {
-            $this->oweBack($b, (float)$payment->amount);
+            $this->oweBack($b, $payment->fareAmount());
             return 'refund_due';
         }
         $b->update([

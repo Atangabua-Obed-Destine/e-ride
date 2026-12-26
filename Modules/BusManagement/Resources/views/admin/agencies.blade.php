@@ -135,9 +135,15 @@
                         ['late_pause_days', 'Pause online booking when a statement is this many days late', 1, 60, 1],
                         ['refund_hours', 'Hours an agency has to send a refund it owes', 6, 168, 1],
                         ['decline_pause_pct', 'Pause an agency declining or ignoring more than this % of requests (30 days, 0 = never)', 0, 100, 1],
+                        ['fee_percent', 'Mobile Money fee at an agency\'s own Fapshi (%)', 0, 20, 0.1],
                     ] as [$key, $label, $min, $max, $step])
                         <div class="col-md-6 col-xl-4"><label class="form-label" for="bs_{{ $key }}">{{ translate($label) }}</label><input id="bs_{{ $key }}" type="number" name="{{ $key }}" class="form-control" min="{{ $min }}" max="{{ $max }}" step="{{ $step }}" value="{{ $settings[$key] }}" required></div>
                     @endforeach
+                    <div class="col-md-6 col-xl-4"><label class="form-label" for="bs_fee_payer">{{ translate('Who pays that fee') }}</label>
+                        <select id="bs_fee_payer" name="fee_payer" class="form-select">
+                            <option value="customer" @selected($settings['fee_payer'] === 'customer')>{{ translate('The passenger, on top of the ticket') }}</option>
+                            <option value="agency" @selected($settings['fee_payer'] === 'agency')>{{ translate('The agency, out of what it receives') }}</option>
+                        </select></div>
                 </div>
                 <p class="fs-12 text-muted mt-3 mb-0">{{ translate('New agencies start with the default commissions. Each agency can have its own, on its page.') }}</p>
             </div>

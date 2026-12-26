@@ -27,6 +27,7 @@ use Modules\UserManagement\Lib\TestAccounts;
  *    booking fees, deposit shares kept, move booking fees, late-return fees; a shop's own delivery
  *    share (store_orders.own_delivery_share, when delivered);
  *  - services: Homes & spaces reservation fees;
+ *  - food (only when switched on): E-Ride's percentage of food and shop orders (store_orders.commission);
  *  - bus: an agency's monthly booking-charge statement, in the month the agency paid it.
  * Test accounts (training, the closed test) never count: trips, fees and orders of a test customer
  * or driver are left out.
@@ -64,6 +65,7 @@ class RevenueShareService
             ->merge($this->tripCommissions($from, $to, $taken, $s))
             ->merge($this->feeRows($from, $to, $taken, $s))
             ->merge($this->ownDeliveries($from, $to, $taken, $s))
+            ->merge($this->foodCommissions($from, $to, $except?->id, $s))
             ->merge($this->busStatements($from, $to, $taken, $s))
             ->merge($this->reversals($from, $to, $taken, $s))
             ->merge($this->carried($taken, $except?->id));
@@ -175,7 +177,7 @@ class RevenueShareService
         if ($statement->status === RevenueShareStatement::PAID) {
             throw ValidationException::withMessages(['amount' => translate('This statement is paid. Add it to the next one.')]);
         }
-        if (!in_array($service, ['transport', 'services', 'bus'], true)) {
+        if (!in_array($service, ['transport', 'services', 'food', 'bus'], true)) {
             throw ValidationException::withMessages(['service' => translate('Choose a service.')]);
         }
         $pct = RevenueShareSettings::percentFor($service, $statement->month->copy()->endOfMonth());
@@ -356,6 +358,41 @@ class RevenueShareService
         return $lines;
     }
 
+    /**
+     * E-Ride's percentage of the orders delivered in the month. A refund given after an order was
+     * counted lowers that percentage: the difference comes off (even once the switch is off).
+     */
+    protected function foodCommissions(Carbon $from, Carbon $to, ?string $exceptStatementId, array $s): array
+    {
+        if (!Schema::hasColumn('store_orders', 'commission')) {
+            return [];
+        }
+        $counted = RevenueShareLine::where('source_type', 'store_commission')
+            ->when($exceptStatementId, fn($q) => $q->where('statement_id', '!=', $exceptStatementId))
+            ->groupBy('source_id')->selectRaw('source_id, SUM(base) AS base, MAX(share_percent) AS pct')->get()->keyBy('source_id');
+        $columns = ['id', 'ref_id', 'commission', 'delivered_at', 'payment_method'];
+        $rows = !$s['food_counts'] ? collect() : DB::table('store_orders')->where('status', 'delivered')->where('commission', '>', 0)
+            ->whereBetween('delivered_at', [$from, $to])
+            ->when(TestAccounts::ids(), fn($q, $test) => $q->whereNotIn('customer_id', $test))->get($columns);
+        foreach ($counted->keys()->chunk(500) as $ids) {
+            $rows = $rows->merge(DB::table('store_orders')->whereIn('id', $ids)->get($columns));
+        }
+        $lines = [];
+        foreach ($rows->unique('id') as $r) {
+            $before = $counted[$r->id] ?? null;
+            $base = round((float)$r->commission - (float)($before->base ?? 0), 2);
+            if ($base == 0.0) {
+                continue;
+            }
+            $lines[] = $this->line(
+                earnedAt: $before ? $to : Carbon::parse($r->delivered_at), service: 'food', kind: $before ? 'food_refund' : 'food_commission',
+                sourceType: 'store_commission', sourceId: $r->id, reference: $r->ref_id, paymentRef: null, method: $r->payment_method,
+                base: $base, pct: $before ? (float)$before->pct : $s['food_percent'],
+            );
+        }
+        return $lines;
+    }
+
     /** An agency's booking charges for a month, counted when the agency pays them. */
     protected function busStatements(Carbon $from, Carbon $to, array $taken, array $s): array
     {
@@ -495,7 +532,7 @@ class RevenueShareService
     public static function byService(Collection $lines): array
     {
         $out = [];
-        foreach (['transport', 'services', 'bus'] as $service) {
+        foreach (['transport', 'services', 'food', 'bus'] as $service) {
             $l = $lines->filter(fn($x) => (is_array($x) ? $x['service'] : $x->service) === $service
                 && (is_array($x) ? true : $x->flag !== RevenueShareLine::FLAG_UPHELD));
             $base = round($l->sum(fn($x) => is_array($x) ? $x['base'] : $x->base), 2);

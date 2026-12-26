@@ -4,7 +4,7 @@
 
 @php
     use Modules\TransactionManagement\Entities\RevenueShareStatement;
-    $serviceNames = ['transport' => translate('Rides, parcels and deliveries'), 'services' => translate('Other services'), 'bus' => translate('Bus booking charges')];
+    $serviceNames = ['transport' => translate('Rides, parcels and deliveries'), 'services' => translate('Other services'), 'food' => translate('E-Ride\'s part of food and shop orders'), 'bus' => translate('Bus booking charges')];
     $previewTotal = collect($preview)->sum('partner');
     $previewBase = collect($preview)->sum('base');
 @endphp
@@ -161,6 +161,16 @@
                                     <label class="form-label fs-13" for="rs-b">{{ translate('Bus booking charges') }}</label>
                                     <input type="number" step="0.01" min="0" max="100" class="form-control" id="rs-b" name="bus_percent" value="{{ old('bus_percent', $settings['bus_percent']) }}" required>
                                 </div>
+                                <div class="col-6">
+                                    <label class="form-label fs-13" for="rs-f">{{ translate('E-Ride\'s part of food and shop orders') }}</label>
+                                    <input type="number" step="0.01" min="0" max="100" class="form-control" id="rs-f" name="food_percent" value="{{ old('food_percent', $settings['food_percent']) }}" required>
+                                </div>
+                                <div class="col-6 d-flex align-items-end">
+                                    <div class="form-check form-switch mb-2">
+                                        <input class="form-check-input" type="checkbox" role="switch" id="rs-fc" name="food_counts" value="1" @checked(old('food_counts', $settings['food_counts']))>
+                                        <label class="form-check-label fs-13" for="rs-fc">{{ translate('Count it in the share') }}</label>
+                                    </div>
+                                </div>
                             </div>
                             <div class="fw-semibold fs-13 mb-2">{{ translate('Days of the next month') }}</div>
                             <div class="row g-2 mb-3">
@@ -189,6 +199,7 @@
                             <li>{{ translate('Rides, scheduled rides, parcels, food and shop deliveries, moves and emergency rides: the commission on each trip, without VAT, when it is booked.') }}</li>
                             <li>{{ translate('Booking fees, deposit shares E-Ride keeps, move booking fees, late-return fees, and E-Ride\'s part of a shop\'s own delivery fee.') }}</li>
                             <li>{{ translate('Other services: Homes & spaces reservation fees.') }}</li>
+                            <li>{{ $settings['food_counts'] ? translate('Food and shops: the percentage E-Ride takes of the items, from the orders delivered in the month. A refund given later comes off.') : translate('Food and shops: the percentage E-Ride takes of the items is not counted. The switch is in the settings.') }}</li>
                             <li>{{ translate('Bus: an agency\'s monthly booking-charge statement, in the month the agency pays it.') }}</li>
                             <li>{{ translate('A parcel cancelled while returning gives the customer the whole fare back, so its commission comes off.') }}</li>
                             <li>{{ translate('Coupons and discounts E-Ride offers stay E-Ride\'s cost. Driver, rider, merchant and agency earnings, VAT and the Mobile Money fee never count.') }}</li>

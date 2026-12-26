@@ -6,13 +6,14 @@
     use Modules\TransactionManagement\Entities\RevenueShareLine;
     use Modules\TransactionManagement\Entities\RevenueShareStatement;
     $partner = $settings['partner_name'];
-    $serviceNames = ['transport' => translate('Rides, parcels and deliveries'), 'services' => translate('Other services'), 'bus' => translate('Bus booking charges')];
+    $serviceNames = ['transport' => translate('Rides, parcels and deliveries'), 'services' => translate('Other services'), 'food' => translate('E-Ride\'s part of food and shop orders'), 'bus' => translate('Bus booking charges')];
     $kindNames = [
         'ride' => translate('Ride'), 'scheduled_ride' => translate('Scheduled ride'), 'parcel' => translate('Parcel'),
         'delivery' => translate('Food & shop delivery'), 'move' => translate('Move'), 'emergency_ride' => translate('Emergency ride'),
         'booking_fee' => translate('Booking fee'), 'deposit_commission' => translate('Deposit kept'), 'move_booking_fee' => translate('Move booking fee'),
         'return_time_exceed_fee' => translate('Late return fee'), 'own_delivery' => translate('Shop\'s own delivery'),
         'listing_reservation_fee' => translate('Homes reservation fee'), 'bus_charge' => translate('Bus booking charges'),
+        'food_commission' => translate('E-Ride\'s part of an order'), 'food_refund' => translate('Refunded order'),
         'refund' => translate('Refunded parcel'), 'carried' => translate('Flagged earlier, now paid'), 'adjustment' => translate('Adjustment'),
     ];
     $issued = $statement->status === RevenueShareStatement::ISSUED;
@@ -92,6 +93,7 @@
                                 {{ translate(key: 'Rates: rides, parcels and deliveries {tp}% in the pilot, {t}% after; other services {s}%; bus booking charges {b}%.', replace: [
                                     'tp' => $statement->rates['transport_pilot_percent'] ?? '-', 't' => $statement->rates['transport_percent'] ?? '-',
                                     's' => $statement->rates['services_percent'] ?? '-', 'b' => $statement->rates['bus_percent'] ?? '-']) }}
+                                @if(!empty($statement->rates['food_counts'])){{ translate(key: 'Food and shop orders {f}%.', replace: ['f' => $statement->rates['food_percent'] ?? '-']) }}@endif
                                 @if(!empty($statement->rates['pilot_ends']))
                                     {{ translate(key: 'Pilot until {date}.', replace: ['date' => \Carbon\Carbon::parse($statement->rates['pilot_ends'])->format('d M Y')]) }}
                                 @else

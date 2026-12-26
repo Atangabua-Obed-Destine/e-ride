@@ -39,7 +39,17 @@ class BusSettings
             'decline_pause_pct' => min(100, max(0, (int)$get('bus_decline_pause_pct', 30))),
             // At most this many seats in one request.
             'max_seats' => min(10, max(1, (int)$get('bus_max_seats', 6))),
+            // The Mobile Money fee of a ticket paid into the agency's own Fapshi: customer (on top) | agency.
+            'fee_payer' => $get('bus_fee_payer', 'customer') === 'agency' ? 'agency' : 'customer',
+            'fee_percent' => min(20, max(0, (float)$get('bus_fee_percent', 3))),
         ];
+    }
+
+    /** What the passenger pays on top of a fare, whole francs. */
+    public static function payFee(float $amount): int
+    {
+        $s = self::all();
+        return $s['fee_payer'] === 'customer' ? \Modules\Gateways\Services\FapshiClient::feeOnTop($amount, $s['fee_percent']) : 0;
     }
 
     public static function enabled(): bool

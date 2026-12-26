@@ -8,6 +8,7 @@ use Illuminate\Support\Str;
 use Modules\BusManagement\Entities\BusBooking;
 use Modules\BusManagement\Entities\BusPayment;
 use Modules\BusManagement\Lib\BusPush;
+use Modules\BusManagement\Lib\BusSettings;
 use Modules\Gateways\Services\FapshiClient;
 use Throwable;
 
@@ -72,7 +73,8 @@ class BusPaymentService
         if (!$client || !$booking->agency->paymentsReady()) {
             return ['error' => translate('This agency cannot take Mobile Money right now. Speak to the agency.')];
         }
-        $amount = (int)ceil((float)$booking->amount);
+        $fee = BusSettings::payFee((float)$booking->amount);
+        $amount = (int)ceil((float)$booking->amount) + $fee;
         if ($amount < FapshiClient::MINIMUM_AMOUNT) {
             return ['error' => translate(key: 'Mobile money payments start at {amount}.', replace: ['amount' => getCurrencyFormat(FapshiClient::MINIMUM_AMOUNT)])];
         }
@@ -91,6 +93,7 @@ class BusPaymentService
             'environment' => $client->environment(),
             'external_id' => 'bus-' . $booking->code . '-' . $attempt,
             'amount' => $amount,
+            'fee' => $fee,
             'status' => BusPayment::CREATED,
         ]);
         $payload = [
@@ -217,7 +220,7 @@ class BusPaymentService
         if ($outcome !== null) {
             $booking = BusBooking::with(['agency', 'departure.destination', 'customer'])->find($payment->booking_id);
             $replace = ['agency' => $booking->agency->displayName(), 'city' => $booking->departure->destination?->city,
-                'time' => $booking->departure->leavesAt()->format('d/m H:i'), 'amount' => getCurrencyFormat($payment->amount)];
+                'time' => $booking->departure->leavesAt()->format('d/m H:i'), 'amount' => getCurrencyFormat($outcome === 'paid' ? $payment->amount : $payment->fareAmount())];
             $outcome === 'paid'
                 ? BusPush::send($booking->customer, 'bus_paid', 'Your tickets to {city} are ready',
                     '{agency}, {time}. Show the QR code when you board.', $replace, ['bus_booking_id' => $booking->id])

@@ -17,17 +17,25 @@ class BusPayment extends Model
     public const OPEN = [self::CREATED, self::PENDING];
 
     protected $fillable = [
-        'booking_id', 'agency_id', 'environment', 'external_id', 'trans_id', 'amount', 'status', 'medium', 'payment_link', 'failure_reason',
+        'booking_id', 'agency_id', 'environment', 'external_id', 'trans_id', 'amount', 'fee', 'status', 'medium', 'payment_link', 'failure_reason',
         'raw_response', 'initiated_at', 'paid_at', 'last_checked_at',
     ];
 
     protected $casts = [
+        // All that is asked of the passenger; 'fee' is the part of it that covers Fapshi.
         'amount' => 'integer',
+        'fee' => 'integer',
         'raw_response' => 'array',
         'initiated_at' => 'datetime',
         'paid_at' => 'datetime',
         'last_checked_at' => 'datetime',
     ];
+
+    /** The fare inside this payment: what an unneeded one gives back (Fapshi keeps its fee). */
+    public function fareAmount(): float
+    {
+        return (float)max(0, $this->amount - (int)$this->fee);
+    }
 
     public function booking(): BelongsTo
     {

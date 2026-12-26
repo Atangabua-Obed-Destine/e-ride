@@ -14,7 +14,8 @@
                 <span class="b-tag warn">{{ translate('Not connected') }}</span>
             @endif
         </div>
-        <p class="b-hint">{{ translate('Passengers pay straight into your own Fapshi account. E-Ride never holds your money. Online booking stays closed until this connection works.') }}</p>
+        <p class="b-hint">{{ translate('Passengers pay straight into your own Fapshi account. E-Ride never holds your money. Online booking stays closed until this connection works.') }}
+            {{ \Modules\BusManagement\Lib\BusSettings::all()['fee_payer'] === 'customer' ? translate('The passenger pays the Mobile Money fee on top, so you receive the whole ticket.') : translate('Fapshi takes its fee from what you receive.') }}</p>
         @if(session('fapshi_error'))<div class="alert alert-danger small">{{ session('fapshi_error') }}</div>@endif
         <div class="mb-2"><label class="form-label small fw-semibold" for="api_user">{{ translate('API user') }}</label><input id="api_user" name="api_user" class="form-control" required maxlength="120" value="{{ old('api_user', $fapshi['api_user'] ?? '') }}" autocomplete="off"></div>
         <div class="mb-2"><label class="form-label small fw-semibold" for="api_key">{{ translate('API key') }}</label><input id="api_key" type="password" name="api_key" class="form-control" maxlength="200" autocomplete="new-password" placeholder="{{ !empty($fapshi['api_key']) ? translate('Saved. Type a new one to change it.') : '' }}"></div>

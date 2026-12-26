@@ -269,7 +269,8 @@ class BusMessenger
             'trip' => $trip,
             'when' => $when,
             'minutes' => (string)BusSettings::all()['answer_minutes'],
-            'amount' => $w->money($b->amount),
+            // Still to pay: with the Mobile Money fee, as the payment page asks it.
+            'amount' => $w->money($b->amount + ($b->status === BusBooking::ACCEPTED ? BusSettings::payFee((float)$b->amount) : 0)),
             'time' => $b->pay_by?->format('H:i') ?? '',
             'link' => BusWebLinks::booking($b),
             'reason' => filled($extra['reason'] ?? null) ? rtrim((string)$extra['reason'], '. ') . '. ' : '',

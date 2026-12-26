@@ -31,6 +31,9 @@ class RevenueShareSettings
             'transport_percent' => $pct('revenue_share_transport_percent', 15),
             'services_percent' => $pct('revenue_share_services_percent', 30),
             'bus_percent' => $pct('revenue_share_bus_percent', 60),
+            // E-Ride's percentage of food and shop orders: counted only once agreed.
+            'food_counts' => (string)$get('revenue_share_food_counts', '0') === '1',
+            'food_percent' => $pct('revenue_share_food_percent', 30),
             // The statement for a month is issued on this day of the next month, flags close on
             // the flag day, and the undisputed amount is due on the pay day.
             'statement_day' => min(28, max(1, (int)$get('revenue_share_statement_day', 1))),
@@ -66,6 +69,7 @@ class RevenueShareSettings
             'transport' => self::transportPercent($at, $s),
             'services' => $s['services_percent'],
             'bus' => $s['bus_percent'],
+            'food' => $s['food_percent'],
             default => 0.0,
         };
     }
@@ -77,6 +81,7 @@ class RevenueShareSettings
             'launch_date' => 'revenue_share_launch_date', 'pilot_months' => 'revenue_share_pilot_months',
             'transport_pilot_percent' => 'revenue_share_transport_pilot_percent', 'transport_percent' => 'revenue_share_transport_percent',
             'services_percent' => 'revenue_share_services_percent', 'bus_percent' => 'revenue_share_bus_percent',
+            'food_counts' => 'revenue_share_food_counts', 'food_percent' => 'revenue_share_food_percent',
             'statement_day' => 'revenue_share_statement_day', 'flag_day' => 'revenue_share_flag_day', 'pay_day' => 'revenue_share_pay_day',
         ];
         foreach ($map as $field => $key) {

@@ -61,7 +61,7 @@
                value="{{ $values['fee_fixed'] ?? 0 }}">
     </div>
     <div class="col-12 fs-12 text-muted mt-2">
-        {{ translate('Set it to exactly what Fapshi charges on each payment. It is added on top of rides, parcels, deposits and food and shop orders paid through E-Ride, and the app shows it on its own line before the customer pays. It never counts as fare, commission, VAT or driver earnings. Leave both at 0 to absorb the fee. Shops and bus agencies with their own Fapshi account pay their own fee. Payments are always whole francs, at least 100 FCFA.') }}
+        {{ translate('Set it to exactly what Fapshi charges on each payment. The customer pays it on top, so the whole price arrives, and the app shows it before they pay. It never counts as fare, commission, VAT or driver earnings. Leave both at 0 to absorb the fee. For stores and bus agencies with their own Fapshi account, it is set in the store settings and the bus settings. Payments are always whole francs, at least 100 FCFA.') }}
     </div>
 </div>
 

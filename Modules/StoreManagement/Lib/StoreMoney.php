@@ -32,7 +32,7 @@ class StoreMoney
     public static function payFee(float $amount): int
     {
         $s = StoreSettings::all();
-        return $s['fee_payer'] === 'customer' && $amount > 0 ? (int)ceil(ceil($amount) * $s['fee_percent'] / 100) : 0;
+        return $s['fee_payer'] === 'customer' ? \Modules\Gateways\Services\FapshiClient::feeOnTop($amount, $s['fee_percent']) : 0;
     }
 
     /** What the customer sees added on top of this amount at this store, whoever's Fapshi takes it. */

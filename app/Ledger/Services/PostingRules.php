@@ -735,7 +735,8 @@ class PostingRules
         if (! is_numeric($revenue) || ! is_numeric($amount)) {
             return null;
         }
-        $fee = round((float) $amount - (float) $revenue, 2);
+        // What the passenger paid on top for it is not a charge of the agency.
+        $fee = round((float) $amount - (float) $revenue - (float) $p->fee, 2);
 
         return $fee > 0 && $fee < (float) $amount ? $fee : null;
     }

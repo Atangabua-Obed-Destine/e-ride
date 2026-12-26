@@ -8,6 +8,7 @@
 require __DIR__ . '/../Support/boot.php';
 app()['env'] = 'testing'; // no CSRF token needed for the posts
 
+use Modules\Gateways\Services\FapshiClient;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -139,7 +140,7 @@ run(function () {
 
     /* ---------------------------------------------------------------- 1. an order from start to end, paid to the store */
     [$code, $b] = api('POST', '/api/customer/store-orders/quote', ['store_id' => $mama->id, 'fulfilment' => 'pickup', 'arrive_at' => now()->addHour()->toIso8601String(), 'items' => [['item_id' => $dishes[0]->id, 'quantity' => 1]]], $eats);
-    check('the basket says the Mobile Money fee before ordering', $code === 200 && ($b['data']['mobile_money_fee'] ?? null) == 90 && $b['data']['mobile_money_fee_applies'] === true, $b);
+    check('the basket says the Mobile Money fee before ordering', $code === 200 && ($b['data']['mobile_money_fee'] ?? null) == 93 && $b['data']['mobile_money_fee_applies'] === true, $b);
     $set('store_commission_percent', 10);
     [$code, $b] = api('POST', '/api/customer/store-orders', ['store_id' => $mama->id, 'fulfilment' => 'pickup', 'arrive_at' => now()->addHour()->toIso8601String(), 'items' => [['item_id' => $dishes[0]->id, 'quantity' => 1]], 'payment_method' => 'fapshi'], $eats);
     $o = StoreOrder::find($b['data']['order']['id'] ?? '');
@@ -148,14 +149,27 @@ run(function () {
     check('the store confirms it', $code === 200 && $o->fresh()->status === StoreOrder::AWAITING_PAYMENT, $body);
     [$code, , $answer] = api('GET', "/api/customer/store-orders/{$o->id}/pay?payment_method=fapshi", [], $eats);
     $payment = StorePayment::where('store_order_id', $o->id)->first();
-    check('the payment page is the store\'s own Fapshi, fee on top', $payment && $payment->amount === 3090 && $payment->fee === 90 && str_contains((string)$answer->headers->get('Location'), $payment->trans_id), [$code, $payment?->toArray()]);
+    check('the payment page is the store\'s own Fapshi, fee on top', $payment && $payment->amount === 3093 && $payment->fee === 93 && str_contains((string)$answer->headers->get('Location'), $payment->trans_id), [$code, $payment?->toArray()]);
     $fapshi[$payment->trans_id]['status'] = 'SUCCESSFUL';
     app(StorePaymentService::class)->sync($payment->fresh());
     $o->refresh();
-    check('paid: the money is with the store', $o->payment_status === 'paid' && $o->paid_to === 'shop' && $o->pay_fee === 90.0 && $o->status === StoreOrder::ACCEPTED, $o->only(['status', 'payment_status', 'paid_to', 'pay_fee']));
+    check('paid: the money is with the store', $o->payment_status === 'paid' && $o->paid_to === 'shop' && $o->pay_fee === 93.0 && $o->status === StoreOrder::ACCEPTED, $o->only(['status', 'payment_status', 'paid_to', 'pay_fee']));
     [, $page] = admin('GET', '/partner/orders/feed', [], $mamaOwner);
     $feed = json_decode($page, true);
-    check('the store may still stop it, and the board says it must send the money', collect($feed['orders'])->firstWhere('id', $o->id)['can_cancel'] === true && collect($feed['orders'])->firstWhere('id', $o->id)['shop_paid'] === true && $feed['refunds'] === 0, $feed['refunds'] ?? $page);
+    check('a store cannot stop a paid order, unless the setting says so', collect($feed['orders'])->firstWhere('id', $o->id)['can_cancel'] === false);
+    $set('store_cancels_paid', 1);
+    [, $page] = admin('GET', '/partner/orders/feed', [], $mamaOwner);
+    $feed = json_decode($page, true);
+    check('then it may, and the board says it must send the money', collect($feed['orders'])->firstWhere('id', $o->id)['can_cancel'] === true && collect($feed['orders'])->firstWhere('id', $o->id)['shop_paid'] === true && $feed['refunds'] === 0, $feed['refunds'] ?? $page);
+    $short = [];
+    foreach (range(100, 60000, 7) as $sum) {
+        $gross = $sum + FapshiClient::feeOnTop($sum, 3);
+        if ($gross * 0.97 < $sum - 0.001 || ($gross - 1) * 0.97 >= $sum) {
+            $short[] = $sum;
+        }
+    }
+    check('after Fapshi took its 3% the whole price is there, and not a franc too much is asked', $short === [], array_slice($short, 0, 5));
+    check('no fee when the percentage is 0', FapshiClient::feeOnTop(3000, 0) === 0);
     app(StoreOrderService::class)->markReady($o);
     app(StoreOrderService::class)->handOver($o->fresh(), (string)$o->fresh()->collect_code);
     $o->refresh();
@@ -274,6 +288,7 @@ run(function () {
     admin('POST', "/partner/refunds/{$r->id}/sent", ['reference' => 'MP-D2'], $mamaOwner);
 
     /* ---------------------------------------------------------------- 7. a paid order is stopped */
+    $set('store_cancels_paid', 1);
     $p = $order($mama, ['status' => StoreOrder::ACCEPTED], null, false);
     [$code, $body] = admin('POST', "/partner/orders/{$p->id}/reject", ['reason' => 'The gas is finished'], $mamaOwner);
     $r = $refund($p);

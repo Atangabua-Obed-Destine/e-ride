@@ -31,7 +31,7 @@ class StoreSettings
             // How much of a refund a rider at fault pays, suggested to staff.
             'refund_rider_percent' => min(100, max(0, (float)$get('store_refund_rider_percent', 100))),
             // A store may stop a paid order it can no longer make (ran out, power cut); the customer gets it all back.
-            'store_cancels_paid' => (string)$get('store_cancels_paid', '1') === '1',
+            'store_cancels_paid' => (string)$get('store_cancels_paid', '0') === '1',
             // No rider came and the store stopped a paid order: who pays for the food already made.
             'no_rider_bearer' => $get('store_no_rider_bearer', 'store') === 'eride' ? 'eride' : 'store',
             // A failed delivery through the store's fault: it also pays the rider who came.

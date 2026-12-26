@@ -167,6 +167,8 @@ class BusAdminController extends Controller
             'refund_hours' => 'required|integer|min:6|max:168',
             'decline_pause_pct' => 'required|integer|min:0|max:100',
             'max_seats' => 'required|integer|min:1|max:10',
+            'fee_payer' => 'required|in:customer,agency',
+            'fee_percent' => 'required|numeric|min:0|max:20',
         ]);
         $data['enabled'] = $request->boolean('enabled') ? 1 : 0;
         foreach ($data as $key => $value) {

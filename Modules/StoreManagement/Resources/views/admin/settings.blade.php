@@ -108,7 +108,7 @@
                                 </select>
                             </div>
                         </div>
-                        {{ $switch('store_cancels_paid', 'A store may stop a paid order it can no longer make', 'The customer gets all the money back at once, at the store\'s cost. Off: only when no rider came.') }}
+                        {{ $switch('store_cancels_paid', 'A store may stop a paid order it can no longer make', 'Off: a store accepts only what it can make, so a paid order goes ahead. If something still happens, it calls E-Ride, or the customer asks for the money back. On: the store can stop it and gives all the money back.') }}
                         {{ $switch('failed_fee_on_store', 'A delivery that fails through the store\'s fault: the store also pays the rider who came', 'Off: E-Ride pays the rider.') }}
                         {{ $switch('refund_fee_back', 'Give the Mobile Money fee back too', 'Off: the customer gets back the price of the order. Fapshi keeps its fee in every case.') }}
                     </div>

@@ -165,6 +165,27 @@ try {
     check('adjustment removed', near($april->fresh()->payable, $bus ? 660 : 0));
     check('a second April build carries the bus line once only', $svc->generate(Carbon::parse('2030-04-01'))->lines()->where('kind', 'carried')->count() === ($bus ? 1 : 0));
 
+    // E-Ride's part of food and shop orders: counted only when switched on, at its own percentage.
+    $eater = DB::table('trip_requests')->where('id', $tripA)->value('customer_id');
+    $order = DB::table('store_orders')->value('id');
+    if ($order) {
+        DB::table('store_orders')->where('id', $order)->update(['status' => 'delivered', 'commission' => 700, 'delivered_at' => '2030-08-05 12:00:00', 'customer_id' => $eater]);
+        $food = fn(string $month) => $svc->generate(Carbon::parse($month))->lines()->where('service', 'food')->get();
+        RevenueShareSettings::save(['food_counts' => '0']);
+        check('food orders are not in the share by default', $food('2030-08-01')->isEmpty());
+        RevenueShareSettings::save(['food_counts' => '1', 'food_percent' => 25]);
+        $l = $food('2030-08-01');
+        check('switched on: 25% of the 700 E-Ride kept', $l->count() === 1 && $l[0]->kind === 'food_commission' && near($l[0]->base, 700) && near($l[0]->partner_amount, 175), $l->toArray());
+        check('the next month has nothing of it', $food('2030-09-01')->isEmpty());
+        DB::table('store_orders')->where('id', $order)->update(['commission' => 500]);
+        RevenueShareStatement::whereDate('month', '2030-08-01')->update(['status' => RevenueShareStatement::ISSUED]);
+        RevenueShareSettings::save(['food_percent' => 40]);
+        $l = $food('2030-09-01');
+        check('a refund after the statement: its 200 comes off, at the 25% of then', $l->count() === 1 && $l[0]->kind === 'food_refund' && near($l[0]->base, -200) && near($l[0]->partner_amount, -50), $l->toArray());
+    } else {
+        echo "  (no store order here: the food checks are skipped)\n";
+    }
+
     // Switched off: the scheduler issues nothing.
     RevenueShareSettings::save(['status' => '0']);
     Carbon::setTestNow('2030-05-01 00:40:00');
