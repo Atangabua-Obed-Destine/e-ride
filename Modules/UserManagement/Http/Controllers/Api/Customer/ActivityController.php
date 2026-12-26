@@ -87,8 +87,17 @@ class ActivityController extends Controller
                 default => $this->item('food_on_the_way', $o->id, 'progress', null, $o->picked_up_at, $p),
             };
         }
+        // Money to come back: sent, so they say whether it came (now); otherwise where it stands.
+        $refunds = \Modules\StoreManagement\Entities\StoreRefund::with('store.parent')->where('customer_id', $userId)
+            ->whereIn('status', \Modules\StoreManagement\Entities\StoreRefund::OPEN)->latest()->limit(5)->get();
+        foreach ($refunds as $r) {
+            $sent = $r->status === \Modules\StoreManagement\Entities\StoreRefund::SENT;
+            $out[] = $this->item($sent ? 'food_refund_sent' : 'food_refund', $r->store_order_id, $sent ? 'now' : 'progress', null,
+                $r->sent_at ?? $r->created_at, ['store' => $r->store?->displayName() ?? '', 'total' => (float)$r->amount, 'status' => $r->status]);
+        }
         // A delivery that did not happen: the customer should look (refund or another try).
         StoreOrder::with('store.parent')->where('customer_id', $userId)->where('status', StoreOrder::DELIVERY_FAILED)
+            ->whereNotIn('id', $refunds->pluck('store_order_id'))
             ->where('updated_at', '>', now()->subDays(2))->latest('updated_at')->limit(3)->get()
             ->each(function (StoreOrder $o) use (&$out) {
                 $out[] = $this->item('food_failed', $o->id, 'now', null, $o->updated_at, ['store' => $o->store?->displayName() ?? '']);

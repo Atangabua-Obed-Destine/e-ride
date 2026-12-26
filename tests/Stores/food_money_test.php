@@ -467,6 +467,16 @@ run(function () {
     $asked = StorePresenter::order($topay->fresh(['store']));
     check('the card that says what to pay counts the Mobile Money fee', $card && str_contains(json_encode($card), (string)(int)($topay->total + $asked['mobile_money_fee'])) && $asked['mobile_money_fee'] > 0, [$card, $asked['mobile_money_fee']]);
     $topay->update(['status' => StoreOrder::CANCELLED]);
+    $back = StoreRefund::where('customer_id', $topay->customer_id)->latest('created_at')->first();
+    $kindOf = function () use ($eats, $back) { [, $b] = api('GET', '/api/customer/activity', [], $eats); $k = [];
+        $walk = function ($n) use (&$walk, &$k, $back) { if (is_array($n)) { if (($n['id'] ?? null) === $back->store_order_id && str_starts_with((string)($n['kind'] ?? ''), 'food_refund')) { $k[] = $n['kind'] . '/' . $n['group']; } foreach ($n as $v) { $walk($v); } } }; $walk($b); return $k; };
+    StoreRefund::where('customer_id', $topay->customer_id)->where('id', '!=', $back->id)->update(['status' => StoreRefund::DONE]);
+    $was = $back->status;
+    $back->update(['status' => StoreRefund::TO_DECIDE]); $a1 = $kindOf();
+    $back->update(['status' => StoreRefund::SENT, 'sent_at' => now()]); $a2 = $kindOf();
+    $back->update(['status' => StoreRefund::DONE]); $a3 = $kindOf();
+    check('your activity follows a refund: in progress, then to confirm, then gone', $a1 === ['food_refund/progress'] && $a2 === ['food_refund_sent/now'] && $a3 === [], [$a1, $a2, $a3]);
+    $back->update(['status' => $was]);
     $rated = $order($mama);
     DB::table('trip_requests')->where('id', $rated->trip_request_id)->update(['payment_status' => 'paid', 'updated_at' => now()->addSecond()]);
     $all = $kinds();
