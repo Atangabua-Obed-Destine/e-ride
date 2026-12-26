@@ -216,7 +216,7 @@ class StorePresenter
     }
 
     /** What Mobile Money adds on top: what was paid, or what it would be now. Before payment, whoever's Fapshi takes it. */
-    private static function fee(StoreOrder $order): int
+    public static function fee(StoreOrder $order): int
     {
         if ($order->payment_status !== StoreOrder::UNPAID && $order->paid_to === StoreOrder::PAID_TO_SHOP) {
             return (int)$order->pay_fee;

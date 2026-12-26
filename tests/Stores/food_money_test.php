@@ -8,6 +8,7 @@
 require __DIR__ . '/../Support/boot.php';
 app()['env'] = 'testing'; // no CSRF token needed for the posts
 
+use Modules\StoreManagement\Transformers\StorePresenter;
 use Modules\Gateways\Services\FapshiClient;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -459,6 +460,13 @@ run(function () {
         $all = []; array_walk_recursive($b, function ($v, $k) use (&$all) { if (is_string($v)) { $all[] = $v; } });
         return $all;
     };
+    $topay = $order($mama, ['status' => StoreOrder::AWAITING_PAYMENT, 'payment_status' => 'unpaid', 'confirmed_at' => now(), 'pay_by' => now()->addMinutes(9)], null, false);
+    [, $b] = api('GET', '/api/customer/activity', [], $eats);
+    $card = null; $find = function ($n) use (&$find, &$card, $topay) { if (is_array($n)) { if (($n['id'] ?? null) === $topay->id) { $card = $n; } foreach ($n as $v) { $find($v); } } };
+    $find($b);
+    $asked = StorePresenter::order($topay->fresh(['store']));
+    check('the card that says what to pay counts the Mobile Money fee', $card && str_contains(json_encode($card), (string)(int)($topay->total + $asked['mobile_money_fee'])) && $asked['mobile_money_fee'] > 0, [$card, $asked['mobile_money_fee']]);
+    $topay->update(['status' => StoreOrder::CANCELLED]);
     $rated = $order($mama);
     DB::table('trip_requests')->where('id', $rated->trip_request_id)->update(['payment_status' => 'paid', 'updated_at' => now()->addSecond()]);
     $all = $kinds();

@@ -220,7 +220,7 @@ class ClosureService
                 }
             });
             BusPush::send($b->customer, 'bus_closure_refund', 'Your trip to {city} is cancelled',
-                '{reason} {agency} refunds you in full to your Mobile Money.',
+                '{reason} {agency} gives back the price of your tickets to your Mobile Money.',
                 ['city' => $d->destination?->city, 'reason' => $reason, 'agency' => $closure->agency->displayName()], ['bus_booking_id' => $b->id]);
         }
         $d->refresh();

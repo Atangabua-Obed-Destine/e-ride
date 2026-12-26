@@ -9456,4 +9456,6 @@
   'Food and shop orders {f}%.' => 'Commandes de repas et boutiques {f} %.',
   'Email for the receipts of customers who have none' => 'E-mail pour les reçus des clients qui n\'en ont pas',
   'Fapshi asks for an email before a payment. With this one, a customer without an email types only the Mobile Money number. Stores and bus agencies with their own Fapshi use it too.' => 'Fapshi demande un e-mail avant un paiement. Avec celui-ci, un client sans e-mail tape seulement son numéro Mobile Money. Les boutiques et les agences de bus qui ont leur propre Fapshi l\'utilisent aussi.',
+  '{reason} {agency} gives back the price of your tickets to your Mobile Money.' => '{reason} {agency} vous rend le prix de vos billets sur votre Mobile Money.',
+  'Your trip to {city} is cancelled' => 'Votre voyage pour {city} est annulé',
 );

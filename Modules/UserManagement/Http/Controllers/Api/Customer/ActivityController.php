@@ -77,7 +77,9 @@ class ActivityController extends Controller
             $out[] = match ($o->status) {
                 StoreOrder::AWAITING_CONFIRMATION, StoreOrder::PLACED => $this->item('food_waiting', $o->id, 'progress', $o->placed_at?->copy()->addMinutes($respond), $o->placed_at, $p),
                 StoreOrder::CHANGES_PROPOSED => $this->item('food_changes', $o->id, 'now', $o->proposed_at?->copy()->addMinutes(StoreOrderService::ANSWER_MINUTES), $o->proposed_at, $p),
-                StoreOrder::AWAITING_PAYMENT => $this->item('food_pay', $o->id, 'now', $o->pay_by, $o->confirmed_at, $p),
+                StoreOrder::AWAITING_PAYMENT => $this->item('food_pay', $o->id, 'now', $o->pay_by, $o->confirmed_at,
+                    // To pay: with the Mobile Money fee, as the button and Fapshi say it.
+                    ['total' => (int)ceil((float)$o->total) + \Modules\StoreManagement\Transformers\StorePresenter::fee($o)] + $p),
                 // Eat there or collect: the way, and "it is ready" needs them now.
                 StoreOrder::ACCEPTED => $this->item('food_preparing', $o->id, !$o->isDelivery() && $o->ready_told_at ? 'now' : 'progress', null, $o->accepted_at,
                     $p + ['time' => $o->ready_at?->toIso8601String(), 'way' => $o->fulfilment ?? StoreOrder::DELIVERY, 'ready' => !$o->isDelivery() && $o->ready_told_at !== null]),
@@ -118,7 +120,8 @@ class ActivityController extends Controller
                     'time' => $dep ? $dep->leavesAt()->toIso8601String() : null];
                 $out[] = match ($b->status) {
                     BusBooking::REQUESTED => $this->item('bus_requested', $b->id, 'progress', $b->respond_by, $b->created_at, $p),
-                    BusBooking::ACCEPTED => $this->item('bus_pay', $b->id, 'now', $b->pay_by, $b->accepted_at, $p),
+                    BusBooking::ACCEPTED => $this->item('bus_pay', $b->id, 'now', $b->pay_by, $b->accepted_at,
+                        ['total' => (float)$b->amount + \Modules\BusManagement\Lib\BusSettings::payFee((float)$b->amount)] + $p),
                     default => $this->item('bus_ticket', $b->id, 'progress', null, $dep ? $dep->leavesAt() : null, $p),
                 };
             });
