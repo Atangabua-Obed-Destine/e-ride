@@ -65,6 +65,15 @@
     </div>
 </div>
 
+<div class="mb-30">
+    <label class="form-label" for="fapshi-receipt-email">{{ translate('Email for the receipts of customers who have none') }}</label>
+    <input type="email" class="form-control" id="fapshi-receipt-email" name="receipt_email" maxlength="120" autocomplete="off"
+           value="{{ $values['receipt_email'] ?? '' }}" placeholder="{{ \Modules\Gateways\Services\FapshiClient::receiptEmail() }}">
+    <div class="fs-12 text-muted mt-2">
+        {{ translate('Fapshi asks for an email before a payment. With this one, a customer without an email types only the Mobile Money number. Stores and bus agencies with their own Fapshi use it too.') }}
+    </div>
+</div>
+
 <div class="d-flex flex-wrap align-items-center gap-3 mb-2">
     <button type="button" class="btn btn-outline-primary" data-fapshi-test
             data-url="{{ route('admin.business.configuration.third-party.payment-method.fapshi-test') }}">

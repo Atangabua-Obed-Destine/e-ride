@@ -101,6 +101,13 @@ class FapshiClient
         return (int)ceil(round(($base + ceil(max(0, $fixed))) / (1 - $percent / 100), 4)) - $base;
     }
 
+    /** The address given to Fapshi for a customer without an email: the one in the payment settings, else no-reply at our own address. */
+    public static function receiptEmail(): ?string
+    {
+        $email = trim((string)((new self())->values['receipt_email'] ?? '')) ?: 'no-reply@' . parse_url((string)config('app.url'), PHP_URL_HOST);
+        return filter_var($email, FILTER_VALIDATE_EMAIL) ? $email : null;
+    }
+
     /**
      * Does the API key belong to the selected environment? Fapshi prefixes a
      * sandbox key with FAK_TEST_ and a live key with FAK_ alone. The key field
@@ -144,9 +151,15 @@ class FapshiClient
      * amount: whole XAF, at least 100. externalId and userId: 1-100 letters,
      * digits, hyphens or underscores. The caller honours that; nothing is
      * corrected here, so the figure charged is always the figure shown.
+     *
+     * Fapshi's page insists on an email. A customer who has none in E-Ride is not asked for one
+     * there: the receipt goes to E-Ride's address, and theirs is in the app.
      */
     public function initiatePay(array $payload): Response
     {
+        if (!isset($payload['email']) && ($email = self::receiptEmail())) {
+            $payload['email'] = $email;
+        }
         return $this->http()->post($this->baseUrl() . '/initiate-pay', $payload);
     }
 

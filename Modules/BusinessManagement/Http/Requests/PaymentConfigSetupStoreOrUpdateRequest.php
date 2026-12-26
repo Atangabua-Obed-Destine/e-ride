@@ -69,6 +69,7 @@ class PaymentConfigSetupStoreOrUpdateRequest extends FormRequest
             'webhook_secret' => 'nullable|string|max:255',
             'fee_percent' => 'nullable|numeric|min:0|max:20',
             'fee_fixed' => 'nullable|numeric|min:0|max:1000',
+            'receipt_email' => 'nullable|email|max:120',
             #SSl_Commerz
             'store_id' => [
                 Rule::requiredIf(function () {

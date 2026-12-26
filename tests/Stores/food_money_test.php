@@ -161,6 +161,10 @@ run(function () {
     [, $page] = admin('GET', '/partner/orders/feed', [], $mamaOwner);
     $feed = json_decode($page, true);
     check('then it may, and the board says it must send the money', collect($feed['orders'])->firstWhere('id', $o->id)['can_cancel'] === true && collect($feed['orders'])->firstWhere('id', $o->id)['shop_paid'] === true && $feed['refunds'] === 0, $feed['refunds'] ?? $page);
+    config(['app.url' => 'https://eride.test.cm']);
+    check('a customer without an email: Fapshi gets ours, and does not ask', FapshiClient::receiptEmail() === 'no-reply@eride.test.cm', FapshiClient::receiptEmail());
+    config(['app.url' => 'http://localhost']);
+    check('no usable address: nothing is sent', FapshiClient::receiptEmail() === null);
     $short = [];
     foreach (range(100, 60000, 7) as $sum) {
         $gross = $sum + FapshiClient::feeOnTop($sum, 3);
