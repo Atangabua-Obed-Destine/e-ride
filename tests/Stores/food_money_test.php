@@ -303,6 +303,17 @@ run(function () {
     $p2 = $order($mama, ['status' => StoreOrder::ACCEPTED], null, false);
     [$code] = admin('POST', "/partner/orders/{$p2->id}/reject", ['reason' => 'No gas'], $mamaOwner);
     check('unless the setting says no', $code === 422 && $p2->fresh()->status === StoreOrder::ACCEPTED, $code);
+    // No rider came: the store gives the money back itself, even when it may not stop paid orders.
+    $n = $order($mama, ['status' => StoreOrder::RIDER_REQUESTED, 'ready_at' => now()->subMinutes(50)], null, false);
+    [, $page] = admin('GET', '/partner/orders/feed', [], $mamaOwner);
+    $line = collect(json_decode($page, true)['orders'])->firstWhere('id', $n->id);
+    [$code] = admin('POST', "/partner/orders/{$n->id}/reject", ['reason' => 'No rider came'], $mamaOwner);
+    $r = $refund($n);
+    check('no rider: the store gives all the money back itself', $line['can_cancel'] === true && $line['no_rider'] === true && $code === 200 && $n->fresh()->status === StoreOrder::CANCELLED && $r?->status === StoreRefund::TO_SEND && $r->amount === 6000.0 && $r->source === 'no_rider' && $r->bearer === 'store' && (float)$r->store_credit === 0.0, [$line['can_cancel'], $code, $r?->toArray()]);
+    // Or the customer asks first: it is late and nobody brought it.
+    $n2 = $order($mama, ['status' => StoreOrder::RIDER_REQUESTED, 'ready_at' => now()->subMinutes(90)], null, false);
+    check('no rider: or the customer asks for it', app(StoreRefundService::class)->canAsk($n2)['ok'] === true, app(StoreRefundService::class)->canAsk($n2));
+    $n2->update(['status' => StoreOrder::CANCELLED]);
     $set('store_cancels_paid', 1);
     [$code, $page] = admin('POST', "/admin/store-orders/{$p2->id}/cancel", ['reason' => 'The store burned', 'refund' => 1, 'bearer' => 'eride'], $boss);
     $r = $refund($p2);
