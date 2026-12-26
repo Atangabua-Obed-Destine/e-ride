@@ -419,7 +419,8 @@ class ActivityController extends Controller
             ->each(function ($r) use (&$out) {
                 $p = ['title' => $r->listing?->title ?? '', 'time' => $r->move_in_date?->toIso8601String(), 'total' => (float)$r->amount];
                 if ($r->status === 'awaiting' && (!$r->pay_due_at || $r->pay_due_at->isFuture())) {
-                    $out[] = $this->item('home_reservation_pay', $r->id, 'now', $r->pay_due_at, $r->created_at, $p);
+                    $out[] = $this->item('home_reservation_pay', $r->id, 'now', $r->pay_due_at, $r->created_at,
+                        ['total' => (int)ceil((float)$r->amount) + app(\Modules\Gateways\Services\FapshiClient::class)->surchargeFor((float)$r->amount)] + $p);
                 } elseif ($r->status === 'held') {
                     $out[] = $this->item('home_reservation_waiting', $r->id, 'progress', $r->accept_due_at, $r->paid_at ?? $r->updated_at, $p);
                 } elseif ($r->status === 'problem') {
