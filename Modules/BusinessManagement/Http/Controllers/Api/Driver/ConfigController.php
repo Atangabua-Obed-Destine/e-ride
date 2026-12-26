@@ -141,6 +141,7 @@ class ConfigController extends Controller
             // E-Ride's part of a trip, and the change that drivers were told about.
             'trip_commission' => \Modules\TripManagement\Lib\TripCommission::current(),
             'trip_commission_next' => \Modules\TripManagement\Lib\TripCommission::next() ? \Illuminate\Support\Arr::only(\Modules\TripManagement\Lib\TripCommission::next(), ['percent', 'from']) : null,
+            'trip_tax' => (float)(get_cache('vat_percent') ?? 0),
             // The sign-up form asks to agree to the terms once they are published.
             'ask_terms' => \Modules\UserManagement\Lib\Consents::asked(),
             'legal' => \Modules\BusinessManagement\Lib\PolicyPages::forApp($info->firstWhere('key_name', 'legal')?->value),

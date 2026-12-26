@@ -43,16 +43,16 @@ class RefundPresenter
         $amount = getCurrencyFormat($r->amount ?: $r->asked_amount);
         [$title, $text] = match ($r->status) {
             StoreRefund::ASKED => [translate(key: 'You asked for {amount} back', replace: ['amount' => $amount]),
-                translate(key: '{store} answers before {time}. If they refuse or do not answer, E-Ride decides.', replace: ['store' => $order->store?->displayName() ?? '', 'time' => $r->answer_by?->format('d/m H:i')])],
+                translate(key: '{store} answers before {time}. If they refuse or do not answer, E-Ride decides.', replace: ['store' => $order->store?->displayName() ?? '', 'time' => $r->answer_by?->translatedFormat('j M, H:i')])],
             StoreRefund::TO_DECIDE => [translate('E-Ride is looking at your refund'), translate('We look at what happened, ask the store and the rider, and answer you here.')],
             StoreRefund::TO_SEND => [translate(key: 'You get {amount} back', replace: ['amount' => $amount]),
-                translate(key: '{by} sends it by Mobile Money to {phone}, before {time}.', replace: ['by' => $by, 'phone' => (string)$r->phone, 'time' => $r->send_by?->format('d/m H:i')])],
+                translate(key: '{by} sends it by Mobile Money to {phone}, before {time}.', replace: ['by' => $by, 'phone' => (string)$r->phone, 'time' => $r->send_by?->translatedFormat('j M, H:i')])],
             StoreRefund::SENT => [translate(key: '{amount} was sent to you', replace: ['amount' => $amount]),
                 translate(key: '{by} sent it by Mobile Money to {phone}. Reference: {ref}.', replace: ['by' => $by, 'phone' => (string)$r->phone, 'ref' => (string)$r->sent_ref])],
             StoreRefund::DISPUTED => [translate('You did not get the money'), translate(key: 'E-Ride is checking with {by} and will answer you here.', replace: ['by' => $by])],
             StoreRefund::DONE => [translate(key: 'You got {amount} back', replace: ['amount' => $amount]),
                 $r->sent_ref === 'wallet' ? translate('The money is back in your E-Ride account.')
-                    : translate(key: 'Sent by Mobile Money to {phone} on {date}. Reference: {ref}.', replace: ['phone' => (string)$r->phone, 'date' => $r->sent_at?->format('d/m/Y') ?? '', 'ref' => (string)$r->sent_ref])],
+                    : translate(key: 'Sent by Mobile Money to {phone} on {date}. Reference: {ref}.', replace: ['phone' => (string)$r->phone, 'date' => $r->sent_at?->translatedFormat('j M Y') ?? '', 'ref' => (string)$r->sent_ref])],
             StoreRefund::REFUSED => [translate('Your refund was not accepted'), ''],
             default => ['', ''],
         };

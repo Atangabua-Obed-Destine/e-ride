@@ -434,6 +434,24 @@ run(function () {
     check('no raw key on the refund page', !preg_match('/>[a-z]+_[a-z_]+</', $page));
     app()->setLocale('en');
 
+    // A delivered order is rated once: on the order, its rider included. A parcel stays rated by itself.
+    $kinds = function () use ($eats) {
+        [, $b] = api('GET', '/api/customer/activity', [], $eats);
+        $all = []; array_walk_recursive($b, function ($v, $k) use (&$all) { if (is_string($v)) { $all[] = $v; } });
+        return $all;
+    };
+    $rated = $order($mama);
+    DB::table('trip_requests')->where('id', $rated->trip_request_id)->update(['payment_status' => 'paid', 'updated_at' => now()->addSecond()]);
+    $all = $kinds();
+    check('a food delivery is not asked to be rated twice', $rated->trip_request_id && in_array($rated->id, $all, true) && !in_array($rated->trip_request_id, $all, true), $all);
+    StoreOrder::whereKey($rated->id)->update(['trip_request_id' => null]);
+    check('a parcel without an order still is', in_array($rated->trip_request_id, $kinds(), true));
+
+    // Days in words, not 27/12.
+    $r26 = new StoreRefund(['status' => StoreRefund::TO_SEND, 'sender' => 'store', 'amount' => 500, 'phone' => '+237677000001']);
+    $r26->send_by = '2026-12-28 16:55:00';
+    check('the day is in words', str_contains(json_encode(\Modules\StoreManagement\Transformers\RefundPresenter::one($r26, $rated)), '28 Dec, 16:55'), json_encode(\Modules\StoreManagement\Transformers\RefundPresenter::one($r26, $rated)));
+
     // The settings page saves every rule.
     $s = StoreSettings::all();
     $form = array_intersect_key($s, array_flip(['service_label', 'partner_response_minutes', 'rider_lead_minutes', 'parcel_weight', 'own_delivery_max_km', 'own_delivery_share_percent', 'my_riders_first_seconds', 'reseller_min_percent', 'reseller_max_percent', 'reseller_window_days', 'reseller_min_payout', 'statement_due_days']));

@@ -186,9 +186,11 @@ class ActivityController extends Controller
                 $out[] = $this->item('ride_offers', $trip->id, 'now', null, $trip->created_at, ['count' => $offers]);
             }
         }
-        // Paid, finished in the last two days, no stars for the driver yet.
+        // Paid, finished in the last two days, no stars for the driver yet. A food or shop order
+        // is rated on the order, its rider included.
         $done = \Modules\TripManagement\Entities\TripRequest::with('driver:id,first_name')->where('customer_id', $userId)->where('current_status', 'completed')
             ->where('payment_status', 'paid')->whereNotNull('driver_id')->where('updated_at', '>', now()->subDays(2))
+            ->whereNotIn('id', StoreOrder::withoutGlobalScopes()->where('customer_id', $userId)->whereNotNull('trip_request_id')->where('updated_at', '>', now()->subDays(4))->select('trip_request_id'))
             ->latest('updated_at')->limit(5)->get(['id', 'driver_id', 'type', 'updated_at']);
         if ($done->isNotEmpty()) {
             $rated = \Modules\ReviewModule\Entities\Review::whereIn('trip_request_id', $done->pluck('id'))->where('given_by', $userId)->pluck('trip_request_id')->flip();
