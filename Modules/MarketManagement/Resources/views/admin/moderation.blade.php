@@ -56,7 +56,7 @@
                                 <td style="max-width: 320px">
                                     @if($item->blocked_word)<div><b>{{ translate('Banned word') }}:</b> "{{ $item->blocked_word }}"</div>@endif
                                     @foreach($itemReports->take(3) as $report)
-                                        <div class="{{ $report->reason === 'scam' ? 'text-danger fw-semibold' : '' }}">{{ translate('market_reason_' . $report->reason) }}@if($report->note) <span class="text-muted fw-normal">"{{ \Illuminate\Support\Str::limit($report->note, 90) }}"</span>@endif</div>
+                                        <div class="{{ in_array($report->reason, ['scam', 'not_arrived'], true) ? 'text-danger fw-semibold' : '' }}">{{ $report->reason === 'not_arrived' ? translate('Order from another city did not arrive') : translate('market_reason_' . $report->reason) }}@if($report->note) <span class="text-muted fw-normal">"{{ \Illuminate\Support\Str::limit($report->note, 90) }}"</span>@endif</div>
                                     @endforeach
                                     @if($itemReports->count() > 3)<div class="fs-11 text-muted">+{{ $itemReports->count() - 3 }}</div>@endif
                                 </td>
@@ -88,7 +88,7 @@
                         @foreach($shopReports as $report)
                             <tr>
                                 <td>{{ $report->shop?->name }}</td>
-                                <td class="{{ $report->reason === 'scam' ? 'text-danger fw-semibold' : '' }}">{{ translate('market_reason_' . $report->reason) }} @if($report->note)<span class="text-muted fw-normal">"{{ \Illuminate\Support\Str::limit($report->note, 90) }}"</span>@endif</td>
+                                <td class="{{ in_array($report->reason, ['scam', 'not_arrived'], true) ? 'text-danger fw-semibold' : '' }}">{{ $report->reason === 'not_arrived' ? translate('Order from another city did not arrive') : translate('market_reason_' . $report->reason) }} @if($report->note)<span class="text-muted fw-normal">"{{ \Illuminate\Support\Str::limit($report->note, 90) }}"</span>@endif</td>
                                 <td class="text-end text-nowrap">
                                     @can('place_edit')
                                         <form action="{{ route('admin.market.decide-shop', $report->shop_id) }}" method="POST" class="d-inline-flex gap-1">@csrf

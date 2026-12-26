@@ -61,6 +61,10 @@ class MarketPresenter
             'open_to' => $shop->open_to,
             'open_now' => $shop->isOpenAt(now()),
             'min_order' => $shop->min_order,
+            // Its city, and the other cities it sends to (price, days, how).
+            'city' => \Modules\ZoneManagement\Lib\Cities::label(\Modules\ZoneManagement\Lib\Cities::get($shop->city_id)),
+            'sends_to' => $list = \Modules\MarketManagement\Lib\OtherCities::publicList($shop),
+            'far_pay_methods' => $list ? \Modules\MarketManagement\Lib\OtherCities::payMethods($shop) : [],
             'rating' => $shop->rating,
             'rating_count' => (int)$shop->rating_count,
             'orders_completed' => (int)$shop->orders_completed,
@@ -82,6 +86,7 @@ class MarketPresenter
             ];
             $data += [
                 'status' => $shop->status,
+                'sending' => \Modules\MarketManagement\Lib\OtherCities::settingsOf($shop),
                 'closed_reason' => $shop->closed_reason,
                 'verification_requested' => (bool)$shop->verification_requested_at,
                 'pickup_lat' => $shop->pickup_lat,
@@ -187,6 +192,7 @@ class MarketPresenter
                 'pickup' => $item->pickup,
                 'eride_delivery' => $item->eride_delivery,
                 'seller_delivers' => $item->seller_delivers,
+                'far' => (bool)$item->far,
                 // Digital products of new, unverified shops get the strong red warning.
                 'strong_warning' => $item->isDigital() && $settings['digital_warning'] && $shop && !$shop->isVerified(),
                 'options' => [
@@ -476,6 +482,25 @@ class MarketPresenter
             'requested_total' => $order->requested_total,
             'confirmed_total' => $order->confirmed_total,
             'photo' => $lines->first()?->photo,
+            // An order for another city: how it travels, what it costs, when it should arrive.
+            'send' => $order->isSent() ? [
+                'city' => \Modules\ZoneManagement\Lib\Cities::label(\Modules\ZoneManagement\Lib\Cities::get($order->send_city_id)),
+                'from' => \Modules\ZoneManagement\Lib\Cities::label(\Modules\ZoneManagement\Lib\Cities::get($shop?->city_id)),
+                'way' => $order->send_way,
+                'agency' => $order->send_agency,
+                'price' => $order->send_fee,
+                'collect' => $order->send_collect,
+                'days' => $order->send_days,
+                'parcel_ref' => $order->parcel_ref,
+                'sent_at' => $order->sent_at?->toIso8601String(),
+                'arrive_by' => $order->arrive_by?->toIso8601String(),
+                'missing_at' => $order->missing_at?->toIso8601String(),
+                'missing_note' => $order->missing_note,
+                'can_say_missing' => $role === 'buyer' && $order->canSayMissing(),
+                'can_receive' => $role === 'buyer' && $order->status === MarketOrder::ON_THE_WAY,
+            ] : null,
+            // The items, plus the sending when the shop takes it.
+            'payable' => $order->payable(),
             'summary' => $lines->take(3)->map(fn(MarketOrderLine $l) => $l->title . ($l->qty > 1 ? ' ×' . $l->qty : ''))->implode(', '),
             'respond_by' => $order->respond_by?->toIso8601String(),
             'agree_by' => $order->agree_by?->toIso8601String(),
@@ -496,6 +521,7 @@ class MarketPresenter
                 'in_stock' => $role === 'seller' && $l->item ? $l->item->stockFor($l->colour, $l->size) : null,
             ])->values()->all(),
             'note' => $order->note,
+            'drop_address' => $order->drop_address,
             'drop' => $order->drop_lat !== null ? ['lat' => $order->drop_lat, 'lng' => $order->drop_lng, 'address' => $order->drop_address] : null,
             'decline_reason' => $order->decline_reason,
             'decline_note' => $order->decline_note,
@@ -509,7 +535,8 @@ class MarketPresenter
             'conversation_id' => $order->conversation_id,
         ];
         // The buyer's code to close the order, only for them and only while the order is held.
-        if ($role === 'buyer' && $held) {
+        // Not for a parcel to another city: nobody is in front of them, so they say it arrived themselves.
+        if ($role === 'buyer' && $held && !$order->isSent()) {
             $data['receive_code'] = $order->receive_code;
         }
         // The exact pickup spot only once the seller confirmed.
@@ -517,7 +544,7 @@ class MarketPresenter
             $data['pickup'] = ['lat' => $shop->pickup_lat, 'lng' => $shop->pickup_lng, 'address' => $shop->pickup_address];
         }
         // The seller books the delivery: the buyer's name and phone, only for a held delivery order.
-        if ($role === 'seller' && $held && in_array($order->fulfilment, ['eride', 'seller'], true)) {
+        if ($role === 'seller' && $held && in_array($order->fulfilment, ['eride', 'seller', MarketOrder::SEND], true)) {
             $data['receiver'] = ['name' => trim($order->buyer?->first_name . ' ' . $order->buyer?->last_name), 'phone' => $order->buyer?->phone];
         }
         if ($order->trip_id && ($trip = TripRequest::find($order->trip_id, ['id', 'ref_id', 'current_status']))) {

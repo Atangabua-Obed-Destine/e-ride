@@ -33,7 +33,7 @@ class MarketShop extends Model
         'taking_orders', 'fulfilment', 'pay_methods', 'open_from', 'open_to', 'min_order', 'rating', 'rating_count', 'orders_completed',
         'reply_minutes', 'demoted_until',
         'service_hours', 'service_capacity', 'service_notice_minutes', 'service_ahead_days', 'service_auto_confirm', 'taking_bookings',
-        'service_areas', 'travel_fee', 'bookings_completed',
+        'service_areas', 'travel_fee', 'bookings_completed', 'sends_far', 'far_pay',
     ];
 
     public const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -70,6 +70,7 @@ class MarketShop extends Model
         'taking_bookings' => 'boolean',
         'travel_fee' => 'float',
         'bookings_completed' => 'integer',
+        'sends_far' => 'boolean',
     ];
 
     /**
@@ -161,6 +162,12 @@ class MarketShop extends Model
     public function items(): HasMany
     {
         return $this->hasMany(MarketItem::class, 'shop_id');
+    }
+
+    /** The other cities it sends to (Lib\OtherCities). */
+    public function sends(): HasMany
+    {
+        return $this->hasMany(MarketShopSend::class, 'shop_id')->orderBy('id');
     }
 
     public function follows(): HasMany

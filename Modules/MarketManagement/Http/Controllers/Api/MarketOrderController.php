@@ -31,11 +31,13 @@ class MarketOrderController extends Controller
             'shop' => 'required|string|max:90',
             // [{"item":"vazerzga","colour":"Purple","size":"42","qty":2}]
             'lines' => 'required',
-            'fulfilment' => ['required', Rule::in(MarketOrder::FULFILMENT)],
+            'fulfilment' => ['required', Rule::in([...MarketOrder::FULFILMENT, MarketOrder::SEND])],
             'pay_method' => ['required', Rule::in(MarketOrder::PAY_METHODS)],
             'drop_lat' => 'nullable|numeric|between:-90,90',
             'drop_lng' => 'nullable|numeric|between:-180,180',
             'drop_address' => 'nullable|string|max:191',
+            // For fulfilment "send": the buyer's city.
+            'city' => 'nullable|integer',
             'note' => 'nullable|string|max:500',
         ]);
         if ($validator->fails()) {
@@ -47,7 +49,7 @@ class MarketOrderController extends Controller
         }
         $lines = $request->input('lines');
         $lines = is_array($lines) ? $lines : (json_decode((string)$lines, true) ?: []);
-        $order = $this->orders->place($request->user(), $shop, $lines, $request->only(['fulfilment', 'pay_method', 'drop_lat', 'drop_lng', 'drop_address', 'note']));
+        $order = $this->orders->place($request->user(), $shop, $lines, $request->only(['fulfilment', 'pay_method', 'drop_lat', 'drop_lng', 'drop_address', 'note', 'city']));
         return response()->json(responseFormatter(DEFAULT_STORE_200, MarketPresenter::order($order, $request->user()->id, true)));
     }
 
@@ -124,6 +126,32 @@ class MarketOrderController extends Controller
     {
         $order = $this->mine($request, $id);
         return $order instanceof JsonResponse ? $order : $this->ok($request, $this->orders->ready($request->user(), $order));
+    }
+
+    public function sent(Request $request, string $id): JsonResponse
+    {
+        $order = $this->mine($request, $id);
+        if ($order instanceof JsonResponse) {
+            return $order;
+        }
+        $request->validate(['agency' => 'nullable|string|max:80', 'ref' => 'nullable|string|max:60']);
+        return $this->ok($request, $this->orders->sent($request->user(), $order, $request->input('agency'), $request->input('ref')));
+    }
+
+    public function received(Request $request, string $id): JsonResponse
+    {
+        $order = $this->mine($request, $id);
+        return $order instanceof JsonResponse ? $order : $this->ok($request, $this->orders->received($request->user(), $order));
+    }
+
+    public function missing(Request $request, string $id): JsonResponse
+    {
+        $order = $this->mine($request, $id);
+        if ($order instanceof JsonResponse) {
+            return $order;
+        }
+        $request->validate(['note' => 'nullable|string|max:300']);
+        return $this->ok($request, $this->orders->missing($request->user(), $order, $request->input('note')));
     }
 
     public function trip(Request $request, string $id): JsonResponse

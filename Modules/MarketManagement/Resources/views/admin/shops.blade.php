@@ -15,6 +15,7 @@
                 <a href="{{ route('admin.market.shops') }}" class="btn btn-sm {{ !$filter ? 'btn-primary' : 'btn-outline-secondary' }}">{{ translate('All') }}</a>
                 <a href="{{ route('admin.market.shops', ['filter' => 'requests']) }}" class="btn btn-sm {{ $filter === 'requests' ? 'btn-primary' : 'btn-outline-secondary' }}">{{ translate('Asking for verification') }} ({{ $requests }})</a>
                 <a href="{{ route('admin.market.shops', ['filter' => 'verified']) }}" class="btn btn-sm {{ $filter === 'verified' ? 'btn-primary' : 'btn-outline-secondary' }}">{{ translate('Verified') }}</a>
+                <a href="{{ route('admin.market.shops', ['filter' => 'sends']) }}" class="btn btn-sm {{ $filter === 'sends' ? 'btn-primary' : 'btn-outline-secondary' }}">{{ translate('Send to other cities') }}</a>
                 <a href="{{ route('admin.market.shops', ['filter' => 'closed']) }}" class="btn btn-sm {{ $filter === 'closed' ? 'btn-primary' : 'btn-outline-secondary' }}">{{ translate('Closed') }}</a>
                 <form class="ms-auto d-flex gap-2" method="GET">
                     @if($filter)<input type="hidden" name="filter" value="{{ $filter }}">@endif
@@ -34,6 +35,10 @@
                             <tr>
                                 <td><a href="{{ \Modules\MarketManagement\Lib\MarketLinks::shop($shop) }}" target="_blank" rel="noopener" class="fw-semibold">{{ $shop->name }}</a>
                                     <div class="fs-11 text-muted">{{ $shop->category ? translate('market_category_' . $shop->category) : '' }} {{ $shop->area_label ? '· ' . $shop->area_label : '' }}</div>
+                                    @if($shop->sends_far && $shop->sends->isNotEmpty())
+                                        <div class="fs-12 text-muted">{{ translate('Sends to') }}: {{ $shop->sends->take(5)->map(fn($s) => (\Modules\ZoneManagement\Lib\Cities::label(\Modules\ZoneManagement\Lib\Cities::get($s->city_id)) ?? translate('all other cities')) . ' ' . getCurrencyFormat($s->price))->implode(', ') }}{{ $shop->sends->count() > 5 ? '…' : '' }}
+                                            @if($why = \Modules\MarketManagement\Lib\OtherCities::whyNot($shop))<span class="text-danger">({{ $why }})</span>@endif</div>
+                                    @endif
                                     @if($shop->inVenue())
                                         <div class="fs-12 mt-1 p-2 rounded" style="background:#fff7ed">
                                             <strong>{{ $shop->venue?->name }}</strong> · {{ $shop->shedLabel() ?: translate('no shed number yet') }}

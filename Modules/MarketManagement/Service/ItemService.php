@@ -270,7 +270,7 @@ class ItemService
     {
         $fields = array_intersect_key($data, array_flip(['title', 'description', 'price', 'negotiable', 'condition', 'digital_kind', 'category',
             'quantity', 'pickup', 'eride_delivery', 'seller_delivers', 'wholesale_price', 'wholesale_min', 'sale_type', 'used_grade',
-            'price_type', 'duration_minutes', 'service_where', 'extras', 'service_kind', 'zama_open', 'zama_price', 'zama_only']));
+            'price_type', 'duration_minutes', 'service_where', 'extras', 'service_kind', 'zama_open', 'zama_price', 'zama_only', 'far']));
         if (($data['condition'] ?? null) === 'service') {
             return $this->serviceFields($fields, $data);
         }

@@ -35,6 +35,7 @@
         @unless($shop->acceptsOrders())<p class="notice" style="margin-top:10px">{{ $t['not_taking_orders'] }}</p>@endunless
         <h2 style="margin-top:16px">{{ $t['how_get'] }}</h2>
         <div class="chips">@foreach($shop->fulfilmentList() as $f)<span class="chip">{{ $t['ful_' . $f] }}</span>@endforeach</div>
+        @if($far = \Modules\MarketManagement\Lib\OtherCities::line($shop, $t, null, 20))<p class="muted" style="margin:10px 0 0">&#128230; {{ $far }}</p>@endif
     </div>
     <div class="box">
         <h2>{{ $t['where'] }}</h2>

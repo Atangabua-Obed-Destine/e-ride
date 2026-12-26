@@ -141,6 +141,28 @@ class MarketSellerController extends Controller
         return response()->json(responseFormatter(DEFAULT_200, MarketPresenter::shop($shop, $request->user()->id, true)));
     }
 
+    /** The other cities the shop sends to: how, the price, the days, and when buyers there pay. */
+    public function sending(Request $request): JsonResponse
+    {
+        $shop = $this->shops->mine($request->user());
+        if (!$shop) {
+            return $this->fail('shop', translate('Open your shop first.'));
+        }
+        $validator = Validator::make($request->all(), [
+            'on' => 'required|boolean',
+            'pay' => 'nullable|in:before,arrival,both',
+            // [{"city_id":12,"way":"bus","agency":"Vatican","price":2000,"collect":0,"days":2}, {"city_id":null,...}]
+            'cities' => 'nullable',
+        ]);
+        if ($validator->fails()) {
+            return response()->json(responseFormatter(DEFAULT_400, errors: errorProcessor($validator)), 403);
+        }
+        $cities = $request->input('cities');
+        $cities = is_array($cities) ? $cities : (json_decode((string)$cities, true) ?: []);
+        $shop = \Modules\MarketManagement\Lib\OtherCities::save($shop, ['on' => $request->boolean('on'), 'pay' => $request->input('pay'), 'cities' => $cities]);
+        return response()->json(responseFormatter(DEFAULT_200, MarketPresenter::shop($shop, $request->user()->id, true)));
+    }
+
     /** Services: when the shop takes bookings, clients at a time, notice, how far ahead, auto-confirm, pause. */
     public function serviceSettings(Request $request): JsonResponse
     {
@@ -301,6 +323,8 @@ class MarketSellerController extends Controller
             'zama_open' => 'nullable|boolean',
             'zama_price' => 'nullable|numeric|min:0|max:100000000',
             'zama_only' => 'nullable|boolean',
+            // Can be sent to a buyer in another city.
+            'far' => 'nullable|boolean',
         ];
     }
 

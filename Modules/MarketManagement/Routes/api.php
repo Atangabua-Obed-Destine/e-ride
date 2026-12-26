@@ -31,6 +31,7 @@ Route::group(['prefix' => 'customer/market', 'middleware' => ['auth:api', 'maint
     Route::middleware('throttle:120,1,market-read')->group(function () {
         Route::get('meta', [MarketController::class, 'meta']);
         Route::get('feed', [MarketController::class, 'feed']);
+        Route::get('cities', [MarketController::class, 'cities']);
         Route::get('tags/suggest', [MarketController::class, 'tagSuggestions']);
         // Markets (Bamenda Main Market...) and their sheds.
         Route::get('venues', [MarketVenueController::class, 'index']);
@@ -81,6 +82,10 @@ Route::group(['prefix' => 'customer/market', 'middleware' => ['auth:api', 'maint
         Route::post('orders/{id}/agree', [MarketOrderController::class, 'agree']);
         Route::post('orders/{id}/cancel', [MarketOrderController::class, 'cancel']);
         Route::post('orders/{id}/ready', [MarketOrderController::class, 'ready']);
+        // An order for another city: the shop sent it, the buyer has it, or it did not arrive.
+        Route::post('orders/{id}/sent', [MarketOrderController::class, 'sent']);
+        Route::post('orders/{id}/received', [MarketOrderController::class, 'received']);
+        Route::post('orders/{id}/missing', [MarketOrderController::class, 'missing']);
         Route::post('orders/{id}/trip', [MarketOrderController::class, 'trip']);
         Route::post('orders/{id}/review', [MarketOrderController::class, 'review']);
         Route::post('shop/order-settings', [MarketSellerController::class, 'orderSettings']);
@@ -97,6 +102,7 @@ Route::group(['prefix' => 'customer/market', 'middleware' => ['auth:api', 'maint
     Route::post('orders/{id}/complete', [MarketOrderController::class, 'complete'])->middleware('throttle:8,1,market-code');
     Route::middleware('throttle:30,1,market-write')->group(function () {
         Route::post('shop', [MarketSellerController::class, 'saveShop']);
+        Route::post('shop/sending', [MarketSellerController::class, 'sending']);
         Route::post('shop/look', [MarketSellerController::class, 'saveLook']);
         Route::post('shop/look/design', [MarketSellerController::class, 'saveLookDesign']);
         Route::post('shop/look/design/remove', [MarketSellerController::class, 'removeLookDesign']);

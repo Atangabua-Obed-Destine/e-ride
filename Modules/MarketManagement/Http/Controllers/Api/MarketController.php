@@ -10,12 +10,15 @@ use Modules\MarketManagement\Entities\MarketItem;
 use Modules\MarketManagement\Entities\MarketReport;
 use Modules\MarketManagement\Entities\MarketShop;
 use Modules\MarketManagement\Lib\MarketSettings;
+use Modules\MarketManagement\Lib\OtherCities;
 use Modules\MarketManagement\Service\FeedService;
 use Modules\MarketManagement\Service\MarketChatService;
 use Modules\MarketManagement\Service\ModerationService;
 use Modules\MarketManagement\Service\ShopService;
 use Modules\MarketManagement\Transformers\MarketPresenter;
+use Modules\ZoneManagement\Lib\Cities;
 use Modules\ZoneManagement\Lib\CityScope;
+use Modules\ZoneManagement\Lib\RideArea;
 
 /** Customer app, E-Ride Market for buyers: browsing, an item, a shop, reports, follows, blocks, referrals. */
 class MarketController extends Controller
@@ -52,6 +55,13 @@ class MarketController extends Controller
                 'answer_minutes' => $settings['answer_minutes'],
                 'agree_minutes' => $settings['agree_minutes'],
                 'open_orders_per_buyer' => $settings['open_orders_per_buyer'],
+            ],
+            // Buying from other cities: on, who may sell there, and how the viewer's shop stands.
+            'far' => [
+                'on' => $settings['far_enabled'],
+                'who' => $settings['far_who'],
+                'max_total' => $settings['far_max_total'],
+                'close_days' => $settings['far_close_days'],
             ],
             'decline_reasons' => \Modules\MarketManagement\Entities\MarketOrder::DECLINE_REASONS,
             'review_tags' => \Modules\MarketManagement\Entities\MarketReview::TAGS,
@@ -102,6 +112,13 @@ class MarketController extends Controller
         ]));
     }
 
+    /** The cities to look in, with what is for sale in each; the person's own first. */
+    public function cities(Request $request): JsonResponse
+    {
+        $home = Cities::forRequest($request);
+        return response()->json(responseFormatter(DEFAULT_200, ['home' => RideArea::city($home), 'cities' => OtherCities::picker($home)]));
+    }
+
     public function feed(Request $request): JsonResponse
     {
         $request->validate([
@@ -115,6 +132,10 @@ class MarketController extends Controller
             'service_kind' => ['nullable', Rule::in(MarketItem::SERVICE_KINDS)],
             'comes' => 'nullable|in:0,1',
             'verified' => 'nullable|boolean',
+            // A city's id; none: the person's own. scope: here (only it), elsewhere (only the others), else it first.
+            'city' => 'nullable|integer',
+            'scope' => 'nullable|string|max:12',
+            'sends' => 'nullable|boolean',
             'lat' => 'nullable|numeric|between:-90,90',
             'lng' => 'nullable|numeric|between:-180,180',
             'limit' => 'nullable|integer|min:1|max:50',
@@ -133,18 +154,22 @@ class MarketController extends Controller
         }
         // The person's city first; ?scope=here: only it. A shop's own page is the shop's, wherever it is.
         $where = CityScope::from($request, $filters['lat'] ?? null, $filters['lng'] ?? null);
+        // The buyer's own city, whichever one they look at: "Sends to Bamenda" on an item in Douala.
+        $home = Cities::forRequest($request, $filters['lat'] ?? null, $filters['lng'] ?? null);
         if (empty($filters['shop'])) {
-            $filters['where'] = $where;
+            $filters += ['where' => $where, 'home' => $home, 'elsewhere' => $request->query('scope') === 'elsewhere', 'sends' => $request->boolean('sends')];
         }
         $result = $this->feed->items($viewer, $filters, $offset, $limit);
         // What people look for, and what they do not find: sellers see it when posting.
         if ($offset === 0 && filled($filters['q'] ?? null) && empty($filters['shop'])) {
-            \Modules\MarketManagement\Lib\MarketTags::record((string)$filters['q'], $result['total'] > 0);
+            \Modules\MarketManagement\Lib\MarketTags::record((string)$filters['q'], $result['total'] + (int)($result['elsewhere'] ?? 0) > 0);
         }
         return response()->json(responseFormatter(DEFAULT_200, [
             'total' => $result['total'],
-            'items' => $result['items']->map(fn(MarketItem $i) => MarketPresenter::item($i, $viewer) + $where->row($i->shop?->city_id))->all(),
-            'where' => $where->answer($result['elsewhere'] ?? null),
+            'items' => $result['items']->map(fn(MarketItem $i) => MarketPresenter::item($i, $viewer) + $where->row($i->shop?->city_id)
+                + ['reach' => $i->shop ? OtherCities::reach($i->shop, $home, $i) : null])->all(),
+            // Which city, the person's own, and what the other cities have ("4 in Douala").
+            'where' => $where->answer($result['elsewhere'] ?? null) + ['home' => RideArea::city($home), 'cities' => OtherCities::byCity($result['cities'], $home)],
             // The strip of followed shops, on the first page only.
             'following' => $offset === 0 ? $this->feed->followedShops($viewer)->map(fn(MarketShop $s) => MarketPresenter::shop($s, $viewer))->all() : [],
         ]));
@@ -161,6 +186,7 @@ class MarketController extends Controller
             $this->shops->visit($shop, $viewer, false);
         }
         return response()->json(responseFormatter(DEFAULT_200, MarketPresenter::shop($shop, $viewer) + [
+            'reach' => OtherCities::reach($shop, Cities::forRequest($request)),
             'following' => $this->shops->follows($viewer, $shop->id),
             'follow_notify' => $this->shops->followNotify($viewer, $shop->id),
             'blocked' => $this->shops->blocked($viewer, $shop->id),
@@ -181,6 +207,7 @@ class MarketController extends Controller
             $this->shops->visit($item, $viewer, false);
         }
         return response()->json(responseFormatter(DEFAULT_200, MarketPresenter::item($item, $viewer, true) + [
+            'reach' => $item->shop ? OtherCities::reach($item->shop, Cities::forRequest($request), $item) : null,
             'following' => $this->shops->follows($viewer, $item->shop_id),
             'follow_notify' => $this->shops->followNotify($viewer, $item->shop_id),
         ]));

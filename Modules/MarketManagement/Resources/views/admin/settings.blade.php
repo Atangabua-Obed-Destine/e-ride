@@ -51,6 +51,41 @@
                     </div>
                 </div></div>
 
+                <div class="card mb-3" id="other-cities"><div class="card-body d-flex flex-column gap-3">
+                    <h5 class="mb-0">{{ translate('Buying from other cities') }}</h5>
+                    <div class="form-check form-switch">
+                        <input type="hidden" name="far_enabled" value="0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="m-far" name="far_enabled" value="1" {{ $settings['far_enabled'] ? 'checked' : '' }}>
+                        <label class="form-check-label" for="m-far">{{ translate('Shops can send orders to buyers in other cities') }}</label>
+                        <div class="fs-12 text-muted">{{ translate('Each shop chooses the cities, how it sends (bus agency, courier, its own car), the price and the days. Off: buyers still see items of other cities, but can only collect them there or ask in the chat.') }}</div>
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-sm-6">
+                            <label class="form-label" for="m-far-who">{{ translate('Shops that may send to other cities') }}</label>
+                            <select id="m-far-who" name="far_who" class="form-select">
+                                @foreach(['verified' => 'Only E-Ride Verified shops', 'everyone' => 'Every shop and private seller'] as $value => $label)
+                                    <option value="{{ $value }}" {{ $settings['far_who'] === $value ? 'selected' : '' }}>{{ translate($label) }}</option>
+                                @endforeach
+                            </select>
+                            <div class="fs-12 text-muted mt-1">{{ translate('The buyer cannot see the item first and E-Ride does not hold the money, so start with shops you have checked.') }}</div>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="m-far-total">{{ translate('Most an order paid before sending may cost') }}</label>
+                            <input type="number" id="m-far-total" name="far_max_total" class="form-control" min="0" max="100000000" step="1" required value="{{ (int)$settings['far_max_total'] }}">
+                            <div class="fs-12 text-muted mt-1">{{ translate('0: no limit. Above it, the buyer pays once they have the parcel.') }}</div>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="m-far-days">{{ translate('Most days a shop may promise') }}</label>
+                            <input type="number" id="m-far-days" name="far_max_days" class="form-control" min="1" max="30" required value="{{ $settings['far_max_days'] }}">
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label" for="m-far-close">{{ translate('Days after the expected arrival when an order closes by itself') }}</label>
+                            <input type="number" id="m-far-close" name="far_close_days" class="form-control" min="0" max="60" required value="{{ $settings['far_close_days'] }}">
+                            <div class="fs-12 text-muted mt-1">{{ translate('The buyer is asked first if it arrived. If they say it did not, it never closes by itself and comes to Moderation. 0: never closes by itself.') }}</div>
+                        </div>
+                    </div>
+                </div></div>
+
                 <div class="card mb-3"><div class="card-body d-flex flex-column gap-3">
                     <h5 class="mb-0">{{ translate('Zama (reselling)') }}</h5>
                     <div class="form-check form-switch">

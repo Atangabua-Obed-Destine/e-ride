@@ -225,17 +225,20 @@ class CatalogSearch
             return [];
         }
         $out = [];
-        $items = self::like(\Modules\MarketManagement\Entities\MarketItem::with(['shop:id,name,slug,area_label,city_id', 'photos'])->where('status', 'live')->listed()
+        $items = self::like(\Modules\MarketManagement\Entities\MarketItem::with(['shop:id,name,slug,area_label,city_id,status,verified_at,sends_far', 'shop.sends', 'photos'])->where('status', 'live')->listed()
             ->whereHas('shop', fn($s) => $s->where('status', '!=', 'closed')), ['title', 'description', 'tags_search'], $terms)
             ->when(self::here(), fn($q, $ids) => $q->orderByRaw('CASE WHEN (select s.city_id from market_shops s where s.id = market_items.shop_id) IN (' . implode(',', $ids) . ') THEN 0 ELSE 1 END'))
             ->latest()->limit(20)->get();
         foreach ($items as $it) {
             $service = $it->condition === 'service';
+            // In another city: its city is added (place()), and "sends to" when it can come here.
+            $sends = !$service && $it->far && $it->shop && self::$city && \Modules\MarketManagement\Lib\OtherCities::to($it->shop, self::$city);
             $out[] = self::place([
                 'type' => 'market_item',
                 'id' => $it->code,
                 'title' => Str::limit($it->title, 60),
-                'subtitle' => trim(($service ? 'Service · ' : '') . ($it->shop?->name ?? '') . ($it->shop?->area_label ? ' · ' . $it->shop->area_label : '')),
+                'subtitle' => trim(($service ? 'Service · ' : '') . ($it->shop?->name ?? '') . ($it->shop?->area_label ? ' · ' . $it->shop->area_label : '')
+                    . ($sends ? ' · ' . translate(key: 'sends to {city}', replace: ['city' => Cities::label(self::$city)]) : '')),
                 'price' => $it->price !== null ? (float)$it->price : null,
                 'photo' => $it->cover()?->url(),
                 'source' => $service ? 'market_service' : 'market',

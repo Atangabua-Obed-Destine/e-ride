@@ -74,12 +74,13 @@ class MarketAdminController extends Controller
     public function shops(Request $request): View
     {
         $search = trim((string)$request->query('search', ''));
-        $filter = in_array($request->query('filter'), ['requests', 'verified', 'closed'], true) ? $request->query('filter') : null;
+        $filter = in_array($request->query('filter'), ['requests', 'verified', 'closed', 'sends'], true) ? $request->query('filter') : null;
         $venueId = (string)$request->query('venue', '');
-        $shops = MarketShop::with(['owner', 'venue'])->withCount(['items' => fn($q) => $q->whereIn('status', MarketItem::PUBLIC)])
+        $shops = MarketShop::with(['owner', 'venue', 'sends'])->withCount(['items' => fn($q) => $q->whereIn('status', MarketItem::PUBLIC)])
             ->when($search !== '', fn($q) => $q->where('name', 'like', '%' . $search . '%'))
             ->when($filter === 'requests', fn($q) => $q->whereNotNull('verification_requested_at')->whereNull('verified_at'))
             ->when($filter === 'verified', fn($q) => $q->whereNotNull('verified_at'))
+            ->when($filter === 'sends', fn($q) => $q->where('sends_far', true)->has('sends'))
             ->when($filter === 'closed', fn($q) => $q->where('status', MarketShop::CLOSED))
             ->when($venueId !== '', fn($q) => $q->where('venue_id', $venueId))
             ->orderByRaw('verification_requested_at IS NULL')->latest()
@@ -123,7 +124,7 @@ class MarketAdminController extends Controller
     public function orders(Request $request): View
     {
         $days = in_array((int)$request->query('days'), [7, 30, 90], true) ? (int)$request->query('days') : 30;
-        $status = in_array($request->query('status'), ['open', 'completed', 'declined', 'expired', 'cancelled'], true) ? $request->query('status') : '';
+        $status = in_array($request->query('status'), ['open', 'completed', 'declined', 'expired', 'cancelled', 'far', 'missing'], true) ? $request->query('status') : '';
         $since = now()->subDays($days);
         $period = MarketOrder::where('created_at', '>=', $since);
         $requests = (clone $period)->count();
@@ -140,6 +141,10 @@ class MarketAdminController extends Controller
         $query = MarketOrder::with(['shop', 'buyer', 'seller', 'lines', 'review'])->where('created_at', '>=', $since);
         if ($status === 'open') {
             $query->whereIn('status', MarketOrder::OPEN);
+        } elseif ($status === 'far') {
+            $query->where('fulfilment', MarketOrder::SEND);
+        } elseif ($status === 'missing') {
+            $query->whereNotNull('missing_at')->whereIn('status', MarketOrder::OPEN);
         } elseif ($status !== '') {
             $query->where('status', $status);
         }
@@ -279,8 +284,13 @@ class MarketAdminController extends Controller
             'zama_answer_hours' => 'required|integer|min:1|max:48',
             'zama_keep_hours' => 'required|integer|min:1|max:72',
             'zama_quote_hours' => 'required|integer|min:1|max:168',
+            'far_enabled' => 'nullable|boolean',
+            'far_who' => ['required', Rule::in(['verified', 'everyone'])],
+            'far_max_total' => 'required|numeric|min:0|max:100000000',
+            'far_max_days' => 'required|integer|min:1|max:30',
+            'far_close_days' => 'required|integer|min:0|max:60',
         ]);
-        foreach (['enabled', 'digital_allowed', 'digital_warning', 'zama_enabled'] as $switch) {
+        foreach (['enabled', 'digital_allowed', 'digital_warning', 'zama_enabled', 'far_enabled'] as $switch) {
             $data[$switch] = $request->boolean($switch) ? 1 : 0;
         }
         foreach ($data as $key => $value) {

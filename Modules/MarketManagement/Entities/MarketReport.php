@@ -13,6 +13,8 @@ class MarketReport extends Model
     use HasUuid;
 
     public const REASONS = ['scam', 'fake', 'banned', 'stolen', 'other'];
+    /** Made by an order from another city that did not arrive; not a choice in the report form. */
+    public const NOT_ARRIVED = 'not_arrived';
     public const OPEN = 'open';
     /** Admin decisions. */
     public const DECISIONS = ['kept', 'hidden', 'removed', 'closed'];

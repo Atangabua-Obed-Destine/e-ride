@@ -74,6 +74,7 @@
             @endif
         </div>
 
+        @if($far = \Modules\MarketManagement\Lib\OtherCities::line($shop, $t, $item))<div class="muted">&#128230; {{ $far }}</div>@endif
         @if($ownShop)
             <p class="notice">{{ $t['own_shop'] }}</p>
         @elseif($canOrder)

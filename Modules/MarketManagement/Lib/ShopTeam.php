@@ -48,6 +48,7 @@ class ShopTeam
         'orders/{id}/decline' => 'orders',
         'orders/{id}/cancel' => 'orders',
         'orders/{id}/ready' => 'orders',
+        'orders/{id}/sent' => 'orders',
         'orders/{id}/trip' => 'orders',
         'orders/{id}/complete' => 'orders',
         'orders/{id}/payment-arranged' => 'orders',

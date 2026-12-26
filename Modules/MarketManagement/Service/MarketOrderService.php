@@ -10,12 +10,15 @@ use Modules\MarketManagement\Entities\MarketItem;
 use Modules\MarketManagement\Entities\MarketMessage;
 use Modules\MarketManagement\Entities\MarketOrder;
 use Modules\MarketManagement\Entities\MarketOrderLine;
+use Modules\MarketManagement\Entities\MarketReport;
 use Modules\MarketManagement\Entities\MarketReview;
 use Modules\MarketManagement\Entities\MarketShop;
 use Modules\MarketManagement\Lib\MarketPush;
 use Modules\MarketManagement\Lib\MarketSettings;
+use Modules\MarketManagement\Lib\OtherCities;
 use Modules\TripManagement\Entities\TripRequest;
 use Modules\UserManagement\Entities\User;
+use Modules\ZoneManagement\Lib\Cities;
 
 /**
  * Market orders, like the partner portal but without money: the buyer sends a cart to a
@@ -86,21 +89,43 @@ class MarketOrderService
         if ($this->shops->blocked($buyer->id, $shop->id)) {
             $this->fail('shop', translate('You blocked this shop.'));
         }
-        $open = MarketOrder::where('buyer_id', $buyer->id)->whereIn('status', MarketOrder::OPEN)->count();
+        // A parcel that never came is the shop's to settle: it does not stop the buyer from ordering.
+        $open = MarketOrder::where('buyer_id', $buyer->id)->whereIn('status', MarketOrder::OPEN)->whereNull('missing_at')->count();
         if ($open >= $settings['open_orders_per_buyer']) {
             $this->fail('orders', translate(key: 'You already have {count} orders in progress. Finish or cancel one first.', replace: ['count' => $open]));
         }
         $fulfilment = (string)($input['fulfilment'] ?? '');
-        if (!in_array($fulfilment, $shop->fulfilmentList(), true)) {
+        // For another city: only when this shop sends there, at the price and days it gives now.
+        $sendTo = $sending = null;
+        if ($fulfilment === MarketOrder::SEND) {
+            // No city said: where the buyer is. One that is not in the list is refused, never replaced.
+            $sendTo = Cities::get($input['city'] ?? $buyer->city_id);
+            $sending = OtherCities::to($shop, $sendTo);
+            if (!$sendTo) {
+                $this->fail('city', translate('Choose the city to send to.'));
+            }
+            if (!$sending) {
+                $this->fail('fulfilment', OtherCities::sameCity($shop, $sendTo)
+                    ? translate(key: 'This shop is in {city} too. Choose pickup or delivery.', replace: ['city' => Cities::label($sendTo)])
+                    : translate(key: 'This shop does not send to {city}.', replace: ['city' => Cities::label($sendTo)]));
+            }
+            if ($sending->way === 'own' && trim((string)($input['drop_address'] ?? '')) === '') {
+                $this->fail('drop', translate(key: 'Say where in {city} they bring it.', replace: ['city' => Cities::label($sendTo)]));
+            }
+        } elseif (!in_array($fulfilment, $shop->fulfilmentList(), true)) {
             $this->fail('fulfilment', translate('Choose how you get the items.'));
         }
         $pay = (string)($input['pay_method'] ?? '');
-        if (!in_array($pay, $shop->payMethodList(), true)) {
+        if (!in_array($pay, $sending ? OtherCities::payMethods($shop, $settings) : $shop->payMethodList(), true)) {
             $this->fail('pay_method', translate('Choose how you will pay the seller.'));
         }
         $needsPoint = in_array($fulfilment, ['eride', 'seller'], true);
         if ($needsPoint && (!isset($input['drop_lat'], $input['drop_lng']) || !is_numeric($input['drop_lat']) || !is_numeric($input['drop_lng']))) {
             $this->fail('drop', translate('Choose where to deliver.'));
+        }
+        // The seller's own delivery stays in the shop's city: another city is sending, with its own price.
+        if ($fulfilment === 'seller' && ($there = Cities::at($input['drop_lat'], $input['drop_lng'])) && !OtherCities::sameCity($shop, $there)) {
+            $this->fail('fulfilment', translate(key: 'This shop delivers by itself in {city} only.', replace: ['city' => Cities::label(Cities::get($shop->city_id))]));
         }
         // An E-Ride rider brings it: only where a rider can. Said now, not after the seller has prepared it.
         if ($fulfilment === 'eride' && \Modules\ZoneManagement\Lib\Cities::all()) {
@@ -134,6 +159,9 @@ class MarketOrderService
                 $this->fail('lines', translate(key: '"{title}" can no longer be ordered. Remove it from your cart.',
                     replace: ['title' => $item?->title ?? translate('An item')]));
             }
+            if ($sending && !$item->far) {
+                $this->fail('lines', translate(key: '"{title}" cannot be sent to another city. Remove it from your cart, or collect it.', replace: ['title' => $item->title]));
+            }
             [$colour, $size] = $this->checkOptions($item, $line['colour'], $line['size']);
             $left = $item->stockFor($colour, $size);
             if ($line['qty'] > $left) {
@@ -152,22 +180,28 @@ class MarketOrderService
             $this->fail('lines', translate(key: 'This shop takes orders from {amount}.', replace: ['amount' => getCurrencyFormat($shop->min_order)]));
         }
 
+        // Paid before it is sent, to a shop the buyer has never seen: up to the amount E-Ride allows.
+        if ($sending && $pay === 'before' && $settings['far_max_total'] > 0 && $total > $settings['far_max_total']) {
+            $this->fail('pay_method', translate(key: 'Orders from another city paid before sending go up to {amount}. Order less, or pay when you have the parcel.',
+                replace: ['amount' => getCurrencyFormat($settings['far_max_total'])]));
+        }
+
         $firstItem = $items->get($wanted[0]['item']);
         $conversation = $this->chats->start($buyer, $firstItem);
 
-        $order = DB::transaction(function () use ($buyer, $shop, $rows, $total, $fulfilment, $pay, $input, $needsPoint, $settings, $conversation) {
+        $order = DB::transaction(function () use ($buyer, $shop, $rows, $total, $fulfilment, $pay, $input, $needsPoint, $settings, $conversation, $sending, $sendTo) {
             $order = MarketOrder::create([
                 'code' => $this->newCode(),
                 'shop_id' => $shop->id, 'buyer_id' => $buyer->id, 'seller_id' => $shop->user_id, 'conversation_id' => $conversation->id,
                 'status' => MarketOrder::REQUESTED, 'fulfilment' => $fulfilment, 'pay_method' => $pay,
                 'drop_lat' => $needsPoint ? (float)$input['drop_lat'] : null,
                 'drop_lng' => $needsPoint ? (float)$input['drop_lng'] : null,
-                'drop_address' => $needsPoint ? mb_substr((string)($input['drop_address'] ?? ''), 0, 191) : null,
+                'drop_address' => $needsPoint || $sending ? (mb_substr(trim((string)($input['drop_address'] ?? '')), 0, 191) ?: null) : null,
                 'note' => isset($input['note']) && trim((string)$input['note']) !== '' ? mb_substr(trim((string)$input['note']), 0, 500) : null,
                 'requested_total' => round($total, 2),
                 // Outside opening hours the answer time starts when the shop opens.
                 'respond_by' => $shop->nextOpening(now())->copy()->addMinutes($settings['answer_minutes']),
-            ]);
+            ] + ($sending ? $this->sendingFields($sending, $sendTo) : []));
             foreach ($rows as $row) {
                 $order->lines()->create($row);
             }
@@ -176,9 +210,11 @@ class MarketOrderService
 
         $this->chatNote($order, $buyer, 'placed');
         $count = array_sum(array_column($rows, 'qty'));
-        MarketPush::send($shop->owner, 'market_order_new', 'New order {code}', '{buyer} sent an order of {total}. Answer within {time}.', [
-            'code' => $order->code, 'buyer' => $this->firstName($buyer), 'count' => $count, 'total' => getCurrencyFormat($total),
+        MarketPush::send($shop->owner, 'market_order_new', 'New order {code}', $sending
+            ? '{buyer} in {city} sent an order of {total}, to send there. Answer within {time}.' : '{buyer} sent an order of {total}. Answer within {time}.', [
+            'code' => $order->code, 'buyer' => $this->firstName($buyer), 'count' => $count, 'total' => getCurrencyFormat($order->payable()),
             'time' => $this->duration($order->respond_by),
+            'city' => Cities::label($sendTo, $shop->owner?->current_language_key),
         ], ['order_id' => $order->id]);
         return $order->fresh(['lines', 'shop']);
     }
@@ -228,7 +264,7 @@ class MarketOrderService
         ]);
         $this->chatNote($order, $seller, 'changes');
         MarketPush::send($order->buyer, 'market_order_changes', '{shop} answered your order', 'Some items changed. New total {total}. Agree within {time}.', [
-            'shop' => $order->shop->name, 'total' => getCurrencyFormat($order->confirmed_total), 'time' => $this->duration($order->agree_by),
+            'shop' => $order->shop->name, 'total' => getCurrencyFormat($order->payable()), 'time' => $this->duration($order->agree_by),
         ], ['order_id' => $order->id]);
         return $order->fresh(['lines', 'shop']);
     }
@@ -283,6 +319,10 @@ class MarketOrderService
             $this->fail('order', translate('This order can no longer be cancelled.'));
         }
         $wasHeld = in_array($order->status, MarketOrder::HELD, true);
+        // A parcel on its way to another city is not called back: the buyer says it came, or that it did not.
+        if ($role === 'buyer' && $order->isSent() && $order->status === MarketOrder::ON_THE_WAY) {
+            $this->fail('order', translate('It is already on its way. Say when you have it, or that it did not arrive.'));
+        }
         if (in_array($order->status, MarketOrder::HELD, true) && trim((string)$reason) === '') {
             $this->fail('reason', translate('Say why you cancel: the other side sees it.'));
         }
@@ -321,7 +361,10 @@ class MarketOrderService
         }
         $settings = MarketSettings::all();
         $order = DB::transaction(function () use ($auction, $winner, $price, $item, $shop, $conversation, $settings) {
-            $order = MarketOrder::create([
+            // A winner in another city: sent there when the shop does, else they agree in the chat.
+            $home = Cities::get($winner->city_id);
+            $sending = $item->far ? OtherCities::to($shop, $home) : null;
+            $order = MarketOrder::create(($sending ? ['fulfilment' => MarketOrder::SEND, 'pay_method' => OtherCities::payMethods($shop, $settings)[0]] + $this->sendingFields($sending, $home) : []) + [
                 'code' => $this->newCode(),
                 'shop_id' => $shop->id, 'buyer_id' => $winner->id, 'seller_id' => $shop->user_id, 'conversation_id' => $conversation?->id,
                 'auction_id' => $auction->id, 'status' => MarketOrder::CONFIRMED,
@@ -374,6 +417,9 @@ class MarketOrderService
         if ($order->status !== MarketOrder::CONFIRMED) {
             $this->fail('order', translate('Only a confirmed order can be marked ready.'));
         }
+        if ($order->isSent()) {
+            return $this->sent($seller, $order, null, null);
+        }
         $order->update(['status' => MarketOrder::READY, 'ready_at' => now()]);
         $this->chatNote($order, $seller, 'ready');
         MarketPush::send($order->buyer, 'market_order_ready', 'Your order {code} is ready',
@@ -382,12 +428,124 @@ class MarketOrderService
         return $order->fresh(['lines', 'shop']);
     }
 
+    // ------------------------------------------------------------------ to another city
+
+    /** The city, how, the price and the days, as the shop gives them now: later changes do not touch this order. */
+    private function sendingFields(\Modules\MarketManagement\Entities\MarketShopSend $s, array $city): array
+    {
+        return ['send_city_id' => $city['id'], 'send_way' => $s->way, 'send_agency' => $s->agency, 'send_fee' => $s->price, 'send_collect' => $s->collect, 'send_days' => $s->days];
+    }
+
+    /** The shop gave the parcel to the agency (or left with it): which one, and the number on the receipt. */
+    public function sent(User $seller, MarketOrder $order, ?string $agency, ?string $ref): MarketOrder
+    {
+        $this->asSeller($seller, $order);
+        if (!$order->isSent() || !in_array($order->status, [MarketOrder::CONFIRMED, MarketOrder::READY], true)) {
+            $this->fail('order', translate('This order is not waiting to be sent.'));
+        }
+        $agency = trim((string)$agency) !== '' ? mb_substr(trim((string)$agency), 0, 80) : $order->send_agency;
+        $ref = trim((string)$ref) !== '' ? mb_substr(trim((string)$ref), 0, 60) : null;
+        $order->update(['status' => MarketOrder::ON_THE_WAY, 'ready_at' => $order->ready_at ?? now(), 'sent_at' => now(), 'send_agency' => $agency,
+            'parcel_ref' => $ref, 'arrive_by' => now()->addDays((int)$order->send_days)->endOfDay()]);
+        $this->chatNote($order, $seller, 'sent');
+        MarketPush::send($order->buyer, 'market_order_on_the_way', 'Your order {code} was sent', $agency && $order->send_way !== 'own'
+            ? '{shop} sent it with {agency}. It should arrive by {date}. Tell us when you have it.' : '{shop} sent it. It should arrive by {date}. Tell us when you have it.',
+            ['code' => $order->code, 'shop' => $order->shop->name, 'agency' => (string)$agency, 'date' => $order->arrive_by->format('d/m')], ['order_id' => $order->id]);
+        return $order->fresh(['lines', 'shop']);
+    }
+
+    /** The buyer has the parcel: the order is complete (no code to give somebody in another city). */
+    public function received(User $buyer, MarketOrder $order): MarketOrder
+    {
+        $this->asBuyer($buyer, $order);
+        if (!$order->isSent() || $order->status !== MarketOrder::ON_THE_WAY) {
+            $this->fail('order', translate('This order is not on its way.'));
+        }
+        $this->finishSent($order);
+        $this->chatNote($order, $buyer, 'received');
+        // It came after all: the report closes by itself.
+        if ($order->missing_at) {
+            MarketReport::where(['shop_id' => $order->shop_id, 'reporter_id' => $buyer->id, 'reason' => MarketReport::NOT_ARRIVED, 'status' => MarketReport::OPEN])
+                ->where('note', 'like', $order->code . '%')->update(['status' => 'kept', 'decided_at' => now()]);
+        }
+        MarketPush::send($order->shop->owner, 'market_order_completed', 'Order {code} arrived', '{buyer} has the parcel. The order is complete.',
+            ['code' => $order->code, 'buyer' => $this->firstName($buyer)], ['order_id' => $order->id]);
+        return $order->fresh(['lines', 'shop']);
+    }
+
+    /** The buyer says it did not arrive (or was never sent): the shop answers, and E-Ride looks at the shop. */
+    public function missing(User $buyer, MarketOrder $order, ?string $note): MarketOrder
+    {
+        $this->asBuyer($buyer, $order);
+        if ($order->missing_at) {
+            return $order->fresh(['lines', 'shop']);
+        }
+        if (!$order->canSayMissing()) {
+            $this->fail('order', $order->isSent() && $order->arrive_by
+                ? translate(key: 'It should arrive by {date}. Wait until then, or write to the shop.', replace: ['date' => $order->arrive_by->format('d/m')])
+                : translate('Write to the shop first: it still has time to send it.'));
+        }
+        $note = trim((string)$note) !== '' ? mb_substr(trim((string)$note), 0, 300) : null;
+        $order->update(['missing_at' => now(), 'missing_note' => $note]);
+        $this->chatNote($order, $buyer, 'missing');
+        // One report per order (a buyer may have two late parcels from one shop).
+        $report = MarketReport::create(['reporter_id' => $buyer->id, 'shop_id' => $order->shop_id, 'item_id' => null, 'status' => MarketReport::OPEN, 'reason' => MarketReport::NOT_ARRIVED,
+            'note' => trim($order->code . '. ' . ($order->pay_method === 'before' ? 'Paid before sending. ' : '') . $note)]);
+        try {
+            \Modules\AdminModule\Entities\AdminNotification::create(['model' => 'market_report', 'model_id' => $report->id, 'message' => 'Market order from another city did not arrive']);
+        } catch (\Throwable) {
+        }
+        MarketPush::send($order->shop->owner, 'market_order_missing', 'Order {code} did not arrive', '{buyer} does not have it. Find the parcel or give the money back, and answer in the chat. E-Ride is checking.',
+            ['code' => $order->code, 'buyer' => $this->firstName($buyer)], ['order_id' => $order->id]);
+        return $order->fresh(['lines', 'shop']);
+    }
+
+    private function finishSent(MarketOrder $order): void
+    {
+        DB::transaction(function () use ($order) {
+            $order->update(['status' => MarketOrder::COMPLETED, 'completed_at' => now(), 'closed_at' => now(), 'stock_held' => false]);
+            MarketShop::whereKey($order->shop_id)->increment('orders_completed');
+        });
+    }
+
+    /** Parcels between cities: ask the buyer on the day it should be there, and close what nobody complained about. */
+    private function tickSent(array $settings): array
+    {
+        $done = ['arrival_asked' => 0, 'arrival_closed' => 0];
+        $due = fn() => MarketOrder::with(['shop.owner', 'buyer'])->where('fulfilment', MarketOrder::SEND)->where('status', MarketOrder::ON_THE_WAY)->whereNull('missing_at');
+        // In the day, not at midnight when the promised day ends.
+        if ((int)now()->format('H') >= 8) {
+            $due()->whereNull('arrival_asked_at')->where('arrive_by', '<', now())->limit(200)->get()->each(function (MarketOrder $order) use (&$done) {
+                if (MarketOrder::whereKey($order->id)->whereNull('arrival_asked_at')->update(['arrival_asked_at' => now()])) {
+                    $done['arrival_asked']++;
+                    MarketPush::send($order->buyer, 'market_order_arrived', 'Did your order {code} arrive?', 'It should be there by now, from {shop}. Say you have it, or that it did not arrive.',
+                        ['code' => $order->code, 'shop' => $order->shop->name], ['order_id' => $order->id]);
+                }
+            });
+        }
+        if ($settings['far_close_days'] > 0) {
+            $due()->whereNotNull('arrival_asked_at')->where('arrive_by', '<', now()->subDays($settings['far_close_days']))->limit(200)->get()->each(function (MarketOrder $order) use (&$done) {
+                if (!MarketOrder::whereKey($order->id)->where('status', MarketOrder::ON_THE_WAY)->whereNull('missing_at')->exists()) {
+                    return;
+                }
+                $this->finishSent($order);
+                $done['arrival_closed']++;
+                MarketPush::send($order->buyer, 'market_order_completed', 'Order {code} closed', 'You did not say it was missing, so it is marked as received. Tell E-Ride support if that is wrong.',
+                    ['code' => $order->code], ['order_id' => $order->id]);
+            });
+        }
+        return $done;
+    }
+
     /** The seller booked the E-Ride parcel for this order. */
     public function attachTrip(User $seller, MarketOrder $order, string $tripId): MarketOrder
     {
         $this->asSeller($seller, $order);
         if (!in_array($order->status, [MarketOrder::CONFIRMED, MarketOrder::READY], true)) {
             $this->fail('order', translate('This order is not waiting for delivery.'));
+        }
+        if ($order->isSent()) {
+            $this->fail('order', translate('This order goes to another city: send it with an agency and mark it sent.'));
         }
         $trip = TripRequest::find($tripId);
         if (!$trip || $trip->customer_id !== $seller->id || $trip->type !== PARCEL || $trip->created_at->lt(now()->subDay())) {
@@ -411,6 +569,9 @@ class MarketOrderService
         $this->asSeller($seller, $order);
         if (!in_array($order->status, MarketOrder::HELD, true)) {
             $this->fail('order', translate('This order is not waiting to be completed.'));
+        }
+        if ($order->isSent()) {
+            $this->fail('order', translate('The buyer says when the parcel arrives. You do not need a code.'));
         }
         if (!hash_equals((string)$order->receive_code, trim($code))) {
             $this->fail('code', translate('That code is not right. Ask the buyer for the 4 digits on their order.'));
@@ -487,7 +648,7 @@ class MarketOrderService
                 MarketPush::send($order->shop->owner, 'market_order_cancelled', 'Order {code} closed', 'The buyer did not agree to the changes in time.',
                     ['code' => $order->code], ['order_id' => $order->id]);
             });
-        return $done;
+        return $done + $this->tickSent($settings);
     }
 
     // ------------------------------------------------------------------ lists
@@ -552,13 +713,17 @@ class MarketOrderService
         $order->refresh();
         if ($by === 'seller') {
             $this->chatNote($order, $order->seller, 'confirmed');
-            MarketPush::send($order->buyer, 'market_order_confirmed', '{shop} confirmed your order', 'Order {code}: {total}. Pay the seller when you have the items, then give your code.', [
-                'shop' => $order->shop->name, 'code' => $order->code, 'total' => getCurrencyFormat($order->confirmed_total),
+            MarketPush::send($order->buyer, 'market_order_confirmed', '{shop} confirmed your order', match (true) {
+                !$order->isSent() => 'Order {code}: {total}. Pay the seller when you have the items, then give your code.',
+                $order->pay_method === 'before' => 'Order {code}: {total}. Agree the payment in the chat, then they send it.',
+                default => 'Order {code}: {total}. They send it, you pay when you have the parcel.',
+            }, [
+                'shop' => $order->shop->name, 'code' => $order->code, 'total' => getCurrencyFormat($order->payable()),
             ], ['order_id' => $order->id]);
         } else {
             $this->chatNote($order, $order->buyer, 'agreed');
             MarketPush::send($order->shop->owner, 'market_order_agreed', '{buyer} agreed to your changes', 'Order {code} is confirmed: {total}. Prepare it.', [
-                'buyer' => $this->firstName($order->buyer), 'code' => $order->code, 'total' => getCurrencyFormat($order->confirmed_total),
+                'buyer' => $this->firstName($order->buyer), 'code' => $order->code, 'total' => getCurrencyFormat($order->payable()),
             ], ['order_id' => $order->id]);
         }
         return $order->fresh(['lines', 'shop']);
@@ -674,6 +839,11 @@ class MarketOrderService
                 'declined' => translate(key: 'Order {code} declined', replace: ['code' => $order->code]),
                 'cancelled' => translate(key: 'Order {code} cancelled', replace: ['code' => $order->code]),
                 'ready' => translate(key: 'Order {code} is ready', replace: ['code' => $order->code]),
+                'sent' => $order->parcel_ref || $order->send_agency
+                    ? translate(key: 'Order {code} sent: {how}', replace: ['code' => $order->code, 'how' => implode(', ', array_filter([$order->send_agency, $order->parcel_ref ? translate(key: 'parcel {ref}', replace: ['ref' => $order->parcel_ref]) : null]))])
+                    : translate(key: 'Order {code} is on its way', replace: ['code' => $order->code]),
+                'received' => translate(key: 'Order {code} received', replace: ['code' => $order->code]),
+                'missing' => translate(key: 'Order {code} did not arrive', replace: ['code' => $order->code]) . ($order->missing_note ? ': ' . $order->missing_note : ''),
                 'completed' => translate(key: 'Order {code} completed', replace: ['code' => $order->code]),
                 'auction_won' => translate(key: 'Auction won: order {code}', replace: ['code' => $order->code]),
                 default => $order->code,

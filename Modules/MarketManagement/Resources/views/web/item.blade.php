@@ -60,6 +60,7 @@
         @if($item->seller_delivers)<span class="chip">{{ $t['seller_delivers'] }}</span>@endif
     </div>
     @endif
+    @if($far = \Modules\MarketManagement\Lib\OtherCities::line($shop, $t, $item))<div class="muted">&#128230; {{ $far }}</div>@endif
     @if($item->description)<div style="font-size:14px;white-space:pre-line">{{ $item->description }}</div>@endif
     <div class="muted">{{ $shop->name }}@if($shop->isVerified()) · <span class="badge">&#10003; {{ $t['verified'] }}</span>@endif</div>
 </div>

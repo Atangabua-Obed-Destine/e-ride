@@ -266,11 +266,16 @@ class ActivityController extends Controller
         $booking = $M . 'MarketBooking';
 
         // ---- as the buyer
-        $order::with('shop:id,name')->where('buyer_id', $userId)->whereIn('status', ['requested', 'changes', 'confirmed', 'ready', 'on_the_way'])
+        $order::with('shop:id,name,city_id')->where('buyer_id', $userId)->whereIn('status', ['requested', 'changes', 'confirmed', 'ready', 'on_the_way'])
             ->latest('updated_at')->limit(8)->get()
             ->each(function ($o) use (&$out) {
-                $p = ['shop' => $o->shop?->name ?? '', 'status' => $o->status, 'total' => (float)($o->confirmed_total ?? $o->requested_total)];
-                if ($o->status === 'requested') {
+                $p = ['shop' => $o->shop?->name ?? '', 'status' => $o->status, 'total' => $o->payable()];
+                if ($o->isSent() && $o->status === 'on_the_way') {
+                    // From another city: on its way until the day it should be here, then "did it arrive?".
+                    $p['city'] = \Modules\ZoneManagement\Lib\Cities::label(\Modules\ZoneManagement\Lib\Cities::get($o->shop?->city_id));
+                    $late = !$o->missing_at && $o->arrive_by?->isPast();
+                    $out[] = $this->item($late ? 'market_order_arrived' : 'market_order', $o->id, $late ? 'now' : 'progress', $late ? null : $o->arrive_by, $o->sent_at ?? $o->updated_at, $p);
+                } elseif ($o->status === 'requested') {
                     $out[] = $this->item('market_order_waiting', $o->id, 'progress', $o->respond_by, $o->created_at, $p);
                 } elseif ($o->status === 'changes') {
                     $out[] = $this->item('market_order_changes', $o->id, 'now', $o->agree_by, $o->updated_at, $p);
@@ -291,7 +296,11 @@ class ActivityController extends Controller
         $order::with('buyer:id,first_name')->where('seller_id', $userId)->whereIn('status', ['requested', 'confirmed', 'ready', 'on_the_way'])
             ->latest('updated_at')->limit(8)->get()
             ->each(function ($o) use (&$out) {
-                $p = ['buyer' => $o->buyer?->first_name ?? '', 'total' => (float)($o->confirmed_total ?? $o->requested_total), 'status' => $o->status];
+                $p = ['buyer' => $o->buyer?->first_name ?? '', 'total' => $o->payable(), 'status' => $o->status];
+                if ($o->missing_at) {
+                    $out[] = $this->item('market_sell_missing', $o->id, 'now', null, $o->missing_at, $p);
+                    return;
+                }
                 $out[] = match ($o->status) {
                     'requested' => $this->item('market_sell_new', $o->id, 'now', $o->respond_by, $o->created_at, $p),
                     // An auction sold: wait for the payment; past the time, report a no-show.

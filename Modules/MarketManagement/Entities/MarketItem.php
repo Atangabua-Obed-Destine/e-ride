@@ -32,7 +32,7 @@ class MarketItem extends Model
         'pickup', 'eride_delivery', 'seller_delivers', 'status', 'blocked_word', 'status_note', 'report_count', 'visits', 'chats',
         'options', 'stock', 'wholesale_price', 'wholesale_min', 'orders', 'sale_type', 'used_grade',
         'price_type', 'duration_minutes', 'service_where', 'extras', 'service_kind',
-        'zama_open', 'zama_price', 'zama_only', 'zama_of',
+        'zama_open', 'zama_price', 'zama_only', 'zama_of', 'far',
     ];
 
     /** A copy follows its owner's item: these change on the copy when they change on the item. */
@@ -72,7 +72,11 @@ class MarketItem extends Model
         'zama_open' => 'boolean',
         'zama_price' => 'float',
         'zama_only' => 'boolean',
+        // Can travel to a buyer in another city (when the shop sends).
+        'far' => 'boolean',
     ];
+
+    protected $attributes = ['far' => true];
 
     protected static function booted(): void
     {

@@ -11,6 +11,8 @@ use Modules\MarketManagement\Entities\MarketItem;
 use Modules\MarketManagement\Entities\MarketOrder;
 use Modules\MarketManagement\Entities\MarketShop;
 use Modules\MarketManagement\Lib\MarketSite;
+use Modules\MarketManagement\Lib\OtherCities;
+use Modules\ZoneManagement\Lib\Cities;
 use Modules\MarketManagement\Service\MarketOrderService;
 use Modules\TripManagement\Lib\PaymentWays;
 
@@ -98,6 +100,10 @@ class SiteOrderController extends SiteBase
         return $this->page($request, 'checkout', $priced + [
             'fulfilments' => $shop->fulfilmentList(),
             'payMethods' => $this->payMethods($shop),
+            'sendCities' => $cities = $this->sendCities($shop, $priced, $this->words($request)),
+            'sendPay' => $cities ? OtherCities::payMethods($shop) : [],
+            'shopCity' => Cities::label(Cities::get($shop->city_id), $this->words($request)['lang']),
+            'myCity' => Cities::get($this->user()?->city_id)['id'] ?? null,
             'ownShop' => $this->user()?->id === $shop->user_id,
             'noindex' => true,
         ]);
@@ -117,6 +123,11 @@ class SiteOrderController extends SiteBase
             'pay_method' => (string)$request->input('pay_method'),
             'note' => mb_substr((string)$request->input('note', ''), 0, 500),
         ];
+        $far = $input['fulfilment'] === MarketOrder::SEND;
+        if ($far) {
+            $input = ['pay_method' => (string)$request->input('send_pay'), 'city' => (int)$request->input('city'),
+                'drop_address' => mb_substr(trim((string)$request->input('send_address', '')), 0, 191)] + $input;
+        }
         if (in_array($input['fulfilment'], ['eride', 'seller'], true)) {
             $lat = $request->input('drop_lat');
             $lng = $request->input('drop_lng');
@@ -125,7 +136,7 @@ class SiteOrderController extends SiteBase
             }
             $input += ['drop_lat' => (float)$lat, 'drop_lng' => (float)$lng, 'drop_address' => mb_substr(trim((string)$request->input('drop_address', '')), 0, 191)];
         }
-        if (!in_array($input['pay_method'], $this->payMethods($shop), true)) {
+        if (!$far && !in_array($input['pay_method'], $this->payMethods($shop), true)) {
             return $this->to('checkout')->withInput()->withErrors(['pay_method' => $t['how_pay']]);
         }
         try {
@@ -170,6 +181,35 @@ class SiteOrderController extends SiteBase
     {
         $reason = mb_substr(trim((string)$request->input('reason', '')), 0, 300);
         return $this->act($request, $code, fn(MarketOrder $o) => $this->orders->cancel($this->user(), $o, $reason !== '' ? $reason : null));
+    }
+
+    /** The parcel from another city: here, or never came. */
+    public function received(Request $request, string $code): RedirectResponse
+    {
+        return $this->act($request, $code, fn(MarketOrder $o) => $this->orders->received($this->user(), $o));
+    }
+
+    public function notArrived(Request $request, string $code): RedirectResponse
+    {
+        return $this->act($request, $code, fn(MarketOrder $o) => $this->orders->missing($this->user(), $o, (string)$request->input('note', '')));
+    }
+
+    /** The cities this cart can be sent to, with "2,000 FCFA, about 2 days"; none when an item cannot travel. */
+    protected function sendCities(MarketShop $shop, array $priced, array $t): array
+    {
+        if (!OtherCities::active($shop) || collect($priced['lines'])->contains(fn($l) => $l['model'] && !$l['model']->far)) {
+            return [];
+        }
+        $out = [];
+        foreach (Cities::all() as $city) {
+            if ($s = OtherCities::to($shop, $city)) {
+                $price = $s->price > 0 ? getCurrencyFormat($s->price) : $t['send_free'];
+                $out[] = ['id' => $city['id'], 'name' => Cities::label($city, $t['lang']), 'price' => $s->price, 'collect' => $s->collect,
+                    'line' => $price . ($s->collect && $s->price > 0 ? ' (' . $t['at_agency'] . ')' : '') . ', ' . ($s->days === 1 ? $t['one_day'] : str_replace(':n', (string)$s->days, $t['n_days']))];
+            }
+        }
+        usort($out, fn($a, $b) => strcmp(Cities::plain($a['name']), Cities::plain($b['name'])));
+        return $out;
     }
 
     protected function act(Request $request, string $code, callable $do): RedirectResponse

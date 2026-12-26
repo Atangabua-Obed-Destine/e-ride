@@ -7,7 +7,15 @@
     $tz = date_default_timezone_get();
     $s = $order->status;
     $answered = $order->answered_at !== null || in_array($s, ['changes', 'confirmed', 'ready', 'on_the_way', 'completed'], true);
-    $total = $order->confirmed_total ?? $order->requested_total;
+    $total = $order->payable();
+    $far = $order->isSent();
+    $farCity = $far ? \Modules\ZoneManagement\Lib\Cities::label(\Modules\ZoneManagement\Lib\Cities::get($order->send_city_id), $t['lang']) : null;
+    $title = $far && $s === 'on_the_way' ? str_replace(':city', $farCity, $t['st_sent']) : ($t['st_' . $s] ?? $s);
+    $text = match (true) {
+        $far && $s === 'on_the_way' => str_replace(':date', $order->arrive_by?->timezone($tz)->format('d/m') ?? '', $t['st_sent_body']),
+        $far && $s === 'confirmed' => $t[$order->pay_method === 'before' ? 'st_send_confirmed_before' : 'st_send_confirmed_after'],
+        default => $t['st_' . $s . '_body'] ?? '',
+    };
 @endphp
 <p style="margin:0 0 12px"><a href="{{ $link('orders') }}" class="muted">&lsaquo; {{ $t['nav_orders'] }}</a></p>
 @if(session('site_sent'))
@@ -18,14 +26,31 @@
 <div class="od">
     <div class="box">
         <h1>{{ str_replace(':code', $order->code, $t['order']) }}</h1>
-        <h2 style="margin-bottom:4px">{{ str_replace(':shop', $shop->name, $t['st_' . $s] ?? $s) }}</h2>
-        <p style="margin-top:0">{{ str_replace(':shop', $shop->name, $t['st_' . $s . '_body'] ?? '') }}</p>
+        <h2 style="margin-bottom:4px">{{ str_replace(':shop', $shop->name, $title) }}</h2>
+        <p style="margin-top:0">{{ str_replace(':shop', $shop->name, $text) }}</p>
+        @if($far && $order->sent_at)
+            <p style="margin-top:0">@if($order->send_agency){{ str_replace(':agency', $order->send_agency, $t['sent_with']) }}<br>@endif
+            @if($order->parcel_ref)<b>{{ str_replace(':ref', $order->parcel_ref, $t['parcel_ref']) }}</b>@endif</p>
+        @endif
+        @if($order->missing_at && $order->isOpen())<div class="notice" role="status">{{ $t['missing_told'] }}</div>@endif
+        @if($far && $s === 'on_the_way')
+            <form method="post" action="{{ $link('orders/' . $order->code . '/received') }}" style="margin:10px 0">@csrf<button class="btn" type="submit">{{ $t['i_have_it'] }}</button></form>
+        @endif
+        @if($order->canSayMissing())
+            <details style="margin-bottom:10px"><summary style="cursor:pointer;color:#B91C1C">{{ $t['not_arrived'] }}</summary>
+                <form method="post" action="{{ $link('orders/' . $order->code . '/missing') }}" style="margin-top:8px">@csrf
+                    <label class="f" for="mnote">{{ $t['not_arrived_say'] }}</label>
+                    <textarea id="mnote" name="note" rows="2" maxlength="300"></textarea>
+                    <button class="btn light" type="submit" style="margin-top:8px;color:#B91C1C">{{ $t['not_arrived'] }}</button>
+                </form>
+            </details>
+        @endif
         @if($s === 'requested' && $order->respond_by)<p class="muted">{{ str_replace(':time', $order->respond_by->timezone($tz)->format('d/m H:i'), $t['answer_by']) }}</p>@endif
         @if($s === 'changes' && $order->agree_by)<p class="muted">{{ str_replace(':time', $order->agree_by->timezone($tz)->format('d/m H:i'), $t['agree_by']) }}</p>@endif
         @if($s === 'declined' && $order->decline_reason)<p class="muted">{{ $t['reason'] }}: {{ translate('market_decline_' . $order->decline_reason) }}@if($order->decline_note) · {{ $order->decline_note }}@endif</p>@endif
         @if($s === 'cancelled' && $order->cancel_reason)<p class="muted">{{ $t['reason'] }}: {{ $order->cancel_reason }}</p>@endif
 
-        @if(in_array($s, ['confirmed', 'ready', 'on_the_way'], true) && $order->receive_code)
+        @if(in_array($s, ['confirmed', 'ready', 'on_the_way'], true) && $order->receive_code && !$far)
             <div class="code">
                 <div class="muted">{{ $t['receive_code'] }}</div>
                 <div style="font-size:34px;font-weight:900;letter-spacing:6px">{{ $order->receive_code }}</div>
@@ -46,13 +71,16 @@
                     <div style="white-space:nowrap">{{ getCurrencyFormat($line->unit_price * ($answered && $line->qty_confirmed !== null ? $line->qty_confirmed : $line->qty)) }}</div>
                 </div>
             @endforeach
+            @if($far)
+                <div style="display:flex;justify-content:space-between;margin-top:10px"><span>{{ str_replace(':city', $farCity, $t['send_fee']) }}@if($order->send_collect) <span class="muted">({{ $t['at_agency'] }})</span>@endif</span><span>{{ $order->send_fee > 0 ? getCurrencyFormat($order->send_fee) : $t['send_free'] }}</span></div>
+            @endif
             <div style="display:flex;justify-content:space-between;font-size:18px;margin-top:10px"><span>{{ $s === 'changes' ? $t['new_total'] : $t['total'] }}</span><span class="price">{{ getCurrencyFormat($total) }}</span></div>
         </div>
     </div>
     <div class="box">
         <div class="chips" style="margin-bottom:10px">
             <span class="chip">{{ $t['ful_' . $order->fulfilment] ?? $order->fulfilment }}</span>
-            <span class="chip">{{ $t['pay_' . $order->pay_method] ?? $order->pay_method }}</span>
+            <span class="chip">{{ $t[($far ? 'pay_send_' : 'pay_') . $order->pay_method] ?? $order->pay_method }}</span>
         </div>
         @if($order->drop_address)<p class="muted" style="margin-top:0">{{ $t['where_deliver'] }}: {{ $order->drop_address }}</p>@endif
         @if($order->note)<p class="muted">{{ $t['note'] }}: {{ $order->note }}</p>@endif
@@ -64,7 +92,7 @@
         @if($order->conversation_id)
             <p><a class="btn light wide" href="{{ $link('messages/' . $order->conversation_id) }}">{{ $t['chat_shop'] }}</a></p>
         @endif
-        @if(in_array($s, ['requested', 'changes', 'confirmed', 'ready', 'on_the_way'], true))
+        @if(in_array($s, ['requested', 'changes', 'confirmed', 'ready', 'on_the_way'], true) && !($far && $s === 'on_the_way'))
             <details style="margin-top:12px">
                 <summary style="cursor:pointer;color:#B91C1C">{{ $t['cancel_order'] }}</summary>
                 <form method="post" action="{{ $link('orders/' . $order->code . '/cancel') }}" style="margin-top:8px">@csrf
@@ -74,7 +102,7 @@
                 </form>
             </details>
         @endif
-        <div class="notice" style="margin-top:14px">{{ $t['pay_note'] }}</div>
+        <div class="notice" style="margin-top:14px">{{ $t[$far ? 'pay_note_send' : 'pay_note'] }}</div>
     </div>
 </div>
 @if(in_array($s, ['requested', 'changes', 'confirmed', 'ready', 'on_the_way'], true))

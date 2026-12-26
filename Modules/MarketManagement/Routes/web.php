@@ -45,6 +45,8 @@ Route::prefix(\Modules\MarketManagement\Lib\MarketSite::PREFIX)->name('market.si
             Route::get('orders/{code}', [$orders, 'order'])->where('code', '[A-Za-z0-9-]+')->name('order');
             Route::get('orders/{code}/state', [$orders, 'state'])->where('code', '[A-Za-z0-9-]+')->name('order.state');
             Route::post('orders/{code}/agree', [$orders, 'agree'])->where('code', '[A-Za-z0-9-]+')->name('order.agree');
+            Route::post('orders/{code}/received', [$orders, 'received'])->where('code', '[A-Za-z0-9-]+')->name('order.received');
+            Route::post('orders/{code}/missing', [$orders, 'notArrived'])->where('code', '[A-Za-z0-9-]+')->name('order.missing');
             Route::post('orders/{code}/cancel', [$orders, 'cancel'])->where('code', '[A-Za-z0-9-]+')->name('order.cancel');
             Route::post('chat/{code}', [$chats, 'start'])->where('code', '[a-z0-9]+')->name('chat.start');
             Route::get('messages', [$chats, 'index'])->name('chats');

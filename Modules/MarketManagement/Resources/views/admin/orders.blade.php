@@ -36,7 +36,7 @@
                 <div class="col-xl-8">
                     <div class="card"><div class="card-body">
                         <div class="d-flex flex-wrap gap-2 mb-3">
-                            @foreach(['' => 'All', 'open' => 'In progress', 'completed' => 'Completed', 'declined' => 'Declined', 'expired' => 'Expired', 'cancelled' => 'Cancelled'] as $value => $label)
+                            @foreach(['' => 'All', 'open' => 'In progress', 'completed' => 'Completed', 'declined' => 'Declined', 'expired' => 'Expired', 'cancelled' => 'Cancelled', 'far' => 'To other cities', 'missing' => 'Did not arrive'] as $value => $label)
                                 <a href="{{ route('admin.market.orders', ['days' => $days, 'status' => $value]) }}" class="btn btn-sm {{ $status === $value ? 'btn-dark' : 'btn-outline-secondary' }}">{{ translate($label) }}</a>
                             @endforeach
                         </div>
@@ -53,12 +53,15 @@
                                         <td>{{ $order->shop?->name }}<div class="fs-12 text-muted">{{ $order->seller?->phone }}</div></td>
                                         <td>{{ trim($order->buyer?->first_name . ' ' . $order->buyer?->last_name) }}<div class="fs-12 text-muted">{{ $order->buyer?->phone }}</div></td>
                                         <td>{{ getCurrencyFormat($order->confirmed_total ?? $order->requested_total) }}
+                                            @if($order->isSent() && $order->send_fee > 0)<div class="fs-12 text-muted">+ {{ getCurrencyFormat($order->send_fee) }} {{ $order->send_collect ? translate('to the agency') : translate('for sending') }}</div>@endif
                                             @if($order->confirmed_total !== null && $order->confirmed_total != $order->requested_total)
                                                 <div class="fs-12 text-muted"><s>{{ getCurrencyFormat($order->requested_total) }}</s></div>
                                             @endif
                                         </td>
-                                        <td class="fs-12">{{ translate('market_fulfilment_' . $order->fulfilment) }}<br>{{ translate('market_pay_' . $order->pay_method) }}</td>
+                                        <td class="fs-12">{{ $order->isSent() ? translate('Sent to another city') : translate('market_fulfilment_' . $order->fulfilment) }}@if($order->isSent()): <b>{{ \Modules\ZoneManagement\Lib\Cities::label(\Modules\ZoneManagement\Lib\Cities::get($order->send_city_id)) }}</b>@if($order->send_agency)<div class="text-muted">{{ $order->send_agency }}{{ $order->parcel_ref ? ' · ' . $order->parcel_ref : '' }}</div>@endif @endif<br>{{ $order->isSent() ? translate($order->pay_method === 'before' ? 'Paid before sending' : 'Paid when the parcel arrives') : translate('market_pay_' . $order->pay_method) }}</td>
                                         <td><span class="badge {{ in_array($order->status, ['completed', 'confirmed', 'ready', 'on_the_way']) ? 'bg-success' : (in_array($order->status, ['requested', 'changes']) ? 'bg-warning text-dark' : 'bg-secondary') }}">{{ translate('market_order_' . $order->status) }}</span>
+                                            @if($order->missing_at)<div class="fs-12 text-danger fw-semibold">{{ translate('Buyer: did not arrive') }}{{ $order->missing_note ? ': ' . $order->missing_note : '' }}</div>
+                                            @elseif($order->arrive_by && $order->status === 'on_the_way')<div class="fs-12 text-muted">{{ translate('Expected') }} {{ $order->arrive_by->format('d M') }}</div>@endif
                                             @if($order->decline_reason)<div class="fs-12 text-muted">{{ translate('market_decline_' . $order->decline_reason) }}</div>@endif
                                             @if($order->cancel_reason)<div class="fs-12 text-muted">{{ $order->cancel_reason }}</div>@endif
                                         </td>

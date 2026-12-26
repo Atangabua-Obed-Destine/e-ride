@@ -89,7 +89,7 @@ class AdminNav
                     ['title' => 'Orders', 'route' => 'admin.market.orders', 'active' => ['admin/market/orders*']],
                     ['title' => 'Auctions', 'route' => 'admin.market.auctions', 'active' => ['admin/market/auctions*']],
                     ['title' => 'Services', 'route' => 'admin.market.services', 'active' => ['admin/market/services*'], 'words' => 'bookings'],
-                    ['title' => 'Market settings', 'route' => 'admin.market.settings', 'active' => ['admin/market/settings*'], 'setting' => true],
+                    ['title' => 'Market settings', 'route' => 'admin.market.settings', 'active' => ['admin/market/settings*'], 'setting' => true, 'words' => 'other cities send zama banned'],
                 ]],
                 ['title' => 'E-Ride Jobs', 'icon' => 'bi-briefcase', 'gate' => 'place', 'active' => ['admin/jobs*'], 'words' => 'employment hiring', 'children' => [
                     ['title' => 'Jobs', 'route' => 'admin.jobs.index', 'active' => ['admin/jobs']],
