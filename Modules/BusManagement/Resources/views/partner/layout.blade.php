@@ -4,6 +4,8 @@
     $role = $busStaff->role;
     // Counter screens: the manager and counter agents (not boarding agents, not the accountant).
     $desk = in_array($role, [BusStaff::MANAGER, BusStaff::COUNTER], true);
+    // The activity button counts, rings and carries the paper sheet alarm; without it, a feed of their own.
+    $saOn = \App\StaffActivity\Settings::on('bus');
     // The menus, grouped (Counter, Trips, Money, Team; Modules/BusManagement/Lib/PortalMenu.php): the
     // phone's row of links and, on a wide screen, the menus, icon rail and "Go to…" of the desktop
     // workspace (resources/views/layouts/partials/desktop.blade.php, posinnova's).
@@ -107,6 +109,9 @@
         document.querySelectorAll('#side-bar [data-badge="requests"]').forEach(function (a) { a.setAttribute('data-count', n > 0 ? n : ''); });
         document.title = (n > 0 ? '(' + n + ') ' : '') + document.title.replace(/^\(\d+\) /, '');
     };
+    @if($saOn)
+    document.addEventListener('sa:lines', function (e) { if (e.detail.marks) busSetBadge(e.detail.marks.requests); });
+    @else
     // Not inside a workspace tab: the window around it counts them already.
     if (!window.busTodayPage && !document.documentElement.classList.contains('pi-framed')) {
         (function poll() {
@@ -115,8 +120,11 @@
                 .finally(function () { setTimeout(poll, 30000); });
         })();
     }
+    @endif
 </script>
 @endif
+{{-- Before the page's own script: Today hands it its lines. --}}
+@include('partials.staff-activity', ['panel' => 'bus', 'feed' => route('bus-partner.activity'), 'claim' => route('bus-partner.activity.claim'), 'board' => request()->routeIs('bus-partner.today'), 'rings' => true])
 @stack('script')
 @if (session('toast'))
     <script>busToast(@json(session('toast')));</script>

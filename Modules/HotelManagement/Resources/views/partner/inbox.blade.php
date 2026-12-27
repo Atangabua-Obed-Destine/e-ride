@@ -141,11 +141,14 @@
 @if(!$current && \App\StaffActivity\Settings::on('hotel'))
 @push('script')
 <script>
-    // The list alone: read again when a guest writes.
+    // The list alone: read again when a guest writes or a colleague answers.
     (function () {
-        var drawn = @json((string)$list->where('unread_hotel', '>', 0)->max('last_message_at'));
+        var drawn = @json((string)$list->where('unread_hotel', '>', 0)->max('last_message_at')), before = null;
         document.addEventListener('sa:lines', function (e) {
-            if (e.detail.marks && e.detail.marks.latest > drawn && !document.querySelector('.sa-panel:not([hidden])')) window.location.reload();
+            var m = e.detail.marks;
+            if (!m) return;
+            if (before === null) before = m.inbox;
+            if ((m.latest > drawn || m.inbox !== before) && !document.querySelector('.sa-panel:not([hidden])')) window.location.reload();
         });
     })();
 </script>

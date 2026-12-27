@@ -2053,7 +2053,7 @@
 @stack('script')
 @stack('script2')
 @include('adminmodule::partials._desk', ['part' => 'bottom'])
-@include('partials.staff-activity', ['panel' => 'admin', 'feed' => route('admin.activity'), 'claim' => route('admin.activity.claim')])
+@include('partials.staff-activity', ['panel' => 'admin', 'feed' => route('admin.activity'), 'claim' => route('admin.activity.claim'), 'board' => false, 'rings' => false])
 </body>
 
 </html>

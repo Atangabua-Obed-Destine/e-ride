@@ -68,12 +68,18 @@ a.sa-title:hover { text-decoration: underline; color: inherit; }
 /* The admin's workspace has a status bar at the bottom; the classic layout has its own button there. */
 html.ed-desk .sa-fab { bottom: 40px; }
 html.ed-desk .sa-panel { bottom: 98px; max-height: min(680px, calc(100vh - 180px)); }
+/* The portals' workspace (posinnova's) has one too. */
+html.pi-desk .sa-fab { bottom: calc(var(--pi-status, 24px) + 14px); }
+html.pi-desk .sa-panel { bottom: calc(var(--pi-status, 24px) + 72px); max-height: min(680px, calc(100vh - 170px)); }
 html:not(.ed-desk):not(.ed-phone) .ed-desk-on ~ .sa .sa-fab { bottom: 60px; }
 html:not(.ed-desk):not(.ed-phone) .ed-desk-on ~ .sa .sa-panel { bottom: 118px; }
 html.ed-framed .sa { display: none; }
 
 @media (max-width: 899.98px) {
     .sa-fab { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); }
+    /* No bar at the bottom of these portals; the last button of a page stays free of the button. */
+    .sa--hotel .sa-fab, .sa--bus .sa-fab, .sa--company .sa-fab { bottom: calc(14px + env(safe-area-inset-bottom)); }
+    body:has(.sa--hotel), body:has(.sa--bus), body:has(.sa--company) { padding-bottom: 72px; }
     /* The admin's bottom bar has the button already. */
     html.ed-phone .sa-fab { display: none; }
     .sa-shade:not([hidden]) { display: block; }

@@ -15,7 +15,7 @@ class Settings
         'company' => 'Bus companies (head office)',
     ];
     /** Panels that have the button already. */
-    public const READY = ['admin', 'store'];
+    public const READY = ['admin', 'store', 'hotel', 'bus', 'company'];
 
     public static function on(string $panel): bool
     {

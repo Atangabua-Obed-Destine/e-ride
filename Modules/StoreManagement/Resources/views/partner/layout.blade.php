@@ -140,7 +140,7 @@
     })();
 </script>
 {{-- Before the page's own script: the orders board hands it its lines. --}}
-@include('partials.staff-activity', ['panel' => 'store', 'feed' => route('partner.activity'), 'claim' => route('partner.activity.claim'), 'board' => request()->routeIs('partner.orders')])
+@include('partials.staff-activity', ['panel' => 'store', 'feed' => route('partner.activity'), 'claim' => route('partner.activity.claim'), 'board' => request()->routeIs('partner.orders'), 'rings' => false])
 @stack('script')
 @if (session('toast'))
     <script>partnerToast(@json(session('toast')));</script>

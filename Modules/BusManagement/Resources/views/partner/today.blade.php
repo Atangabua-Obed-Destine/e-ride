@@ -56,7 +56,7 @@
         <div class="b-hint" id="clock" aria-live="off"></div>
     </div>
     @include('busmanagement::partner._pause_button')
-    <button type="button" class="btn btn-soft btn-sm" id="soundBtn" aria-pressed="false"><i class="bi bi-volume-mute"></i> <span>{{ translate('Turn the ring on') }}</span></button>
+    <button type="button" class="btn btn-soft btn-sm" id="soundBtn" aria-pressed="false" @if(\App\StaffActivity\Settings::on('bus')) hidden @endif><i class="bi bi-volume-mute"></i> <span>{{ translate('Turn the ring on') }}</span></button>
     <a href="{{ route('bus-partner.sell') }}" class="btn btn-primary btn-sm"><i class="bi bi-ticket-perforated"></i> {{ translate('Quick sell') }}</a>
 </div>
 
@@ -170,6 +170,7 @@
     var mmss = function (s) { var m = Math.floor(s / 60), r = s % 60; return m + ':' + (r < 10 ? '0' : '') + r; };
 
     // The ring: a short two-tone chime (browsers only allow sound after a tap, hence the button).
+    var saRings = @json(\App\StaffActivity\Settings::on('bus'));
     var audio = null, soundOn = localStorage.getItem('busRing') === '1';
     var soundBtn = document.getElementById('soundBtn');
     function paintSound() {
@@ -178,6 +179,7 @@
         soundBtn.querySelector('span').textContent = soundOn ? T.soundOn : T.soundOff;
     }
     function chime() {
+        if (saRings) return; // the activity button rings until somebody answers, on every page
         if (!document.getElementById('requests').isConnected) return; // a screen the workspace let go
         if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
         if (!soundOn) return;
@@ -261,12 +263,15 @@
         });
     }
 
-    function load() {
-        return fetch(urls.feed, {headers: {'Accept': 'application/json'}}).then(function (r) {
+    function load(fresh) {
+        // The activity button of this window takes its lines from the same answer.
+        var av = window.StaffActivity ? '?av=' + encodeURIComponent(StaffActivity.version()) + (fresh === true ? '&fresh=1' : '') : '';
+        return fetch(urls.feed + av, {headers: {'Accept': 'application/json'}}).then(function (r) {
             if (r.status === 401) { location.reload(); throw new Error('session'); }
             return r.json();
         }).then(function (d) {
             offset = new Date(d.now).getTime() - Date.now();
+            if (d.activity && window.StaffActivity) StaffActivity.feed(d.activity);
             var ids = d.requests.map(function (b) { return b.id; });
             if (known && ids.some(function (id) { return known.indexOf(id) < 0; })) { chime(); busDesk.toast(T.newReq); }
             known = ids; data = d;
@@ -275,9 +280,13 @@
             var deskTop = busDesk.top();
             if (deskTop) { try { deskTop.PI_DESK.badge(window, d.count); } catch (e) {} }
             if (!Object.keys(busy).length) renderAll();
-        }).catch(function () {});
+        }).catch(function () { if (window.StaffActivity) StaffActivity.failed(); });
     }
-    (function poll() { load().finally(function () { setTimeout(poll, 8000); }); })();
+    // Every 8 seconds on screen, every 30 behind another tab.
+    function seen() { return !document.hidden && busDesk.onScreen() === document; }
+    (function poll() { load().finally(function () { setTimeout(poll, seen() ? 8000 : 30000); }); })();
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+    window.SA_REFRESH = function () { load(true); };
 
     // Wide screens: the three columns end at the bottom of the window (each scrolls on its own).
     var grid = document.getElementById('tGrid');

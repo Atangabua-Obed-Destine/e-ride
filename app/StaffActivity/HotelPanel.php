@@ -31,6 +31,7 @@ class HotelPanel
     public static function answer(object $who, Hotel $hotel, HotelStaff $staff, ?string $seen, bool $fresh): array
     {
         $manager = $staff->role === HotelStaff::MANAGER;
+        $fresh && cache()->forget('staff_activity:hotel-marks:' . $hotel->id);
         $marks = cache()->remember('staff_activity:hotel-marks:' . $hotel->id, 4, fn() => self::marks($hotel));
         return Board::answer('hotel:' . $hotel->id, 'all', $who, fn() => Board::gather([
             'questions' => fn() => self::questions($hotel),
@@ -155,7 +156,7 @@ class HotelPanel
         return Line::make('kept', $s->id, $soon && !$coming ? Line::NOW : Line::PROGRESS, [
             'title' => translate(key: $coming ? '{name} is on the way: room {room}' : 'Room {room} is kept for {name}', replace: ['room' => $s->room?->number, 'name' => self::stayGuest($s)]),
             'text' => implode(' · ', array_filter([$coming ? translate('On the way in an E-Ride') : null, $soon && !$coming ? translate('After that time the room is free again.') : null])),
-            'icon' => $coming ? 'bi-car-front' : 'bi-key', 'by' => $s->kept_until, 'by_text' => translate('left'), 'ring' => $soon && !$coming ? Line::CHIME : 0, 'weight' => $soon ? 9 : 5,
+            'icon' => $coming ? 'bi-car-front' : 'bi-key', 'by' => $s->kept_until, 'by_text' => translate('time left'), 'ring' => $soon && !$coming ? Line::CHIME : 0, 'weight' => $soon ? 9 : 5,
             'url' => $s->inquiry_id ? route('hotel-partner.inbox', ['q' => $s->inquiry_id]) : route('hotel-partner.rooms'),
             'actions' => [self::here($s), Line::call(translate('Call the guest'), $s->inquiry?->customer?->phone), $s->inquiry_id && $soon ? Line::link(translate('Keep it longer'), route('hotel-partner.inbox', ['q' => $s->inquiry_id])) : null],
         ]);

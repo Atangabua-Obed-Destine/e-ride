@@ -17,7 +17,8 @@ class Board
 {
     /** Taken by a colleague, but this close to its time it rings for everyone again. */
     public const LAST_CALL_SECONDS = 90;
-
+    /** Stands among the lines for a source that could not be read. */
+    private const GAP = ['gap' => true];
 
     /**
      * @param string $scope the team, e.g. "admin" or "store:ID"
@@ -34,7 +35,9 @@ class Board
             cache()->forget($key . ':tips');
         }
         $all = cache()->remember($key, $seconds, $lines);
-        $all = array_values(array_filter($all, $may));
+        // Part of it could not be read: said openly, never "All clear".
+        $gap = in_array(self::GAP, $all, true);
+        $all = array_values(array_filter($all, fn($l) => $l !== self::GAP && $may($l)));
         $all = self::withClaims($scope, $all, (string)$who->id);
 
         $now = now();
@@ -70,7 +73,7 @@ class Board
         }
 
         $count = array_sum(array_map(fn($l) => $l['count'] ?? 1, $groups[Line::NOW]));
-        $payload = $extra + ['count' => $count, 'ring' => $ring, 'chime' => $chime, 'groups' => $groups, 'tips' => $noticed];
+        $payload = $extra + ['count' => $count, 'ring' => $ring, 'chime' => $chime, 'groups' => $groups, 'tips' => $noticed, 'gap' => $gap];
         $version = substr(sha1(json_encode($payload)), 0, 16);
         if ($seen !== null && hash_equals($version, $seen)) {
             return ['v' => $version, 'same' => true, 'time' => $now->toIso8601String()];
@@ -78,7 +81,7 @@ class Board
         return ['v' => $version, 'time' => $now->toIso8601String()] + $payload;
     }
 
-    /** Lines from several sources; one that fails is left out, never the whole button. */
+    /** Lines from several sources; one that fails leaves a gap, never the whole button. */
     public static function gather(array $sources): array
     {
         $out = [];
@@ -86,6 +89,7 @@ class Board
             try {
                 array_push($out, ...array_values($read()));
             } catch (Throwable $e) {
+                $out[] = self::GAP;
                 Log::warning('Activity button: ' . $name, ['error' => $e->getMessage(), 'at' => $e->getFile() . ':' . $e->getLine()]);
             }
         }

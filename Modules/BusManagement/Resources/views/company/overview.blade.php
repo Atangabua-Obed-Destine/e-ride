@@ -79,7 +79,9 @@
             return r.json();
         }).then(function (d) { if (!busy) render(d); }).catch(function () {});
     }
-    (function poll() { load().finally(function () { setTimeout(poll, 20000); }); })();
+    // Nobody looks at this tab: it waits, and reads again when they come back.
+    (function poll() { (document.hidden ? Promise.resolve() : load()).finally(function () { setTimeout(poll, 20000); }); })();
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
     document.addEventListener('click', function (e) {
         var b = e.target.closest('[data-pause]');
         if (!b) return;

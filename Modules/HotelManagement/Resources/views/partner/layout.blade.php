@@ -176,7 +176,7 @@
     })();
 </script>
 @stack('script')
-@include('partials.staff-activity', ['panel' => 'hotel', 'feed' => route('hotel-partner.activity'), 'claim' => route('hotel-partner.activity.claim')])
+@include('partials.staff-activity', ['panel' => 'hotel', 'feed' => route('hotel-partner.activity'), 'claim' => route('hotel-partner.activity.claim'), 'board' => false, 'rings' => false])
 @if (session('toast'))
     <script>hotelToast(@json(session('toast')));</script>
 @endif

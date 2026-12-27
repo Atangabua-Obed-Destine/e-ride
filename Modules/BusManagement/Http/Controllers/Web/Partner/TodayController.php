@@ -84,6 +84,9 @@ class TodayController extends Controller
         return response()->json([
             'now' => now()->toIso8601String(),
             'paper' => PaperService::on($agency),
+            // The activity button on this page: with Today's own answer, not a second question.
+            'activity' => $request->has('av') && \App\StaffActivity\Settings::on('bus')
+                ? \App\StaffActivity\BusPanel::answer($request->user(), $agency, $request->attributes->get('busStaff'), mb_substr((string)$request->query('av'), 0, 40) ?: null, $request->boolean('fresh')) : null,
             'count' => $requests->count(),
             'requests' => $requests->map($card)->values(),
             'awaiting' => $awaiting->map($card)->values(),

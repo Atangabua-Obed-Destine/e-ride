@@ -73,7 +73,11 @@ if (!function_exists('translate')) {
                 // then saw in push notifications.
                 if (!defined('KEEP_LANGUAGE_FILES') && is_writable($langFilePath)) {
                     $exported = "<?php return " . var_export($translations, true) . ";";
-                    @file_put_contents($langFilePath, $exported);
+                    // Whole or not at all: two pages writing at once left a file that no longer loaded.
+                    $half = $langFilePath . '.' . getmypid() . '.tmp';
+                    if (@file_put_contents($half, $exported) !== strlen($exported) || !@rename($half, $langFilePath)) {
+                        @unlink($half);
+                    }
                 }
                 return translateReplace($translations[$normalizedKey], $replace);
             }
@@ -90,7 +94,7 @@ if (!function_exists('translate')) {
                 return translateReplace($value, $replace);
             }
             return trans("lang.$normalizedKey", $replace, $locale);
-        } catch (Exception) {
+        } catch (Throwable) { // a language file that does not load is no reason to lose the page
             return translateReplace(str_replace(['{', '}'], [':', ''], ucfirst(str_replace('_', ' ', readableText($key)))), $replace);
         }
     }

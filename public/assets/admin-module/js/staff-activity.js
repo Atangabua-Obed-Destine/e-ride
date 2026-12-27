@@ -111,6 +111,7 @@
         var had = document.activeElement && body.contains(document.activeElement) ? [].indexOf.call(body.querySelectorAll('a,button'), document.activeElement) : -1;
         var html = '';
         if (fails > 1) html += '<div class="sa-note is-off"><span><i class="bi bi-wifi-off"></i> ' + esc(T.offline) + '</span></div>';
+        if (data.gap) html += '<div class="sa-note is-off"><span><i class="bi bi-exclamation-triangle"></i> ' + esc(T.gap) + '</span></div>';
         if (data.ring.length && !muted() && !awake()) html += '<div class="sa-note"><span>' + esc(T.soundAsk) + '</span><span class="sa-do" style="margin:0"><button type="button" class="is-main" data-sa-wake>' + esc(T.turnOn) + '</button></span></div>';
         var hidden = get('localStorage', 'hidden', []);
         var tips = (data.tips || []).filter(function (t) { return hidden.indexOf(t.id) < 0; });
@@ -120,7 +121,7 @@
             if (!rows.length) return;
             html += '<div class="sa-group"><span>' + esc(g[1]) + '</span><small>' + rows.length + '</small></div>' + rows.map(function (l) { return row(l, g[0]); }).join('');
         });
-        if (!all().length) html = html + '<div class="sa-clear"><i class="bi bi-check2-circle"></i><b>' + esc(T.clear) + '</b>' + esc(T.clearText) + '</div>';
+        if (!all().length && !data.gap) html = html + '<div class="sa-clear"><i class="bi bi-check2-circle"></i><b>' + esc(T.clear) + '</b>' + esc(T.clearText) + '</div>';
         var top = body.scrollTop;
         body.innerHTML = html;
         body.scrollTop = top;
@@ -163,7 +164,7 @@
     setInterval(function () { if (!document.hidden) tick(); }, 1000);
 
     /* ------------------------------------------------------------ sound */
-    var ctx = null, loop = null;
+    var ctx = null, loop = null, quiet = C.board && !C.rings;
     function muted() { return get('localStorage', 'mute', false); }
     function awake() { return !!ctx && ctx.state === 'running'; }
     function wake() { try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); ctx.resume(); } catch (e) {} }
@@ -181,7 +182,7 @@
     }
     /* Rings in one tab only: the one that asks. The orders board has its own sound for new orders. */
     function ring() {
-        var on = !!data && data.ring.length > 0 && !C.board && holds() && Date.now() > silencedUntil;
+        var on = !!data && data.ring.length > 0 && !quiet && holds() && Date.now() > silencedUntil;
         if (on && !loop) { beep([880, 1320, 880]); loop = setInterval(function () { if (Date.now() > silencedUntil) beep([880, 1320, 880]); }, 2200); }
         if (!on && loop) { clearInterval(loop); loop = null; }
     }
@@ -193,7 +194,7 @@
         var lines = fresh.map(find).filter(Boolean);
         if (!lines.length) return;
         said.textContent = lines[0].title;
-        if (C.board && fresh.every(function (id) { return data.ring.indexOf(id) >= 0; })) return;
+        if (quiet && fresh.every(function (id) { return data.ring.indexOf(id) >= 0; })) return;
         beep([660, 990]);
         if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
             try { new Notification(lines[0].title, {body: lines[0].text || '', tag: 'sa-' + lines[0].id}); } catch (e) {}
@@ -240,7 +241,7 @@
         return fetch(C.feed + '?v=' + encodeURIComponent(data ? data.v : '') + (fresh === true ? '&fresh=1' : ''), {headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'})
             .then(function (r) {
                 // Signed out, or no longer allowed: the page itself says so at the next click.
-                if (r.status === 401 || r.status === 403 || r.status === 419 || r.redirected) { stopped = true; throw new Error('out'); }
+                if (r.status === 401 || r.status === 403 || r.status === 419 || r.redirected) { gone(); throw new Error('out'); }
                 if (!r.ok) throw new Error('busy');
                 return r.json();
             })
@@ -249,9 +250,12 @@
             .finally(function () { plan(fails ? Math.min(120000, 12000 * Math.pow(2, fails)) : 0); });
     }
 
+    /* No answer from here any more: pages that lean on it go back to asking by themselves. */
+    function gone() { stopped = true; if (loop) { clearInterval(loop); loop = null; } window.StaffActivity = null; }
+
     function take(d, tell) {
         if (!d) return;
-        if (d.off) { stopped = true; root.remove(); return; }
+        if (d.off) { gone(); root.remove(); return; }
         offset = new Date(d.time).getTime() - Date.now();
         if (d.same) { if (data) { ring(); if (open && fails === 0) tick(); } return; }
         data = d;
@@ -344,6 +348,12 @@
         /* The orders board reads its own feed and hands the lines over. */
         feed: function (d) { hold(28000); fails = 0; take(d, true); },
         version: function () { return data ? data.v : ''; },
+        /* The last answer, for a page that shows part of it by itself (the paper sheet alarm). */
+        last: function () { return data; },
+        failing: function () { return fails > 1; },
+        /* The page that asks for this window got no answer. */
+        failed: function () { fails++; if (fails === 2) draw(); },
+        refresh: again,
         taken: function (id) { var l = find(id); return l && l.taken ? l.taken : null; },
         open: function () { show(true); }
     };

@@ -121,6 +121,7 @@
     }
     function renderPause() {
         var bar = document.getElementById('pauseBar'), p = state.paused;
+        if (!bar) return; // the workspace took this page into a tab of its own
         bar.hidden = !p;
         if (p) {
             document.getElementById('pauseSince').textContent = T.since.replace('{t}', p.at);
@@ -138,16 +139,29 @@
     document.getElementById('backDone').addEventListener('click', function () { document.getElementById('backPanel').hidden = true; });
     document.getElementById('resumeBtn').addEventListener('click', function () {
         if (!confirm(T.resumeAsk + T.q)) return;
-        busPost(urls.resume).then(function (d) { busToast(d.message); load(); });
+        busPost(urls.resume).then(function (d) { busToast(d.message); load(true); });
     });
-    window.busPaperRefresh = function () { load(); };
+    window.busPaperRefresh = function () { load(true); };
 
-    function load() {
+    // The activity button of the window (or of the workspace around this tab) already asks: its answer carries
+    // the sheets, so this alarm asks nothing by itself. Without the button, its own feed.
+    function button() { try { return (busDesk.top() || window).StaffActivity || null; } catch (e) { return null; } }
+    function load(again) {
+        var sa = button(), last = sa && sa.last();
+        if (sa && again === true) { sa.refresh(); return Promise.resolve(); }
+        if (last && last.paper) {
+            if (sa.failing()) { failedSince = failedSince || Date.now(); return Promise.resolve(); }
+            take(last.paper);
+            return Promise.resolve();
+        }
+        if (sa) return Promise.resolve(); // its first answer is on the way
         return fetch(urls.feed, {headers: {'Accept': 'application/json'}}).then(function (r) {
             if (r.status === 401) { location.reload(); throw new Error('session'); }
             if (!r.ok) throw new Error('http');
             return r.json();
-        }).then(function (d) {
+        }).then(take).catch(function () { failedSince = failedSince || Date.now(); });
+    }
+    function take(d) {
             var away = failedSince && Date.now() - failedSince > 120000;
             failedSince = null;
             state = d;
@@ -168,11 +182,18 @@
             if (!busyKey) render();
             renderPause();
             if (d.todo.length || d.checks.length) alarm(fresh);
-        }).catch(function () { failedSince = failedSince || Date.now(); });
     }
     // In a tab behind another screen this copy waits (Home's keeps watching); it asks again when it comes on screen.
     function wanted() { var t = busDesk.top(); return !t || t === window || busDesk.onScreen() === document || busDesk.isHome(); }
-    (function poll() { (state === null || wanted() ? load() : Promise.resolve()).finally(function () { setTimeout(poll, 15000); }); })();
+    // The button's script comes after this one: a moment, then the sheets.
+    setTimeout(function poll() { (state === null || wanted() ? load() : Promise.resolve()).finally(function () { setTimeout(poll, state === null ? 1500 : 15000); }); }, 60);
+    var watched = null;
+    try { watched = (busDesk.top() || window).document; } catch (e) {}
+    function told() { if (box.isConnected && (state === null || wanted())) load(); }
+    if (watched) {
+        watched.addEventListener('sa:lines', told);
+        window.addEventListener('pagehide', function () { watched.removeEventListener('sa:lines', told); });
+    }
     window.addEventListener('focus', function () { if (state && wanted()) load(); });
     var flasher = setInterval(function () {
         if (!state || !state.on || !(state.todo.length || state.checks.length)) return;
@@ -189,7 +210,7 @@
         busPost(urls.tick.replace('__', b.dataset.dep), {seat: b.dataset.seat, action: b.dataset.action}).then(function (d) {
             busToast(d.message);
             if (d.ok) b.closest('.pa-row').remove();
-        }).catch(function () { b.disabled = false; }).finally(function () { busyKey = null; load(); });
+        }).catch(function () { b.disabled = false; }).finally(function () { busyKey = null; load(true); });
     });
 })();
 </script>

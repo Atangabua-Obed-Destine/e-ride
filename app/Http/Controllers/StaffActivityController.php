@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\StaffActivity\AdminPanel;
 use App\StaffActivity\Board;
+use App\StaffActivity\BusPanel;
+use App\StaffActivity\CompanyPanel;
 use App\StaffActivity\HotelPanel;
 use App\StaffActivity\Settings;
 use App\StaffActivity\StorePanel;
@@ -65,6 +67,28 @@ class StaffActivityController extends Controller
     public function hotelClaim(Request $request): JsonResponse
     {
         return $this->claim('hotel', 'hotel:' . $request->attributes->get('hotel')->id, $request);
+    }
+
+    // ------------------------------------------------------------ bus agencies and their head office
+
+    public function bus(Request $request): JsonResponse
+    {
+        return $this->say('bus', fn() => BusPanel::answer($request->user(), $request->attributes->get('busAgency'), $request->attributes->get('busStaff'), $this->seen($request), $request->boolean('fresh')));
+    }
+
+    public function busClaim(Request $request): JsonResponse
+    {
+        return $this->claim('bus', BusPanel::scope($request->attributes->get('busAgency')), $request);
+    }
+
+    public function company(Request $request): JsonResponse
+    {
+        return $this->say('company', fn() => CompanyPanel::answer($request->user(), $request->attributes->get('busCompany'), $request->attributes->get('busCompanyStaff'), $request->attributes->get('busBranches'), $this->seen($request), $request->boolean('fresh')));
+    }
+
+    public function companyClaim(Request $request): JsonResponse
+    {
+        return $this->claim('company', CompanyPanel::scope($request->attributes->get('busCompany')), $request);
     }
 
     // ------------------------------------------------------------ inside

@@ -91,6 +91,7 @@
 <script>
     window.hoMoney = function (n) { return Math.round(n || 0).toLocaleString() + ' FCFA'; };
 </script>
+@include('partials.staff-activity', ['panel' => 'company', 'feed' => route('bus-company.activity'), 'claim' => route('bus-company.activity.claim'), 'board' => false, 'rings' => false])
 @stack('script')
 @if (session('toast'))
     <script>busToast(@json(session('toast')));</script>
