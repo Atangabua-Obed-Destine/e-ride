@@ -27,7 +27,7 @@
         '<div class="sa-shade" data-sa-close hidden></div>' +
         '<section class="sa-panel" role="dialog" aria-label="' + esc(T.title) + '" tabindex="-1" hidden>' +
         '<div class="sa-head"><h2>' + esc(T.title) + '</h2><button type="button" data-sa-sound></button><button type="button" data-sa-close title="' + esc(T.close) + '" aria-label="' + esc(T.close) + '"><i class="bi bi-x-lg"></i></button></div>' +
-        '<div class="sa-body"></div></section><div class="sa-said" role="status" aria-live="polite"></div>';
+        '<div class="sa-body"></div><div class="sa-ask" hidden><div class="sa-chips"></div><form><input type="text" maxlength="300" autocomplete="off" enterkeyhint="send" placeholder="' + esc(T.askHint) + '" aria-label="' + esc(T.ask) + '"><button type="submit" title="' + esc(T.ask) + '" aria-label="' + esc(T.ask) + '"><i class="bi bi-send-fill" aria-hidden="true"></i></button></form></div></section><div class="sa-said" role="status" aria-live="polite"></div>';
     var fab = root.querySelector('.sa-fab'), panel = root.querySelector('.sa-panel'), shade = root.querySelector('.sa-shade'), body = root.querySelector('.sa-body'), said = root.querySelector('.sa-said');
     var opener = null;
 
@@ -40,7 +40,7 @@
             // Looking at it: quiet for a minute.
             silencedUntil = Date.now() + 60000; ring();
             opener = document.activeElement;
-            draw(); panel.focus({preventScroll: true});
+            draw(); panel.focus({preventScroll: true}); offer();
             if (!C.board) load(); else if (window.SA_REFRESH) window.SA_REFRESH();
         } else if (opener && opener.focus) opener.focus({preventScroll: true});
     }
@@ -109,14 +109,15 @@
         if (document.activeElement && /^(SELECT|INPUT)$/.test(document.activeElement.tagName) && body.contains(document.activeElement)) return;
         if (!data) { body.innerHTML = '<div class="sa-clear"><span class="spinner-border spinner-border-sm" role="status"></span></div>'; return; }
         var had = document.activeElement && body.contains(document.activeElement) ? [].indexOf.call(body.querySelectorAll('a,button'), document.activeElement) : -1;
-        var html = '';
+        var html = answerHtml();
         if (fails > 1) html += '<div class="sa-note is-off"><span><i class="bi bi-wifi-off"></i> ' + esc(T.offline) + '</span></div>';
         if (data.gap) html += '<div class="sa-note is-off"><span><i class="bi bi-exclamation-triangle"></i> ' + esc(T.gap) + '</span></div>';
         if (data.ring.length && !muted() && !awake()) html += '<div class="sa-note"><span>' + esc(T.soundAsk) + '</span><span class="sa-do" style="margin:0"><button type="button" class="is-main" data-sa-wake>' + esc(T.turnOn) + '</button></span></div>';
         var hidden = get('localStorage', 'hidden', []);
         var tips = (data.tips || []).filter(function (t) { return hidden.indexOf(t.id) < 0; });
         [['now', T.now], ['progress', T.progress], ['later', T.later]].forEach(function (g) {
-            var rows = data.groups[g[0]];
+            var above = answer && !answer.waiting ? answer.lines : []; // already under the answer
+            var rows = data.groups[g[0]].filter(function (l) { return above.indexOf(l.id) < 0; });
             if (g[0] === 'progress' && tips.length) html += tips.map(tipHtml).join('');
             if (!rows.length) return;
             html += '<div class="sa-group"><span>' + esc(g[1]) + '</span><small>' + rows.length + '</small></div>' + rows.map(function (l) { return row(l, g[0]); }).join('');
@@ -265,6 +266,58 @@
         document.dispatchEvent(new CustomEvent('sa:lines', {detail: d}));
     }
 
+    /* ------------------------------------------------------------ Ask E-Ride */
+    var ask = root.querySelector('.sa-ask'), answer = null, asked = 0;
+    /* The questions this person can ask: read once, when the panel is first opened. */
+    function offer() {
+        var kept = get('sessionStorage', 'offer', null);
+        if (kept && Date.now() - kept.at < 600000) return paintAsk(kept.d);
+        fetch(C.ask, {headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, credentials: 'same-origin', cache: 'no-store'})
+            .then(function (r) { if (!r.ok || r.redirected) throw new Error('no'); return r.json(); })
+            .then(function (d) { put('sessionStorage', 'offer', {at: Date.now(), d: d}); paintAsk(d); }).catch(function () {});
+    }
+    function paintAsk(d) {
+        ask.querySelector('.sa-chips').innerHTML = d.quick.map(function (q) { return '<button type="button" data-sa-ask="' + esc(q.id) + '">' + esc(q.label) + '</button>'; }).join('');
+        ask.querySelector('form').hidden = !d.free;
+        ask.hidden = !d.quick.length && !d.free;
+    }
+    function question(sent, words) {
+        var mine = ++asked, stop = window.AbortController ? new AbortController() : null, late = setTimeout(function () { if (stop) stop.abort(); }, 45000);
+        if (answer && !answer.waiting && sent.question) sent.before = {q: answer.q, a: answer.reply};
+        answer = {q: words, waiting: true, lines: [], pages: []};
+        paintAnswer();
+        fetch(C.ask, {method: 'POST', credentials: 'same-origin', signal: stop ? stop.signal : undefined, headers: {'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, body: JSON.stringify(sent)})
+            .then(function (r) { if (!r.ok || r.redirected) throw new Error(r.redirected || r.status === 401 || r.status === 419 ? 'out' : r.status === 429 ? 'many' : 'no'); return r.json(); })
+            .then(function (d) { if (mine === asked && answer) { answer = d; said.textContent = d.reply; } })
+            .catch(function (e) { if (mine === asked && answer) answer = {q: words, reply: {out: T.askOut, many: T.askMany}[e.message] || T.askFailed, lines: [], pages: [], failed: true}; })
+            .finally(function () { clearTimeout(late); if (mine === asked) paintAnswer(); });
+    }
+    function paintAnswer() {
+        ask.querySelector('form button').disabled = !!(answer && answer.waiting);
+        draw(); body.scrollTop = 0;
+    }
+    function answerHtml() {
+        if (!answer) return '';
+        var html = '<div class="sa-answer"><div class="sa-q"><b>' + esc(answer.q) + '</b><button type="button" data-sa-back title="' + esc(T.back) + '" aria-label="' + esc(T.back) + '"><i class="bi bi-x"></i></button></div>';
+        if (answer.waiting) return html + '<p class="sa-wait"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> ' + esc(T.asking) + '</p></div>';
+        html += '<p>' + esc(answer.reply) + '</p>' + (answer.pages.length ? '<div class="sa-do">' + answer.pages.map(function (p) { return '<a href="' + esc(p.url) + '" data-sa-go>' + esc(p.label) + '</a>'; }).join('') + '</div>' : '') + '</div>';
+        ['now', 'progress', 'later'].forEach(function (g) {
+            html += data.groups[g].filter(function (l) { return answer.lines.indexOf(l.id) >= 0; }).map(function (l) { return row(l, g); }).join('');
+        });
+        return html;
+    }
+    ask.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-sa-ask]');
+        if (b && !(answer && answer.waiting)) question({quick: b.dataset.saAsk}, b.textContent);
+    });
+    ask.querySelector('form').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var f = this.querySelector('input'), words = f.value.trim();
+        if (!words || (answer && answer.waiting)) return f.focus();
+        f.value = '';
+        question({question: words}, words);
+    });
+
     /* ------------------------------------------------------------ doing */
     function post(url, sent) {
         return fetch(url, {method: 'POST', credentials: 'same-origin', headers: {'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}, body: JSON.stringify(sent || {})})
@@ -302,10 +355,11 @@
         if (b) { e.preventDefault(); show(!open); }
     });
     root.addEventListener('click', function (e) {
-        var b = e.target.closest('[data-sa-close],[data-sa-act],[data-sa-take],[data-sa-hide],[data-sa-sound],[data-sa-wake],[data-sa-go]');
+        var b = e.target.closest('[data-sa-close],[data-sa-act],[data-sa-take],[data-sa-hide],[data-sa-sound],[data-sa-wake],[data-sa-go],[data-sa-back]');
         if (!b) return;
         var d = b.dataset;
         if ('saClose' in d) return show(false);
+        if ('saBack' in d) { asked++; answer = null; return paintAnswer(); }
         if ('saSound' in d) { put('localStorage', 'mute', !muted()); wake(); paintSound(); if (!muted()) setTimeout(function () { beep([660, 990]); }, 60); return; }
         if ('saWake' in d) { wake(); if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); setTimeout(draw, 200); return; }
         if ('saHide' in d) return hideTip(d.saHide);

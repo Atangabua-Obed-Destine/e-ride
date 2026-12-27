@@ -157,7 +157,7 @@
                         <tbody>
                         @forelse($questions as $q)
                             <tr>
-                                <td style="max-width: 280px">@if($q->audience === 'driver')<span class="badge bg-dark me-1">{{ translate('Driver') }}</span>@endif{{ $q->question }}</td>
+                                <td style="max-width: 280px">@if($q->audience === 'driver')<span class="badge bg-dark me-1">{{ translate('Driver') }}</span>@elseif($q->audience === 'staff')<span class="badge bg-secondary me-1">{{ translate('Staff') }}</span>@endif{{ $q->question }}</td>
                                 <td style="max-width: 320px" class="fs-12">{{ $q->reply }}
                                     @if($q->actions)<div class="mt-1">@foreach($q->actions as $a)<span class="badge bg-light text-dark me-1">{{ $a['label'] ?? $a['type'] }}</span>@endforeach</div>@endif
                                 </td>

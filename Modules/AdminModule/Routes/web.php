@@ -76,6 +76,7 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
     // The activity button on every page, and its settings.
     Route::get('activity', [\App\Http\Controllers\StaffActivityController::class, 'admin'])->name('activity');
     Route::post('activity', [\App\Http\Controllers\StaffActivityController::class, 'adminClaim'])->name('activity.claim');
+    Route::match(['get', 'post'], 'activity/ask', [\App\Http\Controllers\StaffActivityController::class, 'ask'])->name('activity.ask')->defaults('panel', 'admin')->middleware('throttle:40,1,admin-ask');
     Route::get('activity-settings', [\App\Http\Controllers\StaffActivityController::class, 'settings'])->name('activity.settings')->middleware('can:business_view');
     Route::post('activity-settings', [\App\Http\Controllers\StaffActivityController::class, 'saveSettings'])->name('activity.settings.save')->middleware('can:business_edit');
     Route::controller(SettingController::class)->group(function () {

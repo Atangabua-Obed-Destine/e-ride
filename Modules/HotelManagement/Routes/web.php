@@ -28,6 +28,7 @@ Route::group(['prefix' => 'partner/hotel', 'as' => 'hotel-partner.'], function (
         // The activity button (App\StaffActivity).
         Route::get('activity', [\App\Http\Controllers\StaffActivityController::class, 'hotel'])->name('activity');
         Route::post('activity/claim', [\App\Http\Controllers\StaffActivityController::class, 'hotelClaim'])->name('activity.claim')->middleware('throttle:60,1,hotel-activity');
+        Route::match(['get', 'post'], 'activity/ask', [\App\Http\Controllers\StaffActivityController::class, 'ask'])->name('activity.ask')->defaults('panel', 'hotel')->middleware('throttle:40,1,hotel-ask');
         Route::post('rooms/right', [RoomsController::class, 'right'])->name('rooms.right')->middleware(\Modules\HotelManagement\Http\Middleware\HotelNotOnPos::class);
         Route::post('rooms/{room}/state', [RoomsController::class, 'state'])->name('rooms.state')->whereUuid('room')->middleware(\Modules\HotelManagement\Http\Middleware\HotelNotOnPos::class);
         Route::post('rooms/{room}/walk-in', [RoomsController::class, 'walkIn'])->name('rooms.walk-in')->whereUuid('room')->middleware(\Modules\HotelManagement\Http\Middleware\HotelNotOnPos::class);

@@ -101,6 +101,7 @@ Route::group(['prefix' => 'partner', 'as' => 'partner.'], function () {
         // The activity button on every page of the portal.
         Route::get('activity', [\App\Http\Controllers\StaffActivityController::class, 'store'])->name('activity');
         Route::post('activity', [\App\Http\Controllers\StaffActivityController::class, 'storeClaim'])->name('activity.claim');
+        Route::match(['get', 'post'], 'activity/ask', [\App\Http\Controllers\StaffActivityController::class, 'ask'])->name('activity.ask')->defaults('panel', 'store')->middleware('throttle:40,1,store-ask');
         Route::get('orders/history', [PartnerOrderController::class, 'history'])->name('orders.history');
         Route::post('orders/{order}/accept', [PartnerOrderController::class, 'accept'])->name('orders.accept');
         Route::post('orders/{order}/reject', [PartnerOrderController::class, 'reject'])->name('orders.reject');

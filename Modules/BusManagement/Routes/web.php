@@ -35,6 +35,7 @@ Route::group(['prefix' => 'partner/bus-agency', 'as' => 'bus-partner.'], functio
         // The activity button (App\StaffActivity): each role gets its own lines.
         Route::get('activity', [\App\Http\Controllers\StaffActivityController::class, 'bus'])->name('activity');
         Route::post('activity/claim', [\App\Http\Controllers\StaffActivityController::class, 'busClaim'])->name('activity.claim')->middleware('throttle:60,1,bus-activity');
+        Route::match(['get', 'post'], 'activity/ask', [\App\Http\Controllers\StaffActivityController::class, 'ask'])->name('activity.ask')->defaults('panel', 'bus')->middleware('throttle:40,1,bus-ask');
 
         Route::get('boarding', [BoardingController::class, 'index'])->name('boarding');
         Route::get('boarding/{departure}/manifest', [BoardingController::class, 'manifest'])->name('boarding.manifest')->whereUuid('departure');
@@ -198,6 +199,7 @@ Route::group(['prefix' => 'partner/bus-company', 'as' => 'bus-company.'], functi
         Route::get('overview/feed', [$c, 'feed'])->name('overview.feed');
         Route::get('activity', [\App\Http\Controllers\StaffActivityController::class, 'company'])->name('activity');
         Route::post('activity/claim', [\App\Http\Controllers\StaffActivityController::class, 'companyClaim'])->name('activity.claim')->middleware('throttle:60,1,bus-company-activity');
+        Route::match(['get', 'post'], 'activity/ask', [\App\Http\Controllers\StaffActivityController::class, 'ask'])->name('activity.ask')->defaults('panel', 'company')->middleware('throttle:40,1,company-ask');
         Route::get('branches', [$c, 'branches'])->name('branches');
         Route::get('branches/{branch}', [$c, 'branchShow'])->name('branches.show')->whereUuid('branch');
         Route::get('reports', [$c, 'reports'])->name('reports');

@@ -47,7 +47,7 @@ class StoreTeam
         'partner.earnings' => 'earnings',
         'partner.refunds' => 'refunds', 'partner.refunds.answer' => 'refunds', 'partner.refunds.sent' => 'refunds',
         'partner.share' => null,
-        'partner.activity' => null, 'partner.activity.claim' => null, // each line is checked on its own (StorePanel)
+        'partner.activity' => null, 'partner.activity.claim' => null, 'partner.activity.ask' => null, // each line is checked on its own (StorePanel)
         'partner.share.look' => 'settings', 'partner.share.design' => 'settings', 'partner.share.design.remove' => 'settings',
     ];
 
@@ -161,8 +161,8 @@ class StoreTeam
     {
         try {
             $route = (string)$request->route()?->getName();
-            if ($route === 'partner.activity.claim') {
-                return; // "I'm on it" changes nothing
+            if (in_array($route, ['partner.activity.claim', 'partner.activity.ask'], true)) {
+                return; // "I'm on it" and a question change nothing
             }
             $order = $request->route('order');
             $subject = match (true) {

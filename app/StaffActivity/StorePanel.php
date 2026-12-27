@@ -42,13 +42,13 @@ class StorePanel
     }
 
     /** The gate is the route a line opens ("owner": nobody else). */
-    private static function may(?string $gate, ?StoreStaff $staff): bool
+    public static function may(?string $gate, ?StoreStaff $staff): bool
     {
         return !$staff || $gate === null || ($gate !== 'owner' && StoreTeam::allows($staff, $gate));
     }
 
     /** @return string[]|null the kitchens of this board */
-    private static function kitchens(Store $store): array
+    public static function kitchens(Store $store): array
     {
         return $store->isBranch() ? [$store->id] : $store->kitchens()->pluck('id')->all();
     }

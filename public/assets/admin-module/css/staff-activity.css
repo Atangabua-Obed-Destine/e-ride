@@ -63,6 +63,25 @@ a.sa-title:hover { text-decoration: underline; color: inherit; }
 .sa-clear { text-align: center; padding: 34px 20px; color: var(--sa-muted); }
 .sa-clear i { font-size: 30px; color: var(--sa-ok); display: block; margin-bottom: 6px; }
 .sa-clear b { display: block; color: var(--sa-text); font-size: 15px; }
+/* Ask E-Ride: ready questions to tap, or their own words; the answer comes on top of the list. */
+.sa-ask { border-top: 1px solid var(--sa-line); padding: 8px 12px 10px; background: var(--sa-face); flex: none; }
+.sa-ask[hidden], .sa-ask form[hidden] { display: none; }
+.sa-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 2px 12px; }
+.sa-chips::-webkit-scrollbar { display: none; }
+.sa-chips button { flex: none; min-height: 34px; padding: 0 10px; border: 1px solid var(--sa-line); border-radius: var(--sa-r); background: var(--sa-soft); color: var(--sa-text); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.sa-chips button:hover { border-color: var(--sa-muted); }
+.sa-ask form { display: flex; gap: 6px; margin: 8px 0 0; }
+.sa-ask input { flex: 1; min-width: 0; height: 40px; border: 1px solid var(--sa-line); border-radius: var(--sa-r); background: var(--sa-face); color: var(--sa-text); padding: 0 11px; font: inherit; }
+.sa-ask input:focus-visible { outline: 3px solid #5b9dff; outline-offset: 1px; }
+.sa-ask form button { width: 44px; height: 40px; border: 0; border-radius: var(--sa-r); background: var(--sa-ink); color: #fff; cursor: pointer; }
+.sa-ask form button:disabled { opacity: .5; cursor: default; }
+body[theme="dark"] .sa-ask form button { background: var(--sa-red); }
+.sa-answer { margin: 10px 12px 4px; padding: 10px 12px; border: 1px solid var(--sa-line); border-radius: var(--sa-r); background: var(--sa-soft); }
+.sa-q { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; color: var(--sa-muted); font-size: 13px; }
+.sa-q b { font-weight: 600; overflow-wrap: anywhere; }
+.sa-q button { flex: none; border: 0; background: transparent; color: var(--sa-muted); font-size: 18px; line-height: 1; padding: 0; width: 28px; height: 24px; cursor: pointer; }
+.sa-answer p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; color: var(--sa-text); }
+.sa-answer .sa-wait { color: var(--sa-muted); }
 .sa-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* The admin's workspace has a status bar at the bottom; the classic layout has its own button there. */

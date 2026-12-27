@@ -6,8 +6,9 @@
 @if(\App\StaffActivity\Settings::on($panel))
     @php
         $saCfg = [
-            'panel' => $panel, 'feed' => $feed, 'claim' => $claim, 'board' => !empty($board), 'rings' => !empty($rings), 'who' => substr(sha1((string)auth()->id()), 0, 12),
+            'panel' => $panel, 'feed' => $feed, 'claim' => $claim, 'ask' => $feed . '/ask', 'board' => !empty($board), 'rings' => !empty($rings), 'who' => substr(sha1((string)auth()->id()), 0, 12),
             't' => [
+                'ask' => translate('Ask E-Ride'), 'askHint' => translate('Ask about your work'), 'asking' => translate('E-Ride is looking'), 'askFailed' => translate('No answer. Check your connection and ask again.'), 'askOut' => translate('You were signed out. Load the page again and sign in.'), 'askMany' => translate('Many questions at once. Wait a minute and ask again.'), 'back' => translate('Close the answer'),
                 'title' => translate('What needs you'), 'now' => translate('Now'), 'progress' => translate('In progress'), 'later' => translate('Later'),
                 'clear' => translate('All clear'), 'clearText' => translate('Nothing is waiting for you right now.'),
                 'take' => translate('I am on it'), 'mine' => translate('You are on it'), 'drop' => translate('Let it go'), 'theirs' => translate(key: '{name} is on it', replace: ['name' => '{name}']), 'over' => translate('Take over'),
