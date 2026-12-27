@@ -191,12 +191,12 @@ run(function () {
 
     /* ---------------------------------------------------------------- the switches */
     [, $b] = api('GET', '/api/customer/city', HERE, $rider);
-    check('the app knows what may be looked at', $b['data']['look'] === ['explore' => true, 'homes' => true, 'jobs' => true, 'food' => true], $b['data']['look'] ?? null);
+    check('the app knows what may be looked at', $b['data']['look'] === ['explore' => true, 'homes' => true, 'jobs' => true, 'food' => false], $b['data']['look'] ?? null);
     $switch('explore', false);
     $switch('jobs', false);
     $switch('homes', false);
     [, $b] = api('GET', '/api/customer/city', HERE, $rider);
-    check('switched off in the admin: the app hides it', $b['data']['look'] === ['explore' => false, 'homes' => false, 'jobs' => false, 'food' => true], $b['data']['look']);
+    check('switched off in the admin: the app hides it', $b['data']['look'] === ['explore' => false, 'homes' => false, 'jobs' => false, 'food' => false], $b['data']['look']);
     [, $b] = api('GET', '/api/customer/explore/stay', $dla, $rider);
     check('Explore off: one\'s own city, whatever is asked', $all($b) === ['Hotel Bamenda'] && $b['data']['away'] === false, $all($b));
     $r = $feed(['scope' => 'here', 'city' => $id('douala')] + HERE);
@@ -223,5 +223,5 @@ run(function () {
     [$code] = admin('POST', '/admin/cities/setup/look', ['explore' => 1, 'homes' => 1, 'food' => 1], $boss);
     \App\Lib\BusinessSettingCache::flush();
     [, $b] = api('GET', '/api/customer/city', HERE, $rider);
-    check('one switched off there', $b['data']['look'] === ['explore' => true, 'homes' => true, 'jobs' => false, 'food' => true], [$code, $b['data']['look']]);
+    check('one switched off there', $b['data']['look'] === ['explore' => true, 'homes' => true, 'jobs' => false, 'food' => false], [$code, $b['data']['look']]);
 });

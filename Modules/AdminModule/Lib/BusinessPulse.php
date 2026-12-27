@@ -159,7 +159,8 @@ class BusinessPulse
     public static function attentionTotal(): int
     {
         try {
-            return (int)array_sum(array_column(self::attention(), 'count'));
+            // A thousand places drawn from the map are one thing to do: they must not hide an order in trouble.
+            return (int)array_sum(array_map(fn($i) => $i['key'] === 'map_places' ? 1 : $i['count'], self::attention()));
         } catch (Throwable) {
             return 0;
         }

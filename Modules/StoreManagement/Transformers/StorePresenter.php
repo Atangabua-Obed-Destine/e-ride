@@ -150,6 +150,8 @@ class StorePresenter
             'drop_address' => $order->drop_address,
             'receiver_name' => $order->receiver_name,
             'receiver_phone' => $order->receiver_phone,
+            // Set when it is for somebody else than the customer.
+            'for_someone' => $order->forSomeone(),
             'note' => $order->note,
             'prep_minutes' => $order->prep_minutes,
             'ready_at' => $order->ready_at?->toIso8601String(),

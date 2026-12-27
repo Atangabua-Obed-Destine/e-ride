@@ -377,7 +377,7 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         $lock = 'eride:store-order:' . $customer->id;
         $got = DB::selectOne('SELECT GET_LOCK(?, 15) AS l', [$lock]);
         try {
-            if ($same = $this->justPlaced($customer, $store, $way, $quote)) {
+            if ($same = $this->justPlaced($customer, $store, $way, $quote, $input)) {
                 return $same->fresh(['items', 'store']);
             }
             return $this->createOrder($customer, $store, $input, $quote, $way, $arriveAt, $room);
@@ -388,22 +388,27 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
         }
     }
 
-    /** The same basket from the same customer, sent to this store in the last two minutes. */
-    private function justPlaced(User $customer, Store $store, string $way, array $quote): ?StoreOrder
+    /** The same basket from the same customer, sent to this store for the same place in the last two minutes. */
+    private function justPlaced(User $customer, Store $store, string $way, array $quote, array $input): ?StoreOrder
     {
         $fingerprint = fn(iterable $lines) => collect($lines)
             ->map(fn($l) => ($l['store_item_id'] ?? '') . '|' . ($l['name'] ?? '') . '|' . (int)($l['quantity'] ?? 0))
             ->sort()->values()->implode(';');
         $wanted = $fingerprint($quote['items']);
+        $digits = fn($phone) => substr(preg_replace('/\D/', '', (string)$phone), -9);
+        $for = $digits(trim($input['receiver_phone'] ?? '') ?: $customer->phone);
         return StoreOrder::where('customer_id', $customer->id)
             ->where('store_id', $store->id)
             ->where('fulfilment', $way)
             ->where('status', StoreOrder::AWAITING_CONFIRMATION)
             ->where('placed_at', '>=', now()->subMinutes(2))
+            // One for oneself and the same for one's mother are two orders.
+            ->when($way === StoreOrder::DELIVERY, fn($q) => $q->whereBetween('drop_latitude', [(float)$input['drop_latitude'] - 0.001, (float)$input['drop_latitude'] + 0.001])
+                ->whereBetween('drop_longitude', [(float)$input['drop_longitude'] - 0.001, (float)$input['drop_longitude'] + 0.001]))
             ->with('items')
             ->latest('placed_at')
             ->get()
-            ->first(fn(StoreOrder $o) => $fingerprint($o->items->map(fn($i) => $i->only(['store_item_id', 'name', 'quantity']))) === $wanted);
+            ->first(fn(StoreOrder $o) => ($way !== StoreOrder::DELIVERY || $digits($o->receiver_phone) === $for) && $fingerprint($o->items->map(fn($i) => $i->only(['store_item_id', 'name', 'quantity']))) === $wanted);
     }
 
     private function createOrder(User $customer, Store $store, array $input, array $quote, string $way, ?Carbon $arriveAt, ?array $room): StoreOrder
@@ -1781,6 +1786,8 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
             $amount = getCurrencyFormat($paidAmount ?? ($order->refunded_amount ?: $order->total));
             // Cancelled after payment with refunds off: no refund is promised.
             $paidNoRefund = $order->payment_status === StoreOrder::PAID && (float)$order->refunded_amount <= 0;
+            // For somebody else: they get the food (and need the code), the customer gets the news.
+            $for = $order->forSomeone();
             $rider = trim((string)$order->trip?->driver?->first_name) ?: translate(key: 'Your rider', locale: $locale);
             // Whoever received the money sends it back.
             $refundLine = translate(key: '{store} sends {amount} back to your Mobile Money number.',
@@ -1792,7 +1799,8 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                 ],
                 'accepted' => [
                     translate(key: '{store} is preparing your order', replace: ['store' => $store], locale: $locale),
-                    translate(key: 'Ready in about {minutes} min. A rider will bring it to you.', replace: ['minutes' => $order->prep_minutes], locale: $locale),
+                    $for ? translate(key: 'Ready in about {minutes} min. A rider will bring it to {name}.', replace: ['minutes' => $order->prep_minutes, 'name' => $for], locale: $locale)
+                        : translate(key: 'Ready in about {minutes} min. A rider will bring it to you.', replace: ['minutes' => $order->prep_minutes], locale: $locale),
                 ],
                 'accepted_here' => $order->isRoom() ? [
                     translate(key: '{store} is preparing your order', replace: ['store' => $store], locale: $locale),
@@ -1829,16 +1837,16 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                 'confirmed' => [
                     translate(key: '{store} confirmed your order', replace: ['store' => $store], locale: $locale),
                     $order->byStore()
-                        ? translate(key: 'You are close by, so their own staff will bring it. Pay within {minutes} minutes and they start.', replace: ['minutes' => self::PAY_MINUTES], locale: $locale)
+                        ? translate(key: $for ? '{name} is close by, so their own staff will bring it. Pay within {minutes} minutes and they start.' : 'You are close by, so their own staff will bring it. Pay within {minutes} minutes and they start.', replace: ['minutes' => self::PAY_MINUTES, 'name' => $for], locale: $locale)
                         : translate(key: 'Pay within {minutes} minutes and they start cooking.', replace: ['minutes' => self::PAY_MINUTES], locale: $locale),
                 ],
                 'accepted_store' => [
                     translate(key: '{store} is preparing your order', replace: ['store' => $store], locale: $locale),
-                    translate(key: 'Ready in about {minutes} min. Their own staff will bring it. Give them your code {code} at the door.', replace: ['minutes' => $order->prep_minutes, 'code' => $order->collect_code], locale: $locale),
+                    translate(key: $for ? 'Ready in about {minutes} min. Their own staff will bring it. Send the code {code} to {name}, who gives it at the door.' : 'Ready in about {minutes} min. Their own staff will bring it. Give them your code {code} at the door.', replace: ['minutes' => $order->prep_minutes, 'code' => $order->collect_code, 'name' => $for], locale: $locale),
                 ],
                 'out_store' => [
                     translate(key: 'Your {store} order is on the way', replace: ['store' => $store], locale: $locale),
-                    translate(key: 'Their staff are bringing it to you. Give them your code {code} when you have your order.', replace: ['code' => $order->collect_code], locale: $locale),
+                    translate(key: $for ? 'Their staff are bringing it to {name}, who gives them the code {code}.' : 'Their staff are bringing it to you. Give them your code {code} when you have your order.', replace: ['code' => $order->collect_code, 'name' => $for], locale: $locale),
                 ],
                 'now_rider' => [
                     translate(key: 'A rider will bring your {store} order', replace: ['store' => $store], locale: $locale),
@@ -1877,7 +1885,7 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                 ],
                 'rider_assigned' => [
                     translate(key: '{rider} is collecting your order', replace: ['rider' => $rider], locale: $locale),
-                    translate(key: 'They will pick it up at {store} and bring it to you.', replace: ['store' => $store], locale: $locale),
+                    translate(key: $for ? 'They will pick it up at {store} and bring it to {name}.' : 'They will pick it up at {store} and bring it to you.', replace: ['store' => $store, 'name' => $for], locale: $locale),
                 ],
                 'still_looking' => [
                     translate(key: 'Still finding a rider for your order', locale: $locale),
@@ -1885,7 +1893,7 @@ class StoreOrderService extends BaseService implements StoreOrderServiceInterfac
                 ],
                 'picked_up' => [
                     translate(key: 'Your {store} order is on the way', replace: ['store' => $store], locale: $locale),
-                    translate(key: '{rider} has picked it up and is heading to you.', replace: ['rider' => $rider], locale: $locale),
+                    translate(key: $for ? '{rider} has picked it up and is heading to {name}.' : '{rider} has picked it up and is heading to you.', replace: ['rider' => $rider, 'name' => $for], locale: $locale),
                 ],
                 'delivered' => [
                     translate(key: 'Your {store} order was delivered', replace: ['store' => $store], locale: $locale),

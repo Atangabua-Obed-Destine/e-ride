@@ -237,8 +237,8 @@ class AccountEraser
         }
         $this->drop('market_messages', DB::table('market_messages')->where('sender_id', $this->id));
         $this->blank('market_conversations', DB::table('market_conversations')->where('buyer_id', $this->id)->orWhere('seller_id', $this->id), ['last_message' => null, 'buyer_unread' => 0, 'seller_unread' => 0]);
-        $this->blank('market_orders', DB::table('market_orders')->where('buyer_id', $this->id), ['drop_lat' => null, 'drop_lng' => null, 'drop_address' => null, 'note' => null]);
-        $this->blank('market_orders', DB::table('market_orders')->where('seller_id', $this->id), ['decline_note' => null]);
+        $this->blank('market_orders', DB::table('market_orders')->where('buyer_id', $this->id), ['drop_lat' => null, 'drop_lng' => null, 'drop_address' => null, 'note' => null, 'parcel_ref' => null, 'missing_note' => null]);
+        $this->blank('market_orders', DB::table('market_orders')->where('seller_id', $this->id), ['decline_note' => null, 'parcel_ref' => null, 'missing_note' => null]);
         foreach (DB::table('market_bookings')->where('client_id', $this->id)->pluck('photos') as $photos) {
             $this->file('public', 'market/booking/', $photos);
         }

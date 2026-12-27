@@ -100,8 +100,8 @@ class OpenMapImport
     /** Of one category in one city: more than a person can look at is no help. */
     private const MOST_EACH = 200;
     /** Said of thousands of places, so it names none of them. */
-    private const NAMELESS = ['hotel', 'motel', 'auberge', 'guest house', 'pharmacy', 'pharmacie', 'hospital', 'hopital', 'clinic', 'clinique', 'health center', 'health centre', 'centre de sante', 'market', 'marche', 'supermarket', 'supermarche',
-        'bank', 'banque', 'restaurant', 'snack', 'snack bar', 'bar', 'cafe', 'cafeteria', 'boulangerie', 'bakery', 'park', 'parc', 'jardin', 'garden', 'monument', 'statue', 'beach', 'plage', 'bus station', 'gare routiere', 'agence de voyage', 'laboratoire'];
+    private const NAMELESS = ['hotel', 'motel', 'auberge', 'guest house', 'pharmacy', 'pharmacie', 'hospital', 'hopital', 'clinic', 'clinique', 'health center', 'health centre', 'centre de sante', 'centre medical', 'medical center', 'medical centre', 'dispensaire', 'market', 'marche', 'supermarket', 'supermarche',
+        'bank', 'banque', 'restaurant', 'snack', 'snack bar', 'bar', 'cafe', 'cafeteria', 'boulangerie', 'bakery', 'park', 'parc', 'jardin', 'garden', 'monument', 'statue', 'beach', 'plage', 'bus station', 'gare routiere', 'gares routieres', 'agence de voyage', 'laboratoire'];
 
     /**
      * Brings the hotels, hospitals, pharmacies, sights... of a city for Explore. Nobody sees them in

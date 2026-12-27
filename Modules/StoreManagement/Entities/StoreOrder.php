@@ -163,6 +163,14 @@ class StoreOrder extends Model
         return ($this->fulfilment ?? self::DELIVERY) === self::DELIVERY;
     }
 
+    /** Food sent to somebody else ("Ngwa"), who gets it at the door; null: the customer eats it. */
+    public function forSomeone(): ?string
+    {
+        $digits = fn($p) => substr(preg_replace('/\D/', '', (string)$p), -9);
+        return $this->isDelivery() && trim((string)$this->receiver_name) !== '' && $digits($this->receiver_phone) !== ''
+            && $digits($this->receiver_phone) !== $digits($this->customer?->phone) ? trim($this->receiver_name) : null;
+    }
+
     /** A delivery the store's own staff bring: no rider, a code at the door. */
     public function byStore(): bool
     {

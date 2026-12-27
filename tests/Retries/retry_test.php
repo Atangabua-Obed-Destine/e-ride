@@ -88,14 +88,15 @@ try {
         $customer = Modules\UserManagement\Entities\User::find($copy->customer_id);
         $store = $copy->store;
         $quote = ['items' => $model->items->map(fn($l) => $l->only(['store_item_id', 'name', 'unit_price', 'quantity', 'line_total']))->reverse()->values()->all()];
-        $same = call($orders, 'justPlaced', [$customer, $store, $copy->fulfilment, $quote]);
+        $input = ['receiver_phone' => $copy->receiver_phone, 'drop_latitude' => $copy->drop_latitude, 'drop_longitude' => $copy->drop_longitude];
+        $same = call($orders, 'justPlaced', [$customer, $store, $copy->fulfilment, $quote, $input]);
         check('same basket again: the order already sent', (string)$same?->id === (string)$copy->id);
         $more = $quote;
         $more['items'][0]['quantity'] += 1;
-        check('a changed quantity is a new order', call($orders, 'justPlaced', [$customer, $store, $copy->fulfilment, $more]) === null);
-        check('another way to get it is a new order', call($orders, 'justPlaced', [$customer, $store, $copy->fulfilment === 'pickup' ? 'delivery' : 'pickup', $quote]) === null);
+        check('a changed quantity is a new order', call($orders, 'justPlaced', [$customer, $store, $copy->fulfilment, $more, $input]) === null);
+        check('another way to get it is a new order', call($orders, 'justPlaced', [$customer, $store, $copy->fulfilment === 'pickup' ? 'delivery' : 'pickup', $quote, $input]) === null);
         StoreOrder::whereKey($copy->id)->update(['placed_at' => now()->subMinutes(3)]);
-        check('the same basket three minutes later is a new order', call($orders, 'justPlaced', [$customer, $store, $copy->fulfilment, $quote]) === null);
+        check('the same basket three minutes later is a new order', call($orders, 'justPlaced', [$customer, $store, $copy->fulfilment, $quote, $input]) === null);
     }
 
     /* ---------------- The other guards: their queries run on this database */

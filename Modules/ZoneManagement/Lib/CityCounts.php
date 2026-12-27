@@ -14,6 +14,12 @@ use Throwable;
 /** The list of cities to look at, for one service: how much there is in each, one's own first. */
 class CityCounts
 {
+    /** Is there anything of it in another city than this one? */
+    public static function elsewhere(string $what, ?array $home, bool $tester = false): bool
+    {
+        return collect(self::picker($what, $home, $tester))->contains(fn($c) => !$c['mine'] && $c['items'] > 0);
+    }
+
     /** @return array<int, array{id:int,name:string,region:string,with:string[],items:int,mine:bool,open:bool}> */
     public static function picker(string $what, ?array $home, bool $tester = false): array
     {
