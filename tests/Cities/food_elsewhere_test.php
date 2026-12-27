@@ -119,6 +119,15 @@ run(function () {
     $t = $told('picked_up');
     check('in French', str_contains($t, 'se dirige vers Mama Bih'), $t);
 
+    /* "a rider is collecting it" only once there is a rider */
+    $order->forceFill(['delivered_by' => 'rider', 'status' => StoreOrder::RIDER_REQUESTED, 'rider_requested_at' => now()])->save();
+    $line = fn() => collect(api('GET', '/api/customer/activity', [], $son->fresh())[1]['data']['items'] ?? [])->firstWhere('kind', 'food_rider');
+    check('nobody took it yet: still looking', ($line()['params']['rider'] ?? null) === false, api('GET', '/api/customer/activity', [], $son->fresh())[1]);
+    $trip = (string)Str::uuid();
+    DB::table('trip_requests')->insert(['id' => $trip, 'ref_id' => 900001, 'type' => PARCEL, 'current_status' => ACCEPTED, 'driver_id' => person('Rider', 'driver')->id, 'customer_id' => $son->id, 'estimated_fare' => 1, 'actual_fare' => 1, 'estimated_distance' => 1, 'created_at' => now(), 'updated_at' => now()]);
+    $order->forceFill(['trip_request_id' => $trip])->save();
+    check('a rider took it: said so', ($line()['params']['rider'] ?? null) === true, $line());
+
     updateBusinessSetting(keyName: 'look_food', settingType: 'city_settings', value: '0');
     $flush();
     check('switched off in the admin: not offered', $look(DLA) === false);

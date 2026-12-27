@@ -67,7 +67,7 @@ class ActivityController extends Controller
         }
         $respond = StoreSettings::all()['partner_response_minutes'];
         $out = [];
-        $orders = StoreOrder::with('store.parent')->where('customer_id', $userId)
+        $orders = StoreOrder::with(['store.parent', 'trip'])->where('customer_id', $userId)
             ->where(fn($q) => $q->whereIn('status', [StoreOrder::AWAITING_CONFIRMATION, StoreOrder::CHANGES_PROPOSED, StoreOrder::PLACED,
                 StoreOrder::ACCEPTED, StoreOrder::RIDER_REQUESTED, StoreOrder::PICKED_UP])
                 ->orWhere(fn($w) => $w->where('status', StoreOrder::AWAITING_PAYMENT)->whereNotNull('confirmed_at')))
@@ -83,7 +83,9 @@ class ActivityController extends Controller
                 // Eat there or collect: the way, and "it is ready" needs them now.
                 StoreOrder::ACCEPTED => $this->item('food_preparing', $o->id, !$o->isDelivery() && $o->ready_told_at ? 'now' : 'progress', null, $o->accepted_at,
                     $p + ['time' => $o->ready_at?->toIso8601String(), 'way' => $o->fulfilment ?? StoreOrder::DELIVERY, 'ready' => !$o->isDelivery() && $o->ready_told_at !== null]),
-                StoreOrder::RIDER_REQUESTED => $this->item('food_rider', $o->id, 'progress', null, $o->rider_requested_at, $p),
+                StoreOrder::RIDER_REQUESTED => $this->item('food_rider', $o->id, 'progress', null, $o->rider_requested_at,
+                    // Nobody took it yet: the app says it is still looking.
+                    $p + ['rider' => $o->trip?->driver_id !== null && $o->trip->current_status !== CANCELLED]),
                 default => $this->item('food_on_the_way', $o->id, 'progress', null, $o->picked_up_at, $p),
             };
         }
