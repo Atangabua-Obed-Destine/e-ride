@@ -14,6 +14,9 @@ use Throwable;
 /** The list of cities to look at, for one service: how much there is in each, one's own first. */
 class CityCounts
 {
+    /** The towns most people look for: before the small ones when there is as much (or nothing yet) in each. */
+    private const BIG = ['douala', 'yaounde', 'bamenda', 'bafoussam', 'buea', 'garoua', 'maroua', 'ngaoundere', 'kumba', 'kribi', 'dschang', 'bertoua', 'ebolowa', 'edea', 'nkongsamba'];
+
     /** Is there anything of it in another city than this one? */
     public static function elsewhere(string $what, ?array $home, bool $tester = false): bool
     {
@@ -37,6 +40,8 @@ class CityCounts
             }
         }
         $mine = $home['area_id'] ?? null;
+        $big = array_flip(self::BIG);
+        $rank = fn($c) => $big[\Illuminate\Support\Str::slug(\Illuminate\Support\Str::ascii($c['name']))] ?? 99;
         return collect(Cities::all())
             // Towns served together are one line ("Buea", with Limbe and Tiko).
             ->filter(fn($c) => $c['area_id'] === $c['id'] && CitySettings::on($what, $c, $tester))
@@ -48,7 +53,7 @@ class CityCounts
             ])
             // Food only where a shop delivers: an empty city is no choice there.
             ->when($what === 'food', fn($l) => $l->filter(fn($c) => $c['items'] > 0))
-            ->sort(fn($a, $b) => [$b['mine'], $b['items'], $a['name']] <=> [$a['mine'], $a['items'], $b['name']])->values()->all();
+            ->sort(fn($a, $b) => [$b['mine'], $b['items'], $rank($a), $a['name']] <=> [$a['mine'], $a['items'], $rank($b), $b['name']])->values()->all();
     }
 
     /** What is there now, by city id. */

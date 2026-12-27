@@ -178,6 +178,8 @@ run(function () {
     [$code, $b] = api('GET', '/api/customer/cities', ['for' => 'explore'] + HERE, $rider);
     $list = $b['data']['cities'];
     check('the cities to look at: mine first, then those with most', $code === 200 && $b['data']['enabled'] && $list[0]['name'] === 'Bamenda' && $list[0]['mine'] && $list[1]['name'] === 'Douala' && $list[1]['items'] === 3 && count($list) > 30, array_slice($list, 0, 3));
+    $empty = array_column(array_filter($list, fn($c) => !$c['items'] && !$c['mine']), 'name');
+    check('with nothing in them yet, the big cities still come before the small towns', $empty[0] === 'Yaoundé' && array_search('Bafoussam', $empty) < array_search('Abong-Mbang', $empty), array_slice($empty, 0, 6));
     $buea = collect($list)->firstWhere('name', 'Buea');
     check('Limbe is found under Buea', in_array('Limbe', $buea['with'], true) && !collect($list)->contains('name', 'Limbe'), $buea);
     [, $b] = api('GET', '/api/customer/cities', ['for' => 'homes'] + HERE, $rider);

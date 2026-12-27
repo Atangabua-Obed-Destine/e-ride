@@ -44,13 +44,20 @@ class LandmarkService
         $found = $this->search($words, $limit, $city);
         if ($city && $found->count() < $limit) {
             // The same words in another city, named so nobody rides to the wrong market.
-            $found = $found->concat($this->search($words, $limit, $city, true))->take($limit);
+            // A city was written: elsewhere only what carries that name too ("Douala Road"), not "Abakwa" for "Akwa Douala".
+            $found = $found->concat($this->search($written ? $text : $words, $limit, $city, true)
+                ->filter(fn($l) => !$written || (Cities::find($l->name . ' ' . $l->aliases)['id'] ?? null) === $written['id']))->take($limit);
         }
         foreach ($found as $landmark) {
             $out[] = $this->landmarkSuggestion($landmark, $city, $lat, $lng);
         }
-        // Google away: a city's own name still finds the city ("Douala", "Yaou…").
-        return $always ? array_merge($this->cities($text), $out) : $out;
+        if (!$always) {
+            return $out;
+        }
+        // Google away: a city's own name still finds the city ("Douala", "Yaou…", "doula"); and a place we
+        // do not know in a city we do ("Akwa Douala") opens the map on that city.
+        $cities = $this->cities($text);
+        return $cities ? array_merge($cities, $out) : array_merge($out, $written ? [$this->citySuggestion($written)] : []);
     }
 
     /** Cities named by this text, or beginning with it. The app answers one that is far with the bus. */
@@ -59,7 +66,16 @@ class LandmarkService
         $plain = Cities::plain($text);
         $exact = Cities::exact($text);
         $found = $exact ? [$exact] : (mb_strlen($plain) < 3 ? [] : array_slice(array_values(array_filter(Cities::all(), fn($c) => collect($c['words'])->contains(fn($w) => str_starts_with($w, $plain)))), 0, 3));
-        return array_map(fn($c) => $this->suggestion(self::CITY . $c['id'], Cities::label($c), translate(\Modules\BusManagement\Lib\CameroonRegions::REGIONS[$c['region']] ?? 'Cameroon'), 'city'), $found);
+        if (!$found && strlen($plain) >= 5) {
+            // One slip of the finger, the first letter right: "doula", "yaunde", "bamend".
+            $found = array_slice(array_values(array_filter(Cities::all(), fn($c) => collect($c['words'])->contains(fn($w) => $w[0] === $plain[0] && levenshtein($w, $plain) === 1))), 0, 2);
+        }
+        return array_map(fn($c) => $this->citySuggestion($c), $found);
+    }
+
+    protected function citySuggestion(array $city): array
+    {
+        return $this->suggestion(self::CITY . $city['id'], Cities::label($city), translate(\Modules\BusManagement\Lib\CameroonRegions::REGIONS[$city['region']] ?? 'Cameroon'), 'city');
     }
 
     /** "main market douala" is "main market" in Douala. A city alone stays as it was typed. @return array{0:string,1:?array} */

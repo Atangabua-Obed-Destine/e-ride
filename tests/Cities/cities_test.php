@@ -110,6 +110,10 @@ run(function () {
         && in_array('Zentral Market, Bamenda', $names($list), true) && in_array('Zentral Market, Douala', $names($list), true), $names($list));
     $list = $service->suggestions('zentral market douala', null, Cities::find('Buea'), 4.1570, 9.2310, true);
     check('"... market douala" typed in Buea finds the one in Douala first', $list && $list[0]['placePrediction']['distanceMeters'] > 40000 && $list[0]['placePrediction']['distanceMeters'] < 70000, $names($list));
+    $said = fn(string $q) => collect($service->suggestions($q, null, Cities::find('Bamenda'), 5.96, 10.15, true))->map(fn($s) => $s['placePrediction']['structuredFormat']['mainText']['text'])->all();
+    \Modules\PlaceManagement\Entities\Landmark::create(['name' => 'Abakwa Travels', 'latitude' => 5.95, 'longitude' => 10.15, 'is_active' => 1]);
+    check('a place we do not know in Douala opens Douala, not a namesake in Bamenda', $said('akwa douala') === ['Douala'], $said('akwa douala'));
+    check('one slip in the name of the city is forgiven', $said('doula') === ['Douala'] && ($said('yaunde')[0] ?? '') === 'Yaoundé', [$said('doula'), $said('yaunde')]);
     $list = $service->suggestions('zentral', null, null, null, null, true);
     check('without a city: all, most used first, as before', count($list) === 3 && $names($list)[0] === 'Zentral Market, Bamenda', $names($list));
     check('no landmark near: the city names the place', str_starts_with($service->addressNear(3.893, 11.51, 'fr')['results'][0]['formatted_address'], 'Yaoundé'), $service->addressNear(3.893, 11.51, 'fr'));
