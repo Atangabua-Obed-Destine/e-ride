@@ -25,6 +25,8 @@ class SettingsCatalog
                     'about' => 'Name, logo, contact, currency, time zone, maintenance mode.', 'when' => 'Once at launch, and when contact details change.', 'status' => 'business_info'],
                 ['title' => 'Cities', 'route' => 'admin.cities.index', 'icon' => 'bi-buildings', 'gate' => 'zone',
                     'about' => 'Open a city step by step, and what each city does its own way: how far drivers are searched, support line, services, driver papers.', 'when' => 'Before E-Ride starts in a new city.'],
+                ['title' => 'Looking at other cities', 'route' => 'admin.cities.index', 'icon' => 'bi-signpost-2', 'gate' => 'zone_edit', 'hash' => 'look',
+                    'about' => 'Customers see hotels, places, homes and jobs of another city before they travel, and send food to somebody there. One switch each.', 'when' => 'To turn one of them off.'],
                 ['title' => 'Zones', 'route' => 'admin.zone.index', 'icon' => 'bi-map', 'gate' => 'zone',
                     'about' => 'The areas E-Ride serves. Fares, drivers and services all work per zone.', 'when' => 'Before opening a new town or neighbourhood.', 'status' => 'zones'],
                 ['title' => 'App versions', 'route' => 'admin.business.app-version-setup.index', 'icon' => 'bi-phone', 'gate' => 'business',
@@ -161,7 +163,7 @@ class SettingsCatalog
                     continue;
                 }
                 try {
-                    $card['url'] = route($card['route'], $card['params'] ?? []);
+                    $card['url'] = route($card['route'], $card['params'] ?? []) . (isset($card['hash']) ? '#' . $card['hash'] : '');
                 } catch (Throwable) {
                     continue;
                 }

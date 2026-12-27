@@ -18,7 +18,7 @@ class PlaceCategoryController extends Controller
     public function index(): View
     {
         $categories = PlaceCategory::orderBy('sort')->orderBy('name')->get();
-        $counts = Place::selectRaw('explore_category, count(*) as n')->groupBy('explore_category')->pluck('n', 'explore_category');
+        $counts = Place::whereNull('check_state')->selectRaw('explore_category, count(*) as n')->groupBy('explore_category')->pluck('n', 'explore_category');
         return view('placemanagement::admin.places.categories', compact('categories', 'counts'));
     }
 

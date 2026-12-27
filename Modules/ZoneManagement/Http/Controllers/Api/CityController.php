@@ -11,6 +11,9 @@ use Modules\UserManagement\Service\DriverPresence;
 use Modules\ZoneManagement\Entities\City;
 use Modules\ZoneManagement\Lib\Cities;
 use Modules\ZoneManagement\Lib\CitySettings;
+use Modules\ZoneManagement\Lib\CityCounts;
+use Modules\ZoneManagement\Lib\Looking;
+use Modules\ZoneManagement\Lib\RideArea;
 use Modules\ZoneManagement\Service\CityService;
 
 /** The person's city, for both apps: what is open there, what is not yet, and the waiting list. */
@@ -30,7 +33,7 @@ class CityController extends Controller
         $user = auth('api')->user();
         $lat = $request->filled('lat') ? (float)$request->query('lat') : null;
         $lng = $request->filled('lng') ? (float)$request->query('lng') : null;
-        $city = Cities::get($request->query('city')) ?? ($lat !== null && $lng !== null ? Cities::at($lat, $lng) : Cities::forRequest($request));
+        $city = Looking::asked($request) ?? ($lat !== null && $lng !== null ? Cities::at($lat, $lng) : Cities::forRequest($request));
         $out = $this->cities->describe($city, $user, $this->lang($request), $lat, $lng);
         if ($user?->user_type === DRIVER) {
             $out += $this->driver((string)$user->id, $city);
@@ -38,10 +41,22 @@ class CityController extends Controller
         return response()->json(responseFormatter(DEFAULT_200, $out));
     }
 
-    /** Every city, the open ones first: to look at another one, or to say where one lives. */
+    /**
+     * Every city, the open ones first: to look at another one, or to say where one lives.
+     * ?for=explore|homes|jobs|food: to choose where to look, with how much there is in each.
+     */
     public function index(Request $request): JsonResponse
     {
         $lang = $this->lang($request);
+        $for = $request->query('for');
+        if (is_string($for) && in_array($for, Looking::WHAT, true)) {
+            $home = Cities::forRequest($request);
+            return response()->json(responseFormatter(DEFAULT_200, [
+                'enabled' => Looking::allowed($for),
+                'home' => RideArea::city($home),
+                'cities' => Looking::allowed($for) ? CityCounts::picker($for, $home, RideArea::tester(auth('api')->user())) : [],
+            ]));
+        }
         $rank = [City::OPEN => 0, City::PAUSED => 1, City::SOON => 2];
         $list = collect(Cities::all())->map(fn($c) => [
             'id' => $c['id'], 'name' => Cities::label($c, $lang), 'status' => isset($rank[$c['status']]) ? $c['status'] : City::LISTED,

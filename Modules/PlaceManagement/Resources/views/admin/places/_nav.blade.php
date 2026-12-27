@@ -2,6 +2,10 @@
     <li class="nav-item">
         <a class="nav-link {{ $active === 'listings' ? 'active' : '' }}" href="{{ route('admin.place.index') }}">{{ translate('Verified_listings') }}</a>
     </li>
+    @php($toCheck = \Modules\PlaceManagement\Entities\Place::where('check_state', 'waiting')->count())
+    <li class="nav-item">
+        <a class="nav-link {{ $active === 'from-map' ? 'active' : '' }}" href="{{ route('admin.place.from-map') }}">{{ translate('From the map') }}@if($toCheck) <span class="badge bg-warning text-dark">{{ number_format($toCheck) }}</span>@endif</a>
+    </li>
     <li class="nav-item">
         <a class="nav-link {{ $active === 'on-duty' ? 'active' : '' }}" href="{{ route('admin.place.on-duty') }}">{{ translate('On-duty_pharmacies') }}</a>
     </li>

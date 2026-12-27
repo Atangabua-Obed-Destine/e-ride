@@ -31,6 +31,7 @@ class PlaceManagementServiceProvider extends ServiceProvider
 
         if ($this->app->runningInConsole()) {
             $this->commands([
+                \Modules\PlaceManagement\Console\PlacesFromMap::class,
                 \Modules\PlaceManagement\Console\ListingsSweep::class,
                 \Modules\PlaceManagement\Console\ListingsVisitSoon::class,
                 \Modules\PlaceManagement\Console\ListingReservationsTick::class,

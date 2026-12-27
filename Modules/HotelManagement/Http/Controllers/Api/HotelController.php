@@ -29,7 +29,7 @@ class HotelController extends Controller
      * Adds the partner part (free rooms for the dates, answer time) to verified places to stay, partners
      * first. Called by the Explore list for "stay". Without dates: tonight.
      */
-    public static function enrich(array $verified, Request $request): array
+    public static function enrich(array $verified, Request $request, bool $anywhere = false): array
     {
         if (!HotelSettings::enabled() || !$verified) {
             return $verified;
@@ -41,7 +41,8 @@ class HotelController extends Controller
             $verified[$i]['partner'] = $hotel ? HotelPresenter::partner($hotel, $from, $to) : null;
         }
         // Partners first, when they are around: not a partner across the city before the hotel next door.
-        $first = fn($p) => $p['partner'] && (($p['distance_km'] ?? null) === null || $p['distance_km'] <= self::PARTNER_FIRST_KM) ? 0 : 1;
+        // Choosing a hotel in a city one is not in yet ($anywhere): the partners, who answer, wherever they stand.
+        $first = fn($p) => $p['partner'] && ($anywhere || ($p['distance_km'] ?? null) === null || $p['distance_km'] <= self::PARTNER_FIRST_KM) ? 0 : 1;
         usort($verified, fn($a, $b) => [$first($a), $a['distance_km'] ?? PHP_INT_MAX] <=> [$first($b), $b['distance_km'] ?? PHP_INT_MAX]);
         return $verified;
     }

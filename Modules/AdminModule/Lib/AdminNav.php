@@ -111,6 +111,7 @@ class AdminNav
             ]],
             ['key' => 'explore', 'title' => 'Explore', 'icon' => 'bi-compass', 'items' => [
                 ['title' => 'Verified places', 'route' => 'admin.place.index', 'icon' => 'bi-geo-alt', 'gate' => 'place', 'active' => ['admin/places', 'admin/places/create', 'admin/places/*/edit'], 'words' => 'listings explore bamenda'],
+                ['title' => 'Places from the map', 'route' => 'admin.place.from-map', 'icon' => 'bi-map', 'gate' => 'place', 'active' => ['admin/places/from-map*'], 'words' => 'openstreetmap hotels pharmacies hospitals check other cities douala yaounde buea limbe'],
                 ['title' => 'Tours', 'route' => 'admin.place.tours', 'icon' => 'bi-signpost-split', 'gate' => 'place', 'active' => ['admin/places/tours*'], 'words' => 'guide stops'],
                 ['title' => 'Ratings', 'route' => 'admin.place.ratings', 'icon' => 'bi-star', 'gate' => 'place', 'active' => ['admin/places/ratings*'], 'words' => 'reviews'],
                 ['title' => 'On-duty pharmacies', 'route' => 'admin.place.on-duty', 'icon' => 'bi-capsule', 'gate' => 'place', 'active' => ['admin/places/on-duty*'], 'words' => 'pharmacie de garde'],

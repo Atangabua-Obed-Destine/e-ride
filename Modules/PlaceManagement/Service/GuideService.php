@@ -29,6 +29,8 @@ class GuideService
     private const CITY_KMH = 22;
     /** Time to spend at a stop when the team has not set one. */
     private const DEFAULT_STAY = 45;
+    /** Further than this is a trip between cities, not a ride. */
+    private const RIDE_KM = 40;
     /** "Nearby" ideas around a place, km. */
     private const NEARBY_KM = 8;
 
@@ -355,7 +357,8 @@ class GuideService
                 // The ride to this stop from the one before it (the first: from where the person is now).
                 'ride' => $prev
                     ? $this->leg($prev->latitude, $prev->longitude, $p->latitude, $p->longitude, $tour->zone_id)
-                    : ($lat !== null && $lng !== null ? $this->leg($lat, $lng, $p->latitude, $p->longitude, $tour->zone_id) : null),
+                    // Somebody in another city gets there by bus: no ride, and no fare, for that.
+                    : ($lat !== null && $lng !== null && Cities::km($lat, $lng, $p->latitude, $p->longitude) <= self::RIDE_KM ? $this->leg($lat, $lng, $p->latitude, $p->longitude, $tour->zone_id) : null),
             ];
             $prev = $p;
         }

@@ -41,7 +41,7 @@ class OpenMapImport
         }
         $list = Cache::get($key);
         if ($list === null) {
-            [$raw, $error] = $this->fetch($this->box($city));
+            [$raw, $error] = $this->fetch($this->box($city), array_keys(self::KINDS));
             if ($error) {
                 return ['list' => [], 'error' => $error];
             }
@@ -69,9 +69,12 @@ class OpenMapImport
             }
             if ($row['care'] && !$row['known_place']) {
                 [$category, $type] = $row['care'];
-                $place = new Place(['name' => $name, 'category' => $type, 'explore_category' => $category, 'address' => trim(implode(', ', array_filter([$row['area'], $city['name']]))), 'latitude' => $row['lat'], 'longitude' => $row['lng'],
-                    'zone_id' => Cities::zoneAt($row['lat'], $row['lng'])['id'] ?? null, 'phone' => $row['phone'], 'is_active' => 1]);
+                $place = Place::where('map_ref', $row['ref'])->whereNotNull('check_state')->first() ?? new Place();
+                $place->fill(['name' => $name, 'category' => $type, 'explore_category' => $category, 'address' => trim(implode(', ', array_filter([$row['area'], $city['name']]))), 'latitude' => $row['lat'], 'longitude' => $row['lng'],
+                    'zone_id' => Cities::zoneAt($row['lat'], $row['lng'])['id'] ?? null, 'phone' => mb_substr((string)$row['phone'], 0, 25) ?: null, 'is_active' => 1]);
                 $place->source = self::SOURCE;
+                $place->map_ref = $row['ref'];
+                $place->check_state = null;
                 $place->save();
                 $done['places']++;
             }
@@ -80,12 +83,118 @@ class OpenMapImport
         return $done;
     }
 
+    // ------------------------------------------------------------- places for Explore, to check
+
+    /** tag=value => [Explore category, type]. The first that fits: a hotel with a restaurant is a hotel. */
+    private const EXPLORE = [
+        'tourism=hotel' => ['stay', 'hotel'], 'tourism=guest_house' => ['stay', 'guest_house'], 'tourism=motel' => ['stay', 'lodging'], 'tourism=hostel' => ['stay', 'lodging'], 'tourism=apartment' => ['stay', 'lodging'],
+        'amenity=hospital' => ['health', 'hospital'], 'amenity=clinic' => ['health', 'clinic'], 'amenity=doctors' => ['health', 'clinic'], 'healthcare=laboratory' => ['health', 'laboratory'],
+        'amenity=pharmacy' => ['pharmacy', 'pharmacy'],
+        'tourism=museum' => ['visit', 'museum'], 'tourism=gallery' => ['visit', 'art_gallery'], 'tourism=viewpoint' => ['visit', 'viewpoint'], 'tourism=attraction' => ['visit', 'sight'], 'tourism=zoo' => ['visit', 'park'],
+        'historic=monument' => ['visit', 'monument'], 'historic=memorial' => ['visit', 'monument'], 'leisure=park' => ['visit', 'park'], 'leisure=garden' => ['visit', 'park'], 'leisure=nature_reserve' => ['visit', 'park'],
+        'natural=beach' => ['visit', 'sight'], 'waterway=waterfall' => ['visit', 'waterfall'],
+        'amenity=marketplace' => ['market', 'market'], 'shop=mall' => ['market', 'shopping_mall'], 'shop=supermarket' => ['market', 'shopping_mall'],
+        'amenity=bank' => ['bank', 'bank'], 'amenity=bus_station' => ['bus', 'bus_agency'],
+        'amenity=restaurant' => ['eat', 'restaurant'], 'amenity=cafe' => ['eat', 'cafe'], 'amenity=fast_food' => ['eat', 'snack_bar'], 'shop=bakery' => ['eat', 'bakery'],
+    ];
+    /** Of one category in one city: more than a person can look at is no help. */
+    private const MOST_EACH = 200;
+    /** Said of thousands of places, so it names none of them. */
+    private const NAMELESS = ['hotel', 'motel', 'auberge', 'guest house', 'pharmacy', 'pharmacie', 'hospital', 'hopital', 'clinic', 'clinique', 'health center', 'health centre', 'centre de sante', 'market', 'marche', 'supermarket', 'supermarche',
+        'bank', 'banque', 'restaurant', 'snack', 'snack bar', 'bar', 'cafe', 'cafeteria', 'boulangerie', 'bakery', 'park', 'parc', 'jardin', 'garden', 'monument', 'statue', 'beach', 'plage', 'bus station', 'gare routiere', 'agence de voyage', 'laboratoire'];
+
+    /**
+     * Brings the hotels, hospitals, pharmacies, sights... of a city for Explore. Nobody sees them in
+     * the app before somebody at E-Ride looked at them. What E-Ride has, refused or removed before
+     * is not brought again. @return array{added:array<string,int>,error:?string}
+     */
+    public function draw(array $city): array
+    {
+        [$raw, $error] = $this->fetch($this->box($city), array_keys(self::EXPLORE));
+        if ($error) {
+            return ['added' => [], 'error' => $error];
+        }
+        $area = Cities::together($city);
+        $known = Place::withoutGlobalScope('admin_city')->withTrashed()->whereIn('city_id', $area)->get(['name', 'latitude', 'longitude', 'map_ref']);
+        $refs = $known->pluck('map_ref')->filter()->flip();
+        $seen = [];
+        foreach ($known as $p) {
+            $seen[self::sign($p->name)][] = [(float)$p->latitude, (float)$p->longitude];
+        }
+        $quarters = Landmark::withoutGlobalScope('admin_city')->whereIn('city_id', $area)->whereNotNull('area')->where('area', '!=', '')->get(['area', 'latitude', 'longitude']);
+        $added = [];
+        foreach ($this->places($raw, $city) as $row) {
+            $sign = self::sign($row['name']);
+            if (isset($refs[$row['ref']]) || ($added[$row['explore']] ?? 0) >= self::MOST_EACH) {
+                continue;
+            }
+            foreach ($seen[$sign] ?? [] as [$lat, $lng]) {
+                if (Cities::km($lat, $lng, $row['lat'], $row['lng']) < 0.6) {
+                    continue 2;
+                }
+            }
+            $near = $quarters->map(fn($q) => [$q->area, Cities::km($q->latitude, $q->longitude, $row['lat'], $row['lng'])])->sortBy(1)->first();
+            $at = Cities::get(Cities::at($row['lat'], $row['lng'])['id']);
+            $place = new Place(['name' => $row['name'], 'explore_category' => $row['explore'], 'category' => $row['type'],
+                'address' => mb_substr(implode(', ', array_unique(array_filter([$row['street'], $near && $near[1] <= 1.2 ? $near[0] : $row['quarter'], $at['name']]))), 0, 250),
+                'latitude' => $row['lat'], 'longitude' => $row['lng'], 'zone_id' => Cities::zoneAt($row['lat'], $row['lng'])['id'] ?? null,
+                'phone' => $row['phone'], 'whatsapp' => $row['whatsapp'], 'website' => $row['website'], 'is_active' => 0]);
+            $place->source = self::SOURCE;
+            $place->map_ref = $row['ref'];
+            $place->check_state = 'waiting';
+            $place->save();
+            $seen[$sign][] = [$row['lat'], $row['lng']];
+            $added[$row['explore']] = ($added[$row['explore']] ?? 0) + 1;
+        }
+        return ['added' => $added, 'error' => null];
+    }
+
+    /** "Hotel Mansa" and "Mansa Hotel" are one name. */
+    private static function sign(string $name): string
+    {
+        $words = array_diff(explode(' ', Cities::plain($name)), ['the', 'de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'of', 'and', 'et', '']);
+        sort($words);
+        return implode(' ', $words);
+    }
+
+    /** What the map answered, as places: those with a phone or a website first (they are looked after), then the most central. */
+    private function places(array $elements, array $city): array
+    {
+        $out = [];
+        foreach ($elements as $e) {
+            $tags = array_map(fn($v) => trim((string)$v), $e['tags'] ?? []);
+            $lat = $e['lat'] ?? $e['center']['lat'] ?? null;
+            $lng = $e['lon'] ?? $e['center']['lon'] ?? null;
+            $name = preg_replace('/\s+/u', ' ', $tags['name'] ?? '');
+            if ($lat === null || $lng === null || mb_strlen($name) < 3 || mb_strlen($name) > 90 || !preg_match('/\p{L}/u', $name) || in_array(Cities::plain($name), self::NAMELESS, true)
+                || in_array('yes', [$tags['disused'] ?? '', $tags['abandoned'] ?? '', $tags['demolished'] ?? ''], true) || in_array($tags['opening_hours'] ?? '', ['closed', 'off'], true)) {
+                continue;
+            }
+            $kind = collect(array_keys(self::EXPLORE))->first(fn($k) => ($tags[strtok($k, '=')] ?? null) === substr($k, strpos($k, '=') + 1));
+            $at = $kind ? Cities::at((float)$lat, (float)$lng) : null;
+            if (!$at || $at['area_id'] !== $city['area_id']) {
+                continue;
+            }
+            $phone = fn(string ...$keys) => collect($keys)->map(fn($k) => trim(preg_split('/[;,\/]/', $tags[$k] ?? '')[0]))->first(fn($v) => strlen(preg_replace('/\D/', '', $v)) >= 8 && strlen($v) <= 25 && preg_match('/^[+()\d\s.\-]+$/', $v));
+            $site = $tags['website'] ?? $tags['contact:website'] ?? '';
+            $row = ['ref' => substr((string)($e['type'] ?? 'n'), 0, 1) . ($e['id'] ?? ''), 'name' => $name, 'explore' => self::EXPLORE[$kind][0], 'type' => self::EXPLORE[$kind][1], 'lat' => round((float)$lat, 6), 'lng' => round((float)$lng, 6),
+                'street' => mb_substr($tags['addr:street'] ?? '', 0, 80), 'quarter' => mb_substr($tags['addr:suburb'] ?? $tags['addr:quarter'] ?? $tags['addr:neighbourhood'] ?? '', 0, 60),
+                'phone' => $phone('phone', 'contact:phone', 'contact:mobile', 'mobile'), 'whatsapp' => $phone('contact:whatsapp', 'whatsapp'),
+                'website' => preg_match('#^https?://\S+$#i', $site) && strlen($site) <= 250 ? $site : null];
+            $row['rank'] = ($row['phone'] || $row['website'] ? 0 : 100) + Cities::km($at['lat'], $at['lng'], $row['lat'], $row['lng']);
+            $out[] = $row;
+        }
+        usort($out, fn($a, $b) => $a['rank'] <=> $b['rank']);
+        return $out;
+    }
+
     /** What we already have is marked, not shown twice. */
     private function fresh(Collection $list, array $city): Collection
     {
         $ids = Cities::together($city);
         $marks = Landmark::whereIn('city_id', $ids)->get(['name', 'aliases', 'latitude', 'longitude'])->map(fn($m) => [Cities::plain($m->name), $m->latitude, $m->longitude]);
-        $places = Place::whereIn('city_id', $ids)->get(['name', 'latitude', 'longitude'])->map(fn($m) => [Cities::plain($m->name), $m->latitude, $m->longitude]);
+        // Those still waiting to be looked at do not count: ticking them here is looking at them.
+        $places = Place::whereIn('city_id', $ids)->whereNull('check_state')->get(['name', 'latitude', 'longitude'])->map(fn($m) => [Cities::plain($m->name), $m->latitude, $m->longitude]);
         $near = fn(Collection $all, array $row) => $all->contains(fn($m) => $m[0] === Cities::plain($row['name']) && Cities::km($m[1], $m[2], $row['lat'], $row['lng']) < 0.6);
         return $list->map(fn($row) => $row + ['known' => $near($marks, $row), 'known_place' => $near($places, $row)])
             ->reject(fn($row) => $row['known'] && (!$row['care'] || $row['known_place']))->values();
@@ -106,11 +215,11 @@ class OpenMapImport
     }
 
     /** @return array{0:array,1:?string} */
-    private function fetch(array $box): array
+    private function fetch(array $box, array $kinds): array
     {
         $area = '(' . implode(',', $box) . ')';
         $by = [];
-        foreach (array_keys(self::KINDS) as $kind) {
+        foreach ($kinds as $kind) {
             [$tag, $value] = explode('=', $kind);
             $by[$tag][] = $value;
         }

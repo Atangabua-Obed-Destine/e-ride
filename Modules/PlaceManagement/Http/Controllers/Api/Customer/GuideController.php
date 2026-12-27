@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Modules\PlaceManagement\Lib\PlaceSettings;
 use Modules\PlaceManagement\Service\GuideService;
+use Modules\ZoneManagement\Lib\Looking;
 
 /**
  * Customer app: the city and tour guide. Things to do (E-Ride's picks across
@@ -31,6 +32,16 @@ class GuideController extends Controller
         ];
     }
 
+    /** Looking at another city (?city=ID): from its centre. */
+    private static function away(Request $request, ?float &$lat, ?float &$lng): bool
+    {
+        $away = Looking::from($request, 'explore', $lat, $lng);
+        if ($away) {
+            [$lat, $lng] = [$away->city['lat'], $away->city['lng']];
+        }
+        return $away !== null;
+    }
+
     private static function language(Request $request): string
     {
         return substr((string)$request->header('X-Localization', 'en'), 0, 2) === 'fr' ? 'fr' : 'en';
@@ -44,9 +55,11 @@ class GuideController extends Controller
         if (!PlaceSettings::enabled()) {
             return response()->json(responseFormatter(DEFAULT_200, ['enabled' => false, 'kinds' => [], 'picks' => [], 'tours' => [], 'city' => null]));
         }
+        $away = self::away($request, $lat, $lng);
         $tours = $this->guide->tours($lat, $lng, $language);
         return response()->json(responseFormatter(DEFAULT_200, [
             'enabled' => true,
+            'away' => $away,
             'kinds' => $this->guide->kinds($language),
             'picks' => $this->guide->picks($lat, $lng, $language),
             'tours' => $tours['tours'],
@@ -84,6 +97,7 @@ class GuideController extends Controller
     public function tours(Request $request): JsonResponse
     {
         [$lat, $lng] = self::point($request);
+        self::away($request, $lat, $lng);
         return response()->json(responseFormatter(DEFAULT_200, $this->guide->tours($lat, $lng, self::language($request))));
     }
 

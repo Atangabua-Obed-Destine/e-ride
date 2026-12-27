@@ -67,6 +67,33 @@
                 </div>
             </div></div>
 
+            @if($head)
+                @can('zone_edit')
+                    <div class="card mb-3" id="look"><div class="card-body">
+                        <h5 class="mb-1">{{ translate('Looking at other cities') }}</h5>
+                        <p class="fs-12 text-muted">{{ translate('A customer in Bamenda can see what Douala has before going there. Their own city, rides and pickup do not change.') }}</p>
+                        <form method="POST" action="{{ route('admin.cities.look') }}">@csrf
+                            <div class="row g-3">
+                                @foreach([
+                                    'explore' => ['Explore, hotels and buses', 'Hotels to write to, places to visit, pharmacies and hospitals, and the buses that go there.'],
+                                    'homes' => ['Homes', 'Rooms and houses in another city, for somebody who moves.'],
+                                    'jobs' => ['Jobs', 'Jobs in other cities, and alerts for a city one wants to move to.'],
+                                    'food' => ['Food & Shops for somebody there', 'Order and pay here, delivered to somebody in another city where E-Ride delivers.'],
+                                ] as $key => [$title, $about])
+                                    <div class="col-md-6 col-xl-3">
+                                        <div class="d-flex justify-content-between gap-3 h-100 border rounded p-3">
+                                            <div><div class="fw-semibold">{{ translate($title) }}</div><div class="fs-12 text-muted">{{ translate($about) }}</div></div>
+                                            <label class="switcher"><input class="switcher_input" type="checkbox" name="{{ $key }}" value="1" {{ $look[$key] ? 'checked' : '' }} aria-label="{{ translate($title) }}"><span class="switcher_control"></span></label>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                            <div class="d-flex justify-content-end mt-3"><button class="btn btn-primary">{{ translate('Save') }}</button></div>
+                        </form>
+                    </div></div>
+                @endcan
+            @endif
+
             @if($others->isNotEmpty())
                 @can('zone_edit')
                     <div class="row g-3">

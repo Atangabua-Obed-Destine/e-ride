@@ -80,7 +80,9 @@ class PlaceController extends Controller
 
     public function status(Request $request, Place $place): RedirectResponse
     {
-        $place->update(['is_active' => $request->boolean('is_active')]);
+        $place->is_active = $request->boolean('is_active');
+        $place->is_active && $place->check_state = null;
+        $place->save();
         Toastr::success($place->is_active ? translate('Listing shown in the app') : translate('Listing hidden from the app'));
         return back();
     }

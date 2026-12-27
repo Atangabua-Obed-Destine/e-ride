@@ -22,6 +22,9 @@ interface PlaceServiceInterface extends BaseServiceInterface
     /** Active Explore Bamenda categories, in display order. */
     public function categories(string $language = 'en', ?array $city = null): array;
 
+    /** How many places Explore has in this city, by category key. @return array<string, int> */
+    public function countsIn(array $city): array;
+
     /** One Explore category around a point: on duty, verified, top rated and nearest places. */
     public function explore(string $categoryKey, ?float $latitude, ?float $longitude, string $language = 'en'): array;
 

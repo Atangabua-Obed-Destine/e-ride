@@ -6,6 +6,7 @@ use App\Service\BaseService;
 use Illuminate\Pagination\LengthAwarePaginator;
 use MatanYadaev\EloquentSpatial\Objects\Point;
 use Modules\PlaceManagement\Entities\GoogleHiddenPlace;
+use Modules\PlaceManagement\Entities\Listing;
 use Modules\PlaceManagement\Entities\Place;
 use Modules\PlaceManagement\Entities\PlaceCategory;
 use Modules\PlaceManagement\Lib\GooglePlacesClient;
@@ -35,6 +36,8 @@ class PlaceService extends BaseService implements PlaceServiceInterface
     {
         return Place::query()
             ->with('zone')
+            // Brought from the map and not looked at yet, or refused: they have their own page.
+            ->whereNull('check_state')
             ->when(($filters['search'] ?? '') !== '', function ($q) use ($filters) {
                 $q->where(fn($w) => $w->where('name', 'like', '%' . $filters['search'] . '%')
                     ->orWhere('phone', 'like', '%' . $filters['search'] . '%')
@@ -74,6 +77,10 @@ class PlaceService extends BaseService implements PlaceServiceInterface
             'is_active' => (bool)($data['is_active'] ?? false),
             'sort' => (int)($data['sort'] ?? 0),
         ]);
+        // A place from the map that waited, or was refused: showing it settles that.
+        if ($place->is_active && $place->check_state !== null) {
+            $place->check_state = null;
+        }
         // Somebody at E-Ride checked a place taken from the map: from now on it is Verified.
         if (!empty($data['checked']) && $place->source === OpenMapImport::SOURCE) {
             $place->source = null;
@@ -143,6 +150,13 @@ class PlaceService extends BaseService implements PlaceServiceInterface
                 'icon' => $c->icon,
                 'has_price' => $c->has_price,
             ])->values()->all();
+    }
+
+    public function countsIn(array $city): array
+    {
+        $counts = Place::where('is_active', 1)->whereIn('city_id', Cities::together($city))->selectRaw('explore_category, COUNT(*) as n')->groupBy('explore_category')->pluck('n', 'explore_category')->map(fn($n) => (int)$n)->all();
+        $counts['homes'] = Listing::where('status', Listing::LIVE)->where('units_available', '>', 0)->whereIn('city_id', Cities::together($city))->count();
+        return $counts;
     }
 
     /** The Hotels screen of app builds from before Explore. */

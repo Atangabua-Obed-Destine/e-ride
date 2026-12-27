@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\ZoneManagement\Entities\City;
 use Modules\ZoneManagement\Lib\Cities;
 use Modules\ZoneManagement\Lib\CitySettings;
+use Modules\ZoneManagement\Lib\Looking;
 use Modules\ZoneManagement\Lib\RideArea;
 
 /** What the apps know of the person's city, and "tell me when E-Ride opens here". */
@@ -26,6 +27,8 @@ class CityService
             // Set only where rides work: the zoneId the app sends.
             'zone_id' => $open ? $area['zone_id'] : null,
             'services' => CitySettings::services($city, $tester),
+            // Which services may be looked at in another city.
+            'look' => Looking::switches(),
             'label' => \Modules\PlaceManagement\Lib\PlaceSettings::label($city, $lang),
             'support_phone' => CitySettings::get('support_phone', $city, businessConfig('business_support_phone')?->value),
             'support_whatsapp' => CitySettings::get('support_whatsapp', $city),

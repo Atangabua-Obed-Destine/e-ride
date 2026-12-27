@@ -17,6 +17,7 @@ use Modules\ZoneManagement\Entities\City;
 use Modules\ZoneManagement\Lib\AdminCity;
 use Modules\ZoneManagement\Lib\Cities;
 use Modules\ZoneManagement\Lib\CitySettings;
+use Modules\ZoneManagement\Lib\Looking;
 use Modules\ZoneManagement\Service\CityBroadcast;
 use Modules\ZoneManagement\Service\CityOpening;
 use Modules\ZoneManagement\Service\CityPulse;
@@ -51,7 +52,7 @@ class CityAdminController extends Controller
             return $this->csv($rows, $days);
         }
         $others = $mine === null ? collect(Cities::all())->filter(fn($c) => $c['area_id'] === $c['id'] && !$rows->contains('id', $c['id']))->sortBy('name')->values() : collect();
-        return view('zonemanagement::admin.city.index', compact('rows', 'days', 'others') + ['permits' => $this->permits()->where('p.status', 'waiting')->count()]);
+        return view('zonemanagement::admin.city.index', compact('rows', 'days', 'others') + ['look' => Looking::switches(), 'head' => !AdminCity::isManager(), 'permits' => $this->permits()->where('p.status', 'waiting')->count()]);
     }
 
     public function show(City $city): View|RedirectResponse
@@ -68,6 +69,18 @@ class CityAdminController extends Controller
             'near' => City::whereNull('parent_id')->where('id', '!=', $city->id)->whereDoesntHave('parts')->whereNull('zone_id')->get()->filter(fn($c) => Cities::km($c->latitude, $c->longitude, $city->latitude, $city->longitude) < 45)->sortBy('name')->values(),
             'head' => auth()->user()->user_type === 'super-admin',
         ]);
+    }
+
+    /** What customers may look at in another city. For all cities, so head office only. */
+    public function look(Request $request): RedirectResponse
+    {
+        abort_if(AdminCity::isManager(), 403);
+        foreach (Looking::WHAT as $what) {
+            updateBusinessSetting(keyName: 'look_' . $what, settingType: Looking::SETTINGS, value: $request->boolean($what) ? '1' : '0');
+        }
+        \App\Lib\BusinessSettingCache::flush();
+        Toastr::success(translate('Saved. The apps follow within a few minutes.'));
+        return redirect()->to(route('admin.cities.index') . '#look');
     }
 
     /** A town E-Ride does not know yet. */

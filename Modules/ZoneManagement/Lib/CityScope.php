@@ -13,9 +13,11 @@ class CityScope
     {
     }
 
-    public static function from($request, $lat = null, $lng = null): self
+    /** $what: the service, when looking at another city has a switch for it (Looking::WHAT). */
+    public static function from($request, $lat = null, $lng = null, ?string $what = null): self
     {
-        $city = Cities::get($request->input('city')) ?? Cities::forRequest($request, $lat, $lng);
+        $asked = $what === null ? Looking::asked($request) : Looking::from($request, $what, $lat, $lng)?->city;
+        $city = $asked ?? Cities::forRequest($request, $lat, $lng);
         return new self($city, $request->input('scope') === 'here' && $city !== null);
     }
 

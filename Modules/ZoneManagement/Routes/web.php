@@ -60,6 +60,7 @@ Route::group(['prefix' => 'admin/cities', 'as' => 'admin.cities.', 'middleware' 
         Route::post('papers/{permit}', [CityAdminController::class, 'decide'])->name('papers.decide')->whereNumber('permit');
         Route::group(['prefix' => 'setup'], function () {
             Route::post('/', [CityAdminController::class, 'store'])->name('store');
+            Route::post('look', [CityAdminController::class, 'look'])->name('look');
             Route::post('{city}/status', [CityAdminController::class, 'status'])->name('status');
             Route::post('{city}/area', [CityAdminController::class, 'area'])->name('area');
             Route::post('{city}/fares', [CityAdminController::class, 'fares'])->name('fares');

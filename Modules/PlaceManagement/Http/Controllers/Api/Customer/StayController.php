@@ -9,6 +9,7 @@ use Illuminate\Routing\Controller;
 use Modules\PlaceManagement\Lib\GooglePlacesClient;
 use Modules\PlaceManagement\Lib\PlaceSettings;
 use Modules\PlaceManagement\Service\Interfaces\PlaceServiceInterface;
+use Modules\ZoneManagement\Lib\Looking;
 
 /** Customer app: places to stay near the customer, and the Google photo proxy. */
 class StayController extends Controller
@@ -37,11 +38,23 @@ class StayController extends Controller
     {
         $settings = PlaceSettings::all();
         $language = substr((string)$request->header('X-Localization', 'en'), 0, 2);
+        // ?city=ID: another city, looked at before going there.
+        $away = Looking::from($request, 'explore');
+        $city = $away?->city ?? \Modules\ZoneManagement\Lib\Cities::forRequest($request);
+        $categories = $settings['status'] ? $this->places->categories($language, $city) : [];
+        if ($away) {
+            $counts = $this->places->countsIn($city);
+            $categories = array_map(fn($c) => $c + ['count' => $counts[$c['key']] ?? 0], $categories);
+        }
         return response()->json(responseFormatter(DEFAULT_200, [
             'enabled' => $settings['status'],
-            'label' => PlaceSettings::label($city = \Modules\ZoneManagement\Lib\Cities::forRequest($request), $language),
+            'label' => PlaceSettings::label($city, $language),
             'city' => \Modules\ZoneManagement\Lib\RideArea::city($city),
-            'categories' => $settings['status'] ? $this->places->categories($language, $city) : [],
+            'away' => $away !== null,
+            'home' => $away ? \Modules\ZoneManagement\Lib\RideArea::city($away->home) : null,
+            // The buses that go there.
+            'travel' => $away?->travel(),
+            'categories' => $categories,
             // Apps with the tour guide show these as one "Things to do" tile instead of one tile each.
             'things' => $settings['status'] ? \Modules\PlaceManagement\Entities\PlaceCategory::THINGS : [],
         ]));
@@ -61,10 +74,18 @@ class StayController extends Controller
         $lat = $request->filled('latitude') ? (float)$request->query('latitude') : null;
         $lng = $request->filled('longitude') ? (float)$request->query('longitude') : null;
         $language = substr((string)$request->header('X-Localization', 'en'), 0, 2);
-        $result = $this->places->explore($category, $lat, $lng, $language);
+        // Another city: everything is measured from its centre, not from the person far away.
+        $away = Looking::from($request, 'explore', $lat, $lng);
+        if ($away) {
+            [$lat, $lng] = [$away->city['lat'], $away->city['lng']];
+        }
+        $result = $this->places->explore($category, $lat, $lng, $language) + ['away' => $away !== null];
+        if ($away && $category === 'stay' && !\Modules\ZoneManagement\Lib\CitySettings::on('hotels', $away->city)) {
+            $result = array_merge($result, ['verified' => [], 'top_rated' => [], 'nearby' => []]);
+        }
         // Places to stay: partner hotels come first, with their free rooms for the dates (HotelManagement).
         if ($category === 'stay' && class_exists(\Modules\HotelManagement\Http\Controllers\Api\HotelController::class)) {
-            $result['verified'] = \Modules\HotelManagement\Http\Controllers\Api\HotelController::enrich($result['verified'] ?? [], $request);
+            $result['verified'] = \Modules\HotelManagement\Http\Controllers\Api\HotelController::enrich($result['verified'] ?? [], $request, anywhere: $away !== null);
             $result['hotel_partners'] = \Modules\HotelManagement\Lib\HotelSettings::enabled();
         }
         // Things to do: riders' ratings and the team's guide facts on every card.

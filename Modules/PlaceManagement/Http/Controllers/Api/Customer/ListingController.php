@@ -18,6 +18,7 @@ use Modules\PlaceManagement\Service\ListingService;
 use Modules\PlaceManagement\Transformers\ListingPresenter;
 use Modules\ZoneManagement\Lib\Cities;
 use Modules\ZoneManagement\Lib\CityScope;
+use Modules\ZoneManagement\Lib\Looking;
 
 /** Customer app, Homes & spaces: searching, listing a place, owners' actions, reports and alerts. */
 class ListingController extends Controller
@@ -34,7 +35,7 @@ class ListingController extends Controller
             'types' => Listing::TYPES,
             'short_types' => Listing::SHORT_TYPES,
             // Those of the city the person is in (or lists in).
-            'neighbourhoods' => ListingSettings::neighbourhoods(Cities::get($request->input('city')) ?? Cities::forRequest($request)),
+            'neighbourhoods' => ListingSettings::neighbourhoods(Looking::asked($request) ?? Cities::forRequest($request)),
             'water' => Listing::WATER,
             'power' => Listing::POWER,
             'amenities' => Listing::AMENITIES,
@@ -100,13 +101,13 @@ class ListingController extends Controller
         ]);
         $limit = (int)$request->query('limit', 20);
         $offset = ((int)$request->query('offset', 1) - 1) * $limit;
-        $where = CityScope::from($request);
+        $where = CityScope::from($request, what: 'homes');
         $result = $this->listings->search($request->only(['type', 'neighbourhood', 'max_rent', 'verified', 'water', 'backup_power', 'amenities']) + ['where' => $where], $offset, $limit);
         $viewer = $request->user()->id;
         return response()->json(responseFormatter(DEFAULT_200, [
             'total' => $result['total'],
             'items' => $result['items']->map(fn(Listing $l) => ListingPresenter::listing($l, $viewer) + $where->row($l->city_id))->all(),
-            'where' => $where->answer($result['elsewhere']),
+            'where' => $where->answer(Looking::allowed('homes') ? $result['elsewhere'] : null),
         ]));
     }
 
@@ -293,7 +294,7 @@ class ListingController extends Controller
             return $this->fail('alert', translate(key: 'You can keep {count} alerts. Remove one first.', replace: ['count' => ListingAlert::MAX_PER_USER]));
         }
         $data['amenities'] = Listing::cleanAmenities($data['amenities'] ?? null) ?: null;
-        $alert = ListingAlert::create($data + ['user_id' => $request->user()->id, 'city_id' => Cities::get($request->input('city'))['id'] ?? $request->user()->city_id, 'verified_only' => (bool)($data['verified_only'] ?? false)]);
+        $alert = ListingAlert::create($data + ['user_id' => $request->user()->id, 'city_id' => Looking::asked($request)['id'] ?? $request->user()->city_id, 'verified_only' => (bool)($data['verified_only'] ?? false)]);
         return response()->json(responseFormatter(DEFAULT_STORE_200, $alert));
     }
 

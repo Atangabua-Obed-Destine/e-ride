@@ -16,6 +16,7 @@ use Modules\MarketManagement\Service\JobApplicationService;
 use Modules\MarketManagement\Service\JobService;
 use Modules\MarketManagement\Transformers\JobPresenter;
 use Modules\ZoneManagement\Lib\CityScope;
+use Modules\ZoneManagement\Lib\Looking;
 use Modules\ZoneManagement\Lib\Cities;
 
 /** Customer app, E-Ride Jobs for job seekers: find jobs, the Work Card, apply, my applications, alerts. */
@@ -68,12 +69,18 @@ class JobController extends Controller
         if (!JobSettings::enabled()) {
             return $this->off();
         }
-        $page = $this->jobs->feed($request->user(), $request->only(['q', 'category', 'type', 'saved']) + ['where' => $where = CityScope::from($request)], (int)$request->input('page', 1));
+        $filters = $request->only(['q', 'category', 'type', 'saved']);
+        // The ones a person kept are theirs wherever they are.
+        $where = CityScope::from($request, what: 'jobs');
+        $where = $request->boolean('saved') ? new CityScope($where->city, false) : $where;
+        $page = $this->jobs->feed($request->user(), $filters + ['where' => $where], (int)$request->input('page', 1));
+        // Only this city: how many more there are elsewhere.
+        $elsewhere = $where->only && Looking::allowed('jobs') ? max(0, $this->jobs->feed($request->user(), $filters)->total() - $page->total()) : null;
         $applied = JobApplication::where('user_id', $request->user()->id)->whereIn('job_id', collect($page->items())->pluck('id'))
             ->where('status', '!=', JobApplication::WITHDRAWN)->pluck('status', 'job_id');
         return response()->json(responseFormatter(DEFAULT_200, [
             'jobs' => collect($page->items())->map(fn(JobPost $j) => JobPresenter::job($j, $request->user()->id) + ['applied' => $applied[$j->id] ?? null] + $where->row($j->city_id))->all(),
-            'where' => $where->answer(),
+            'where' => $where->answer($elsewhere),
             'page' => $page->currentPage(),
             'has_more' => $page->hasMorePages(),
             'total' => $page->total(),
@@ -223,9 +230,10 @@ class JobController extends Controller
         $request->validate(['categories' => 'nullable', 'types' => 'nullable', 'enabled' => 'nullable|boolean']);
         $list = fn($v) => is_array($v) ? $v : array_values(array_filter(explode(',', (string)$v)));
         $alert = $this->jobs->saveAlert($request->user(), $list($request->input('categories', [])), $list($request->input('types', [])),
-            $request->boolean('enabled', true), Cities::get($request->input('city'))['id'] ?? null);
+            $request->boolean('enabled', true), Looking::asked($request)['id'] ?? null);
         return response()->json(responseFormatter(DEFAULT_200, [
             'enabled' => $alert->enabled, 'categories' => $alert->categories, 'types' => $alert->types,
+            'city' => \Modules\ZoneManagement\Lib\RideArea::city(Cities::get($alert->city_id)),
         ]));
     }
 

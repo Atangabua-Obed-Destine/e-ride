@@ -238,6 +238,8 @@ class BusinessPulse
             $c(fn() => \Modules\MarketManagement\Entities\JobPost::whereIn('status', ['review', 'hidden'])->count()));
         $add('bus_agencies', 'Bus agencies to verify', 'Agencies waiting for E-Ride to check them.', 'admin.bus.index', 'place', 'bi-bus-front', 2,
             $c(fn() => \Modules\BusManagement\Entities\BusAgency::where('status', 'checking')->count()));
+        $add('map_places', 'Places from the map to check', 'Hotels, pharmacies, hospitals and sights brought from OpenStreetMap: customers see them once you say yes.', 'admin.place.from-map', 'place', 'bi-map', 3,
+            $c(fn() => \Modules\PlaceManagement\Entities\Place::where('check_state', 'waiting')->count()));
         $add('homes_review', 'Homes to review', 'New or changed listings to check.', 'admin.listing.index', 'place', 'bi-house-check', 2,
             $c(fn() => \Modules\PlaceManagement\Entities\Listing::where(fn($q) => $q->where('status', 'pending')->orWhere('needs_review', 1))->count()));
         $add('homes_visits', 'Home visits to do', 'Staff visits to check a home on the spot.', 'admin.listing.visits', 'place', 'bi-geo', 3,

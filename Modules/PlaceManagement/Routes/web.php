@@ -7,6 +7,7 @@ use Modules\PlaceManagement\Http\Controllers\Web\Admin\GuideAdminController;
 use Modules\PlaceManagement\Http\Controllers\Web\Admin\LandmarkAdminController;
 use Modules\PlaceManagement\Http\Controllers\Web\Admin\ListingAdminController;
 use Modules\PlaceManagement\Http\Controllers\Web\Admin\ListingReservationAdminController;
+use Modules\PlaceManagement\Http\Controllers\Web\Admin\MapPlaceController;
 use Modules\PlaceManagement\Http\Controllers\Web\Admin\OnDutyController;
 use Modules\PlaceManagement\Http\Controllers\Web\Admin\PlaceCategoryController;
 use Modules\PlaceManagement\Http\Controllers\Web\Admin\PlaceController;
@@ -22,6 +23,7 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
             Route::get('google', [GooglePlaceController::class, 'index'])->name('google');
             Route::get('categories', [PlaceCategoryController::class, 'index'])->name('categories');
             Route::get('on-duty', [OnDutyController::class, 'index'])->name('on-duty');
+            Route::get('from-map', [MapPlaceController::class, 'index'])->name('from-map');
         });
         // The city and tour guide: tours, riders' ratings, AI drafts.
         Route::middleware('can:place_view')->group(function () {
@@ -44,6 +46,8 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
             Route::post('/', [PlaceController::class, 'store'])->name('store');
         });
         Route::middleware('can:place_edit')->group(function () {
+            Route::post('from-map/draw', [MapPlaceController::class, 'draw'])->name('from-map.draw')->middleware('throttle:12,1,from-map');
+            Route::post('from-map', [MapPlaceController::class, 'decide'])->name('from-map.decide');
             Route::post('google/hide', [GooglePlaceController::class, 'hide'])->name('google.hide');
             Route::post('google/unhide', [GooglePlaceController::class, 'unhide'])->name('google.unhide');
             Route::post('categories', [PlaceCategoryController::class, 'store'])->name('categories.store');
