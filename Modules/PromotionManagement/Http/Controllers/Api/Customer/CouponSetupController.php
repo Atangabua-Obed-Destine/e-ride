@@ -31,7 +31,7 @@ class CouponSetupController extends Controller
         $user = auth('api')->user();
         $criteria = [
             'user_id' => $user->id,
-            'level_id' => $user->level->id,
+            'level_id' => $user->user_level_id,
             'is_active' => 1,
             'category_type' => $request->category_type ?? null,
             'zone_id' => Cities::area(Cities::forRequest($request))['zone_id'] ?? null,

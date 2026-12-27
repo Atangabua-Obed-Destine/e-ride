@@ -343,6 +343,12 @@ class User extends Authenticatable
     {
         parent::boot();
 
+        // However an account is made, it starts at the first level: coupons, discounts and "My level" read it.
+        static::creating(function ($item) {
+            if (in_array($item->user_type, ['customer', 'driver']) && !$item->user_level_id) {
+                $item->user_level_id = UserLevel::where('user_type', $item->user_type)->where('is_active', 1)->orderBy('sequence')->value('id');
+            }
+        });
         static::created(function ($item) {
             if (in_array($item->user_type, ['customer', 'driver'])) {
                 $notification = new AdminNotification();

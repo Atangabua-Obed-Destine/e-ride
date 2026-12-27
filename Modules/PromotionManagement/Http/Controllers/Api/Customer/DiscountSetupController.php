@@ -21,7 +21,7 @@ class DiscountSetupController extends Controller
         $user = auth('api')->user();
         $criteria = [
             'user_id' => $user->id,
-            'level_id' => $user->level->id,
+            'level_id' => $user->user_level_id,
             'is_active' => 1,
             'zone_id' => Cities::area(Cities::forRequest($request))['zone_id'] ?? null,
             'date' => date('Y-m-d')
