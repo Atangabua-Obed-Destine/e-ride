@@ -1,0 +1,86 @@
+/* The activity button of the admin and the partner portals (js/staff-activity.js). */
+.sa { --sa-red: #d81f1f; --sa-ink: #111114; --sa-text: #1b1b20; --sa-muted: #64646f; --sa-line: #e6e6eb; --sa-face: #fff; --sa-soft: #f5f5f7; --sa-ok: #0f8a45; --sa-warn: #a35a00; --sa-r: 6px;
+    font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--sa-text); letter-spacing: normal; }
+body[theme="dark"] .sa { --sa-text: #ececf0; --sa-muted: #a4a4b0; --sa-line: #33343c; --sa-face: #1e1f24; --sa-soft: #17181c; --sa-ok: #34c878; --sa-warn: #f0b04a; }
+.sa *, .sa *::before { box-sizing: border-box; }
+.sa button { font: inherit; letter-spacing: normal; text-transform: none; }
+
+.sa-fab { position: fixed; right: 18px; bottom: 18px; z-index: 1041; display: inline-flex; align-items: center; gap: 9px; height: 48px; min-width: 48px; padding: 0 14px; border: 0; border-radius: var(--sa-r);
+    background: var(--sa-ink); color: #fff; font-weight: 700; cursor: pointer; box-shadow: 0 10px 26px rgba(10, 10, 20, .28); }
+.sa-fab:hover { background: #26262c; }
+.sa-fab:focus-visible, .sa button:focus-visible, .sa a:focus-visible, .sa select:focus-visible { outline: 3px solid #5b9dff; outline-offset: 2px; }
+.sa-fab i { font-size: 19px; line-height: 1; }
+.sa-fab b { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 4px; background: var(--sa-red); display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+.sa-fab b:empty, .sa-fab span:empty { display: none; }
+.sa-fab span { font-variant-numeric: tabular-nums; font-size: 13px; }
+.sa-fab.is-ringing { background: var(--sa-red); animation: sa-ring 1.1s ease-in-out infinite; }
+.sa-fab.is-ringing b { background: #fff; color: var(--sa-red); }
+@keyframes sa-ring { 50% { box-shadow: 0 0 0 9px rgba(216, 31, 31, .2), 0 10px 26px rgba(10, 10, 20, .28); } }
+
+.sa-panel { position: fixed; right: 18px; bottom: 76px; z-index: 1064; width: 420px; max-width: calc(100vw - 24px); max-height: min(680px, calc(100vh - 150px)); display: flex; flex-direction: column;
+    background: var(--sa-face); border: 1px solid var(--sa-line); border-radius: var(--sa-r); box-shadow: 0 24px 60px rgba(10, 10, 20, .3); overflow: hidden; }
+.sa-panel[hidden], .sa-shade[hidden] { display: none; }
+.sa-shade { position: fixed; inset: 0; z-index: 1063; background: rgba(10, 10, 20, .4); display: none; }
+.sa-head { display: flex; align-items: center; gap: 4px; padding: 11px 8px 11px 14px; border-bottom: 1px solid var(--sa-line); }
+.sa-head h2 { margin: 0; font-size: 16px; font-weight: 800; line-height: 1.25; flex: 1; color: inherit; }
+.sa-head button { width: 38px; height: 38px; border: 0; background: transparent; color: var(--sa-muted); border-radius: var(--sa-r); font-size: 18px; cursor: pointer; }
+.sa-head button:hover { background: var(--sa-soft); color: var(--sa-text); }
+.sa-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 0 10px; }
+.sa-note { margin: 10px 12px 0; padding: 9px 11px; border-radius: var(--sa-r); background: var(--sa-soft); border: 1px solid var(--sa-line); font-size: 13px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.sa-note.is-off { border-color: var(--sa-warn); color: var(--sa-warn); }
+
+.sa-group { padding: 13px 14px 5px; display: flex; align-items: baseline; justify-content: space-between; font-weight: 800; font-size: 13px; }
+.sa-group small { font-weight: 600; color: var(--sa-muted); font-size: 12px; }
+.sa-line { display: grid; grid-template-columns: 30px 1fr auto; gap: 2px 10px; padding: 10px 14px; border-top: 1px solid var(--sa-line); position: relative; }
+.sa-group + .sa-line { border-top: 0; }
+.sa-line > i { grid-row: 1 / span 3; font-size: 18px; color: var(--sa-muted); padding-top: 1px; }
+.sa-line.is-now > i { color: var(--sa-red); }
+.sa-line.is-ringing { background: rgba(216, 31, 31, .07); }
+.sa-title { font-weight: 700; color: inherit; text-decoration: none; overflow-wrap: anywhere; line-height: 1.3; }
+a.sa-title:hover { text-decoration: underline; color: inherit; }
+.sa-side { text-align: right; font-size: 13px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sa-side.is-hot { color: var(--sa-red); }
+.sa-side small { display: block; font-weight: 500; font-size: 11px; color: var(--sa-muted); }
+.sa-side .sa-count { display: inline-flex; min-width: 24px; height: 22px; padding: 0 7px; align-items: center; justify-content: center; border-radius: 4px; background: var(--sa-soft); border: 1px solid var(--sa-line); }
+.sa-text { grid-column: 2 / -1; color: var(--sa-muted); font-size: 13px; overflow-wrap: anywhere; }
+.sa-do { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+.sa-do button, .sa-do a { min-height: 36px; padding: 0 12px; border-radius: var(--sa-r); border: 1px solid var(--sa-line); background: var(--sa-face); color: var(--sa-text); font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; text-decoration: none; cursor: pointer; }
+.sa-do button:hover, .sa-do a:hover { border-color: var(--sa-muted); }
+.sa-do .is-main { background: var(--sa-red); border-color: var(--sa-red); color: #fff; }
+.sa-do .is-main:hover { background: #b91919; border-color: #b91919; }
+.sa-do button:disabled { opacity: .55; cursor: default; }
+.sa-do select { min-height: 36px; border-radius: var(--sa-r); border: 1px solid var(--sa-line); background: var(--sa-face); color: var(--sa-text); padding: 0 6px; font: inherit; font-size: 13px; font-weight: 700; }
+.sa-write { flex: 1 1 100%; display: flex; gap: 6px; margin: 0; }
+.sa-write input { flex: 1; min-width: 0; min-height: 36px; border-radius: var(--sa-r); border: 1px solid var(--sa-line); background: var(--sa-face); color: var(--sa-text); padding: 0 10px; font: inherit; font-size: 13.5px; }
+.sa-write input:focus-visible { outline: 3px solid #5b9dff; outline-offset: 1px; }
+.sa-do .sa-take { border-color: transparent; background: transparent; color: var(--sa-muted); padding: 0 6px; }
+.sa-do .sa-take:hover { color: var(--sa-text); }
+.sa-who { font-size: 13px; font-weight: 700; color: var(--sa-ok); display: inline-flex; gap: 5px; align-items: center; }
+.sa-tip { margin: 10px 12px 0; padding: 10px 12px; border: 1px solid var(--sa-line); border-left: 3px solid var(--sa-warn); border-radius: var(--sa-r); background: var(--sa-soft); display: grid; grid-template-columns: 22px 1fr 28px; gap: 4px 8px; font-size: 13px; }
+.sa-tip > i { color: var(--sa-warn); font-size: 16px; }
+.sa-tip > button { border: 0; background: transparent; color: var(--sa-muted); font-size: 16px; line-height: 1; padding: 0; height: 24px; cursor: pointer; }
+.sa-tip .sa-do { margin-top: 4px; }
+.sa-clear { text-align: center; padding: 34px 20px; color: var(--sa-muted); }
+.sa-clear i { font-size: 30px; color: var(--sa-ok); display: block; margin-bottom: 6px; }
+.sa-clear b { display: block; color: var(--sa-text); font-size: 15px; }
+.sa-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* The admin's workspace has a status bar at the bottom; the classic layout has its own button there. */
+html.ed-desk .sa-fab { bottom: 40px; }
+html.ed-desk .sa-panel { bottom: 98px; max-height: min(680px, calc(100vh - 180px)); }
+html:not(.ed-desk):not(.ed-phone) .ed-desk-on ~ .sa .sa-fab { bottom: 60px; }
+html:not(.ed-desk):not(.ed-phone) .ed-desk-on ~ .sa .sa-panel { bottom: 118px; }
+html.ed-framed .sa { display: none; }
+
+@media (max-width: 899.98px) {
+    .sa-fab { right: 12px; bottom: calc(84px + env(safe-area-inset-bottom)); }
+    /* The admin's bottom bar has the button already. */
+    html.ed-phone .sa-fab { display: none; }
+    .sa-shade:not([hidden]) { display: block; }
+    .sa-panel, html.ed-desk .sa-panel { left: 0; right: 0; bottom: 0; width: 100%; max-width: none; max-height: 86vh; border-radius: var(--sa-r) var(--sa-r) 0 0; border-width: 1px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+    .sa-do button, .sa-do a, .sa-do select, .sa-write input { min-height: 42px; }
+    .sa-write input { font-size: 16px; }
+}
+@media (min-width: 900px) and (max-width: 1199.98px) { html.ed-phone .sa-fab { display: none; } html.ed-phone .sa-panel { bottom: 74px; } }
+@media (prefers-reduced-motion: reduce) { .sa-fab.is-ringing { animation: none; } }
+@media print { .sa { display: none !important; } }

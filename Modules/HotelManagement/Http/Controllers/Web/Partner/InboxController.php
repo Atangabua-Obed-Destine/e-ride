@@ -52,7 +52,13 @@ class InboxController extends Controller
     public function send(Request $request, string $inquiry): JsonResponse
     {
         $q = $this->find($request, $inquiry);
-        return $this->act(fn() => $this->inquiries->hotelWrite($q, auth()->id(), (string)$request->input('body')));
+        return $this->act(function () use ($q, $request) {
+            $this->inquiries->hotelWrite($q, auth()->id(), (string)$request->input('body'));
+            // Answered from the activity button, without opening the chat: what they had read there is read, not what came since.
+            if ($request->filled('seen')) {
+                $q->forceFill(['unread_hotel' => $q->messages()->where('sender', HotelMessage::GUEST)->where('id', '>', (int)$request->input('seen'))->count()])->save();
+            }
+        });
     }
 
     public function price(Request $request, string $inquiry): JsonResponse

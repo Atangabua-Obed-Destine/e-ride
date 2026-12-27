@@ -98,6 +98,9 @@ Route::group(['prefix' => 'partner', 'as' => 'partner.'], function () {
     Route::middleware(PartnerMiddleware::class)->group(function () {
         Route::get('/', [PartnerOrderController::class, 'board'])->name('orders');
         Route::get('orders/feed', [PartnerOrderController::class, 'feed'])->name('orders.feed');
+        // The activity button on every page of the portal.
+        Route::get('activity', [\App\Http\Controllers\StaffActivityController::class, 'store'])->name('activity');
+        Route::post('activity', [\App\Http\Controllers\StaffActivityController::class, 'storeClaim'])->name('activity.claim');
         Route::get('orders/history', [PartnerOrderController::class, 'history'])->name('orders.history');
         Route::post('orders/{order}/accept', [PartnerOrderController::class, 'accept'])->name('orders.accept');
         Route::post('orders/{order}/reject', [PartnerOrderController::class, 'reject'])->name('orders.reject');

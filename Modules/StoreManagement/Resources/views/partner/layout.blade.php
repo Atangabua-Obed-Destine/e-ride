@@ -88,7 +88,7 @@
 @php($refundsWaiting = $may('partner.refunds') ? \Modules\StoreManagement\Entities\StoreRefund::forStore($partnerStore->brand()->id, $partnerStore->isBranch() ? [$partnerStore->id] : null)->count() : 0)
 <main class="p-main">
     @if($may('partner.refunds') && !request()->routeIs('partner.refunds'))
-        <a href="{{ route('partner.refunds') }}" class="p-refunds" data-refund-bar data-one="{{ translate('A customer waits for their money: answer or send it.') }}" data-many="{{ translate('{n} customers wait for their money: answer or send it.') }}" @if(!$refundsWaiting) hidden @endif>
+        <a href="{{ route('partner.refunds') }}" class="p-refunds" data-refund-bar data-one="{{ translate('A customer waits for their money: answer or send it.') }}" data-many="{{ translate(key: '{n} customers wait for their money: answer or send it.', replace: ['n' => '{n}']) }}" @if(!$refundsWaiting) hidden @endif>
             <i class="bi bi-arrow-counterclockwise"></i><span data-refund-text>{{ $refundsWaiting === 1 ? translate('A customer waits for their money: answer or send it.') : translate(key: '{n} customers wait for their money: answer or send it.', replace: ['n' => $refundsWaiting]) }}</span><i class="bi bi-chevron-right ms-auto"></i>
         </a>
     @endif
@@ -139,6 +139,8 @@
         });
     })();
 </script>
+{{-- Before the page's own script: the orders board hands it its lines. --}}
+@include('partials.staff-activity', ['panel' => 'store', 'feed' => route('partner.activity'), 'claim' => route('partner.activity.claim'), 'board' => request()->routeIs('partner.orders')])
 @stack('script')
 @if (session('toast'))
     <script>partnerToast(@json(session('toast')));</script>

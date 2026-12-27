@@ -131,13 +131,26 @@
         <div class="h-card p-5 text-center">
             <i class="bi bi-chat-dots fs-1 text-muted" aria-hidden="true"></i>
             <div class="fw-bold mt-2">{{ translate('Choose a conversation') }}</div>
-            <div class="h-hint">{{ translate('Turn the bell on at the top to hear new messages.') }}</div>
+            <div class="h-hint">{{ \App\StaffActivity\Settings::on('hotel') ? translate('New messages ring on every page: see the button in the corner.') : translate('Turn the bell on at the top to hear new messages.') }}</div>
         </div>
     </div>
     @endif
 </div>
 @endsection
 
+@if(!$current && \App\StaffActivity\Settings::on('hotel'))
+@push('script')
+<script>
+    // The list alone: read again when a guest writes.
+    (function () {
+        var drawn = @json((string)$list->where('unread_hotel', '>', 0)->max('last_message_at'));
+        document.addEventListener('sa:lines', function (e) {
+            if (e.detail.marks && e.detail.marks.latest > drawn && !document.querySelector('.sa-panel:not([hidden])')) window.location.reload();
+        });
+    })();
+</script>
+@endpush
+@endif
 @if($current)
 @push('script')
 <script>
@@ -254,7 +267,9 @@
         return fetch(U.messages + '?after=' + lastId, {headers: {'Accept': 'application/json'}}).then(function (r) { return r.ok ? r.json() : null; })
             .then(function (d) { if (d && d.ok) load(d); }).catch(function () {});
     }
-    (function poll() { setTimeout(function () { refresh().finally(poll); }, 4000); })();
+    // Slower in a tab nobody looks at.
+    (function poll() { setTimeout(function () { refresh().finally(poll); }, document.hidden ? 20000 : 4000); })();
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
     var after = function (d) {
         if (!d.ok) { hotelToast(d.message || 'Error'); return; }
         refresh();

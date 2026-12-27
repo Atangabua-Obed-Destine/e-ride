@@ -9,6 +9,8 @@
         $isManager ? ['hotel-partner.setup', 'bi-door-open', translate('Setup')] : null,
         $isManager ? ['hotel-partner.staff', 'bi-people', translate('Staff')] : null,
     ]));
+    // The activity button rings and counts on every page; without it, the bell and its own feed.
+    $saOn = \App\StaffActivity\Settings::on('hotel');
     $statusLabel = match ($hotel->status) {
         Hotel::LIVE => [translate('Guests can ask you'), 'is-live'],
         Hotel::PAUSED => [translate('Paused by E-Ride'), 'is-paused'],
@@ -81,7 +83,7 @@
             <div class="h-logo" aria-hidden="true">{{ \Illuminate\Support\Str::upper(\Illuminate\Support\Str::substr(preg_replace('/[^A-Za-z]/', '', $hotel->name), 0, 2)) }}</div>
             <div class="h-name text-truncate">{{ $hotel->name }}<small>{{ translate('Hotel partner portal') }}</small></div>
             <span class="h-pill {{ $statusLabel[1] }} ms-auto">{{ $statusLabel[0] }}</span>
-            <button type="button" class="btn btn-sm text-white-50 px-1" id="ringBtn" aria-pressed="false" title="{{ translate('Ring for new messages') }}" aria-label="{{ translate('Ring for new messages') }}"><i class="bi bi-bell-slash fs-5"></i></button>
+            <button type="button" class="btn btn-sm text-white-50 px-1" id="ringBtn" @if($saOn) hidden @endif aria-pressed="false" title="{{ translate('Ring for new messages') }}" aria-label="{{ translate('Ring for new messages') }}"><i class="bi bi-bell-slash fs-5"></i></button>
             <span class="d-none d-md-inline small text-white-50">{{ auth()->user()->first_name }} · {{ $isManager ? translate('Manager') : translate('Reception') }}</span>
             @include('partner-auth.app', ['kind' => 'hotel', 'owner' => $hotel])
             <form action="{{ route('hotel-partner.logout') }}" method="POST" class="m-0">
@@ -154,6 +156,9 @@
             document.querySelectorAll('[data-inbox-badge]').forEach(function (b) { b.textContent = n; b.style.display = n > 0 ? 'inline-flex' : 'none'; });
             document.title = (n > 0 ? '(' + n + ') ' : '') + document.title.replace(/^\(\d+\) /, '');
         };
+        @if($saOn)
+        document.addEventListener('sa:lines', function (e) { if (e.detail.marks) hotelSetBadge(e.detail.marks.inbox); });
+        @else
         (function poll() {
             fetch(@json(route('hotel-partner.feed')), {headers: {'Accept': 'application/json'}})
                 .then(function (r) { return r.ok ? r.json() : null; })
@@ -167,9 +172,11 @@
                 }).catch(function () {})
                 .finally(function () { setTimeout(poll, 15000); });
         })();
+        @endif
     })();
 </script>
 @stack('script')
+@include('partials.staff-activity', ['panel' => 'hotel', 'feed' => route('hotel-partner.activity'), 'claim' => route('hotel-partner.activity.claim')])
 @if (session('toast'))
     <script>hotelToast(@json(session('toast')));</script>
 @endif

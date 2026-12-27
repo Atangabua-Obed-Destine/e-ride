@@ -73,6 +73,11 @@ Route::group(['prefix' => 'admin', 'as' => 'admin.', 'middleware' => 'admin'], f
     Route::post('partner-addresses/domains', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'saveDomains'])->name('partner-addresses.domains')->middleware('can:business_edit');
     Route::post('partner-addresses/domains/set', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'setDomain'])->name('partner-addresses.domain-set')->middleware('can:business_edit');
     Route::post('partner-addresses/{address}/domain', [\Modules\AdminModule\Http\Controllers\Web\Admin\PartnerAddressController::class, 'domain'])->name('partner-addresses.domain')->whereNumber('address')->middleware('can:business_edit');
+    // The activity button on every page, and its settings.
+    Route::get('activity', [\App\Http\Controllers\StaffActivityController::class, 'admin'])->name('activity');
+    Route::post('activity', [\App\Http\Controllers\StaffActivityController::class, 'adminClaim'])->name('activity.claim');
+    Route::get('activity-settings', [\App\Http\Controllers\StaffActivityController::class, 'settings'])->name('activity.settings')->middleware('can:business_view');
+    Route::post('activity-settings', [\App\Http\Controllers\StaffActivityController::class, 'saveSettings'])->name('activity.settings.save')->middleware('can:business_edit');
     Route::controller(SettingController::class)->group(function () {
         Route::get('settings', 'index')->name('settings');
         Route::post('update-profile/{id}', 'update')->name('update-profile');

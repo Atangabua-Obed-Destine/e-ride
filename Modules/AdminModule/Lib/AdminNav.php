@@ -34,6 +34,7 @@ class AdminNav
                 ['title' => 'Heat map', 'route' => 'admin.heat-map', 'icon' => 'bi-pin-map', 'gate' => 'dashboard', 'active' => ['admin/heat-map*'], 'words' => 'demand where requests'],
                 ['title' => 'Fleet view', 'route' => 'admin.fleet-map', 'params' => ['all-driver'], 'icon' => 'bi-map-fill', 'gate' => 'dashboard', 'active' => ['admin/fleet-map/*'], 'words' => 'drivers online live map'],
                 ['title' => 'Settings center', 'route' => 'admin.settings-center', 'icon' => 'bi-sliders2', 'active' => ['admin/settings-center*'], 'words' => 'configuration setup how to configure'],
+                ['title' => 'Activity button', 'route' => 'admin.activity.settings', 'icon' => 'bi-lightning-charge', 'gate' => 'business', 'active' => ['admin/activity-settings*'], 'words' => 'widget waiting now ring sound on it colleagues urgent restaurant hotel bus', 'setting' => true],
             ]],
             ['key' => 'rides', 'title' => 'Rides & deliveries', 'icon' => 'bi-car-front', 'items' => [
                 ['title' => 'Trips', 'icon' => 'bi-car-front', 'gate' => $trip, 'words' => 'rides parcels deliveries', 'active' => ['admin/trip/list/*', 'admin/trip/details/*', 'admin/trip/log'], 'children' => [

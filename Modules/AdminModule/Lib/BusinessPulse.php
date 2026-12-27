@@ -166,6 +166,12 @@ class BusinessPulse
         }
     }
 
+    /** Every count with its page and right, before anybody's rights: for the activity button. */
+    public static function counts(): array
+    {
+        return self::cached('attention', fn() => self::computeAttention());
+    }
+
     /** One count, for a sidebar badge. */
     public static function attentionCount(string $key): int
     {

@@ -67,8 +67,8 @@ function api(string $method, string $uri, array $data = [], ?User $as = null, ar
     return [$response->getStatusCode(), json_decode((string)$response->getContent(), true), $response];
 }
 
-/** One request to the admin panel as this member of staff. */
-function admin(string $method, string $uri, array $data = [], ?User $as = null): array
+/** One request to the admin panel or a portal as this member of staff ($json: as a script on the page asks). */
+function admin(string $method, string $uri, array $data = [], ?User $as = null, bool $json = false): array
 {
     app('auth')->forgetGuards();
     app('auth')->shouldUse('web'); // a phone's request before it left 'api' as the one in use
@@ -76,6 +76,7 @@ function admin(string $method, string $uri, array $data = [], ?User $as = null):
         Auth::guard('web')->setUser($as->fresh());
     }
     $request = Request::create($uri, $method, $data);
+    $json && $request->headers->set('Accept', 'application/json');
     $response = app(Illuminate\Contracts\Http\Kernel::class)->handle($request);
     return [$response->getStatusCode(), (string)$response->getContent(), $response];
 }

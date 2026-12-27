@@ -25,6 +25,10 @@ Route::group(['prefix' => 'partner/hotel', 'as' => 'hotel-partner.'], function (
     Route::middleware(HotelPartner::class)->group(function () {
         Route::get('rooms', [RoomsController::class, 'index'])->name('rooms');
         Route::get('feed', [RoomsController::class, 'feed'])->name('feed');
+        // The activity button (App\StaffActivity).
+        Route::get('activity', [\App\Http\Controllers\StaffActivityController::class, 'hotel'])->name('activity');
+        Route::post('activity/claim', [\App\Http\Controllers\StaffActivityController::class, 'hotelClaim'])->name('activity.claim')->middleware('throttle:60,1,hotel-activity');
+        Route::post('rooms/right', [RoomsController::class, 'right'])->name('rooms.right')->middleware(\Modules\HotelManagement\Http\Middleware\HotelNotOnPos::class);
         Route::post('rooms/{room}/state', [RoomsController::class, 'state'])->name('rooms.state')->whereUuid('room')->middleware(\Modules\HotelManagement\Http\Middleware\HotelNotOnPos::class);
         Route::post('rooms/{room}/walk-in', [RoomsController::class, 'walkIn'])->name('rooms.walk-in')->whereUuid('room')->middleware(\Modules\HotelManagement\Http\Middleware\HotelNotOnPos::class);
         Route::post('stays/{stay}/arrive', [RoomsController::class, 'arrive'])->name('stays.arrive')->whereUuid('stay')->middleware(\Modules\HotelManagement\Http\Middleware\HotelNotOnPos::class);

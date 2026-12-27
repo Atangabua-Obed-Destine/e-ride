@@ -25,6 +25,7 @@ class Tidy extends Command
         'failed_jobs' => ['failed_at', 30],
         'admin_notifications' => ['created_at', 90],
         'assistant_questions' => ['created_at', 365],
+        'staff_activity_claims' => ['until', 1],
     ];
 
     public function handle(): int

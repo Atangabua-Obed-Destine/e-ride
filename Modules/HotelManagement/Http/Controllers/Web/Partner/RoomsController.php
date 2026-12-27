@@ -48,14 +48,14 @@ class RoomsController extends Controller
         ]);
     }
 
-    public function state(Request $request, string $room): RedirectResponse
+    public function state(Request $request, string $room): RedirectResponse|JsonResponse
     {
         $hotel = $request->attributes->get('hotel');
-        return $this->act(fn() => $this->stays->setRoomState($hotel, $this->room($hotel, $room), (string)$request->input('state'), $request->input('note')),
+        return $this->act($request, fn() => $this->stays->setRoomState($hotel, $this->room($hotel, $room), (string)$request->input('state'), $request->input('note')),
             translate('Room updated. Guests see it at once.'));
     }
 
-    public function walkIn(Request $request, string $room): RedirectResponse
+    public function walkIn(Request $request, string $room): RedirectResponse|JsonResponse
     {
         $hotel = $request->attributes->get('hotel');
         $data = $request->validate([
@@ -63,42 +63,49 @@ class RoomsController extends Controller
             'guests' => 'nullable|integer|min:1|max:20',
             'guest_name' => 'nullable|string|max:80',
         ]);
-        return $this->act(fn() => $this->stays->walkIn($hotel, $this->room($hotel, $room), today()->addDays((int)$data['nights']), $data, auth()->id()),
+        return $this->act($request, fn() => $this->stays->walkIn($hotel, $this->room($hotel, $room), today()->addDays((int)$data['nights']), $data, auth()->id()),
             translate('Walk-in guest in. The room is occupied.'));
     }
 
-    public function arrive(Request $request, string $stay): RedirectResponse
+    public function arrive(Request $request, string $stay): RedirectResponse|JsonResponse
     {
         $hotel = $request->attributes->get('hotel');
-        return $this->act(fn() => $this->stays->arrive($hotel, $this->stay($hotel, $stay)), translate('Welcome. The room is occupied.'));
+        return $this->act($request, fn() => $this->stays->arrive($hotel, $this->stay($hotel, $stay)), translate('Welcome. The room is occupied.'));
     }
 
-    public function noShow(Request $request, string $stay): RedirectResponse
+    public function noShow(Request $request, string $stay): RedirectResponse|JsonResponse
     {
         $hotel = $request->attributes->get('hotel');
-        return $this->act(fn() => $this->stays->noShow($hotel, $this->stay($hotel, $stay)), translate('The room is free again.'));
+        return $this->act($request, fn() => $this->stays->noShow($hotel, $this->stay($hotel, $stay)), translate('The room is free again.'));
     }
 
-    public function leave(Request $request, string $stay): RedirectResponse
+    public function leave(Request $request, string $stay): RedirectResponse|JsonResponse
     {
         $hotel = $request->attributes->get('hotel');
-        return $this->act(fn() => $this->stays->leave($hotel, $this->stay($hotel, $stay)), translate('Guest left. The room is waiting for cleaning.'));
+        return $this->act($request, fn() => $this->stays->leave($hotel, $this->stay($hotel, $stay)), translate('Guest left. The room is waiting for cleaning.'));
     }
 
-    public function cancel(Request $request, string $stay): RedirectResponse
+    public function cancel(Request $request, string $stay): RedirectResponse|JsonResponse
     {
         $hotel = $request->attributes->get('hotel');
-        return $this->act(fn() => $this->stays->cancel($hotel, $this->stay($hotel, $stay)), translate('Booking removed. Those nights are free again.'));
+        return $this->act($request, fn() => $this->stays->cancel($hotel, $this->stay($hotel, $stay)), translate('Booking removed. Those nights are free again.'));
     }
 
-    protected function act(callable $fn, string $done): RedirectResponse
+    /** Nothing changed, and the board is right: guests see the free rooms again. */
+    public function right(Request $request): RedirectResponse|JsonResponse
+    {
+        return $this->act($request, fn() => $request->attributes->get('hotel')->touchBoard(), translate('Thank you. Guests see your free rooms again.'));
+    }
+
+    /** The board posts a form; the activity button asks for JSON. */
+    protected function act(Request $request, callable $fn, string $done): RedirectResponse|JsonResponse
     {
         try {
             $fn();
         } catch (ValidationException $e) {
-            return back()->withErrors($e->errors());
+            return $request->expectsJson() ? response()->json(['ok' => false, 'message' => collect($e->errors())->flatten()->first()], 422) : back()->withErrors($e->errors());
         }
-        return back()->with('toast', $done);
+        return $request->expectsJson() ? response()->json(['ok' => true, 'message' => $done]) : back()->with('toast', $done);
     }
 
     protected function room($hotel, string $id): HotelRoom

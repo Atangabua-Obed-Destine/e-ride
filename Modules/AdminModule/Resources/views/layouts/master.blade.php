@@ -1243,10 +1243,20 @@
     // Inside a workspace tab the main window already polls: once is enough.
     if (!window.__edFramed) {
         getNotifications();
-        setInterval(getNotifications, 15000);
-
         getSafetyAlerts();
+        @if(\App\StaffActivity\Settings::on('admin'))
+        // The activity button already asks for everything: the bell and the shield are read again only when it says they changed.
+        let activityMarks = null;
+        document.addEventListener('sa:lines', function (e) {
+            const marks = e.detail.marks || {};
+            if (activityMarks && activityMarks.bell !== marks.bell) getNotifications();
+            if (activityMarks && activityMarks.sos !== marks.sos) getSafetyAlerts();
+            activityMarks = marks;
+        });
+        @else
+        setInterval(getNotifications, 15000);
         setInterval(getSafetyAlerts, 15000);
+        @endif
     }
 
     document.addEventListener("DOMContentLoaded", function () {
@@ -2043,6 +2053,7 @@
 @stack('script')
 @stack('script2')
 @include('adminmodule::partials._desk', ['part' => 'bottom'])
+@include('partials.staff-activity', ['panel' => 'admin', 'feed' => route('admin.activity'), 'claim' => route('admin.activity.claim')])
 </body>
 
 </html>

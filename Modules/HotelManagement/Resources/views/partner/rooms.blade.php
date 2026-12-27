@@ -214,7 +214,16 @@
         });
     });
     // Kept rooms, arrivals and expiries change on their own: refresh while nothing is open.
-    setInterval(function () { if (!document.querySelector('.modal.show')) window.location.reload(); }, 60000);
+    var reread = function () { if (!document.querySelector('.modal.show') && !document.querySelector('.sa-panel:not([hidden])')) window.location.reload(); };
+    @if(\App\StaffActivity\Settings::on('hotel'))
+    // The activity button says when something changed; the clock (who should have left) every ten minutes.
+    var drawn = @json(\App\StaffActivity\HotelPanel::roomsChangedAt($hotel)), old = false;
+    document.addEventListener('sa:lines', function (e) { old = old || (e.detail.marks && e.detail.marks.rooms > drawn); });
+    setInterval(function () { if (old) reread(); }, 2000);
+    setInterval(reread, 600000);
+    @else
+    setInterval(reread, 60000);
+    @endif
 })();
 </script>
 @endpush

@@ -185,6 +185,8 @@ class AccountEraser
         $this->blank('store_reviews', DB::table('store_reviews')->where('customer_id', $this->id), ['comment' => null]);
         $this->blank('store_resellers', DB::table('store_resellers')->where('user_id', $this->id), ['momo_phone' => '', 'momo_name' => self::GONE, 'status' => 'paused', 'pause_reason' => null]);
         $this->drop('store_staff', DB::table('store_staff')->where('user_id', $this->id));
+        // Who is on what in the activity button: minutes old, but it carries a name.
+        $this->drop('staff_activity_claims', DB::table('staff_activity_claims')->where('user_id', $this->id));
         $this->drop('store_riders', DB::table('store_riders')->where('driver_id', $this->id));
     }
 

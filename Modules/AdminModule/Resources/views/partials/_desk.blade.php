@@ -88,12 +88,12 @@
         @break
 
     @case('bottom')
-        @php $attention = \Modules\AdminModule\Lib\BusinessPulse::attentionTotal(); @endphp
+        @php $attention = \Modules\AdminModule\Lib\BusinessPulse::attentionTotal(); $activity = \App\StaffActivity\Settings::on('admin'); @endphp
         <footer id="ed-status" class="ed-desk-only" role="contentinfo">
             <span id="ed-conn" data-state="online" title="{{ translate('Connection') }}"><i></i><span>{{ translate('Online') }}</span></span>
             <span class="ed-st-who"><i class="bi bi-person-circle"></i>{{ trim(auth()->user()?->first_name . ' ' . auth()->user()?->last_name) ?: auth()->user()?->email }}</span>
-            <a class="ed-st-attn {{ $attention > 0 ? 'has' : '' }}" href="{{ route('admin.dashboard') }}#attention" data-ed-chrome>
-                <i class="bi bi-bell"></i>{{ $attention > 0 ? translate(key: '{count} to look at', replace: ['count' => $attention]) : translate('Nothing waiting') }}
+            <a class="ed-st-attn {{ $attention > 0 ? 'has' : '' }}" href="{{ route('admin.dashboard') }}#attention" @if($activity) data-sa-open data-sa-total @else data-ed-chrome @endif>
+                <i class="bi bi-bell"></i><span data-sa-says>{{ $attention > 0 ? translate(key: '{count} to look at', replace: ['count' => $attention]) : translate('Nothing waiting') }}</span>
             </a>
             <span class="ed-st-gap"></span>
             <span class="ed-st-keys">Ctrl K {{ translate('Go to') }} · Alt 1…9 {{ translate('tabs') }} · Alt W {{ translate('close tab') }}</span>
@@ -104,7 +104,11 @@
 
         <nav id="ed-phonebar" class="ed-phone-only" aria-label="{{ translate('Main') }}">
             <a href="{{ route('admin.dashboard') }}" class="{{ Request::is('admin') ? 'is-here' : '' }}"><i class="bi bi-grid-1x2"></i><span>{{ translate('Overview') }}</span></a>
-            <a href="{{ route('admin.dashboard') }}#attention"><i class="bi bi-bell"></i><span>{{ translate('Attention') }}</span>@if($attention > 0)<b>{{ $attention > 99 ? '99+' : $attention }}</b>@endif</a>
+            @if($activity)
+                <button type="button" data-sa-open><i class="bi bi-lightning-charge"></i><span>{{ translate('Attention') }}</span><b data-sa-now hidden></b></button>
+            @else
+                <a href="{{ route('admin.dashboard') }}#attention"><i class="bi bi-bell"></i><span>{{ translate('Attention') }}</span>@if($attention > 0)<b>{{ $attention > 99 ? '99+' : $attention }}</b>@endif</a>
+            @endif
             <button type="button" data-ed="palette"><i class="bi bi-search"></i><span>{{ translate('Go to') }}</span></button>
             <a href="{{ route('admin.settings-center') }}" class="{{ Request::is('admin/settings-center*') ? 'is-here' : '' }}"><i class="bi bi-sliders2"></i><span>{{ translate('Settings') }}</span></a>
             <button type="button" data-ed="menu"><i class="bi bi-list"></i><span>{{ translate('Menu') }}</span></button>

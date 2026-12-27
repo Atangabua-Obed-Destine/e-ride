@@ -25,6 +25,7 @@ class AdminGate
         'update-profile' => self::STAFF,           // one's own profile only (SettingController)
         'settings-center' => self::STAFF,
         'business-pulse' => self::STAFF,
+        'activity' => self::STAFF,                 // each line is checked on its own (AdminPanel)
         'seen-notification' => self::STAFF,
         'get-notifications' => self::STAFF,
         'subscribe-topic' => self::STAFF,
@@ -74,6 +75,7 @@ class AdminGate
         'share-looks' => ['place', 'place_edit'],
         'assistant' => ['place', 'place_edit'],
         'partner-addresses' => ['business', 'business_edit'],
+        'activity-settings' => ['business', 'business_edit'],
         // Photos of people's identity papers: whoever may edit customers and drivers.
         'id-verification' => ['user_edit', 'user_edit'],
 
@@ -123,7 +125,7 @@ class AdminGate
      * not on the list: head office. Prices, settings and lists shared by all cities stay there.
      */
     private const CITY = [
-        '' => true, 'settings' => true, 'update-profile' => true, 'business-pulse' => true, 'seen-notification' => true, 'get-notifications' => true,
+        '' => true, 'settings' => true, 'update-profile' => true, 'business-pulse' => true, 'activity' => true, 'seen-notification' => true, 'get-notifications' => true,
         'subscribe-topic' => true, 'get-safety-alert' => true, 'city' => true, 'cities' => true, 'cities/setup' => false,
         'heat-map' => true, 'heat-map-compare' => true, 'heat-map-overview-data' => true, 'fleet-map' => true, 'recent-trip-activity' => true,
         'leader-board-driver' => true, 'leader-board-customer' => true, 'earning-statistics' => true, 'zone-wise-statistics' => true,

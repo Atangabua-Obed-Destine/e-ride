@@ -47,6 +47,7 @@ class StoreTeam
         'partner.earnings' => 'earnings',
         'partner.refunds' => 'refunds', 'partner.refunds.answer' => 'refunds', 'partner.refunds.sent' => 'refunds',
         'partner.share' => null,
+        'partner.activity' => null, 'partner.activity.claim' => null, // each line is checked on its own (StorePanel)
         'partner.share.look' => 'settings', 'partner.share.design' => 'settings', 'partner.share.design.remove' => 'settings',
     ];
 
@@ -160,6 +161,9 @@ class StoreTeam
     {
         try {
             $route = (string)$request->route()?->getName();
+            if ($route === 'partner.activity.claim') {
+                return; // "I'm on it" changes nothing
+            }
             $order = $request->route('order');
             $subject = match (true) {
                 $order !== null => '#' . (($order instanceof StoreOrder ? $order : StoreOrder::find($order))?->ref_id ?? ''),

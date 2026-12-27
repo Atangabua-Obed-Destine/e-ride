@@ -334,6 +334,7 @@
         roomTo: @json(translate('ROOM SERVICE · ROOM')),
         roomBill: @json(translate('On the room bill')),
         roomBillFailed: @json(translate('Not on the room bill: paid another way')),
+        onIt: @json(translate(key: '{name} is on it', replace: ['name' => '{name}'])),
         posRung: @json(translate('Rung up in POS')),
         posTodo: @json(translate('Not yet rung up in POS')),
         posDiffers: @json(translate('POS sale is less than the order')),
@@ -562,6 +563,8 @@
         } else if (o.status === 'rider_requested' || o.status === 'picked_up') {
             actions = riderHtml(o);
         }
+        var taken = isNew && window.StaffActivity ? StaffActivity.taken('order_new:' + o.id) : null;
+        if (taken && !taken.mine) head = head.replace('</div>', '<span class="o__paid">' + esc(T.onIt.replace('{name}', taken.by)) + '</span></div>');
         if (o.paid && !isNew) head = head.replace('</div>', '<span class="o__paid">' + (o.room_bill ? T.roomBill : T.paid) + '</span></div>');
         if (o.room_bill_failed) head = head.replace('</div>', '<span class="o__pos is-off">' + T.roomBillFailed + '</span></div>');
         // POS Innova: the salesperson rings every E-Ride order up in the POS, as usual.
@@ -604,14 +607,33 @@
         document.title = (fresh.length ? '(' + fresh.length + ') ' : '') + @json(translate('Orders')) + ' · E-Ride';
         // Keeps ringing until someone acts; tapping an order to read it
         // pauses the alarm for a minute.
-        ring(fresh.length > 0 && Date.now() > silencedUntil);
+        // Taken by a colleague ("I'm on it"): quiet here too, until its last minute.
+        ring(fresh.some(function (o) { return !handled(o); }) && Date.now() > silencedUntil);
+        jump();
     }
-    var silencedUntil = 0;
+    var silencedUntil = 0, jumped = '';
+    function handled(o) {
+        var t = window.StaffActivity && StaffActivity.taken('order_new:' + o.id);
+        return !!t && (t.mine || new Date(o.respond_by).getTime() - now() > 90000);
+    }
+    /* Opened from the activity button: straight to that order. */
+    function jump() {
+        var id = (location.hash.match(/^#order-([\w-]+)$/) || [])[1];
+        if (!id || jumped === id) return;
+        var card = board.querySelector('[data-order="' + id + '"]');
+        if (!card) return;
+        jumped = id;
+        card.scrollIntoView({behavior: 'smooth', block: 'center'});
+        card.style.outline = '3px solid var(--red)'; card.style.outlineOffset = '3px';
+        setTimeout(function () { var c = board.querySelector('[data-order="' + id + '"]'); if (c) { c.style.outline = ''; } }, 2500);
+    }
+    window.addEventListener('hashchange', function () { jumped = ''; jump(); });
 
     /* ---------- polling */
     var failures = 0;
-    function poll() {
-        fetch(urls.feed, {headers: {'Accept': 'application/json'}, cache: 'no-store'})
+    function poll(fresh) {
+        var av = window.StaffActivity ? '?av=' + encodeURIComponent(StaffActivity.version()) + (fresh === true ? '&fresh=1' : '') : '';
+        fetch(urls.feed + av, {headers: {'Accept': 'application/json'}, cache: 'no-store'})
             .then(function (r) { if (r.status === 401) { location.reload(); throw 0; } return r.json(); })
             .then(function (d) {
                 failures = 0; live.classList.remove('is-off'); live.querySelector('[data-live-label]').textContent = T.live;
@@ -636,6 +658,7 @@
                 seen = ids;
                 orders = d.orders;
                 if (window.partnerRefunds) window.partnerRefunds(d.refunds || 0);
+                if (d.activity && window.StaffActivity) StaffActivity.feed(d.activity);
                 if (!document.querySelector('.modal.show')) render();
             })
             .catch(function () {
@@ -644,7 +667,8 @@
             });
     }
     poll();
-    setInterval(poll, 8000);
+    setInterval(function () { poll(); }, 8000);
+    window.SA_REFRESH = function () { poll(true); };
     setInterval(function () {
         document.querySelectorAll('[data-countdown]').forEach(function (el) {
             var left = new Date(el.dataset.countdown).getTime() - now();
@@ -662,7 +686,7 @@
                 render();
             }
             partnerToast(d.ok ? okText : (d.message || T.failedSave));
-            poll();
+            poll(true);
         }).catch(function () { partnerToast(T.failedSave); render(); });
     }
     board.addEventListener('click', function (e) {

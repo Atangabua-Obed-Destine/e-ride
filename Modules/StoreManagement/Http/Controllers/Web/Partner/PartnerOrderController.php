@@ -126,6 +126,9 @@ class PartnerOrderController extends Controller
             'store' => ['is_open' => $store->is_open, 'open_now' => $store->isOpenNow()],
             'orders' => $orders->map(fn(StoreOrder $o) => $this->present($o, $responseMinutes))->values(),
             'refunds' => \Modules\StoreManagement\Entities\StoreRefund::forStore($store->brand()->id, $store->isBranch() ? [$store->id] : null)->count(),
+            // The activity button on this page: with the board's own answer, not a second question.
+            'activity' => $request->has('av') && \App\StaffActivity\Settings::on('store')
+                ? \App\StaffActivity\StorePanel::answer($request->user(), $store, $request->attributes->get('partnerStaff'), mb_substr((string)$request->query('av'), 0, 40) ?: null, $request->boolean('fresh')) : null,
         ]);
     }
 

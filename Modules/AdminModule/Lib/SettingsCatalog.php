@@ -91,6 +91,8 @@ class SettingsCatalog
                     'about' => 'Bus tickets on or off, E-Ride commission, payment and refund timings, WhatsApp. Settings are on the page.', 'when' => 'When agencies or commission rates change.', 'status' => 'bus'],
                 ['title' => 'Hotels', 'route' => 'admin.hotel.index', 'icon' => 'bi-building', 'gate' => 'place',
                     'about' => 'Hotels on or off, nights and rooms a guest can ask for. Settings are on the page.', 'when' => 'Rarely.', 'status' => 'hotels'],
+                ['title' => 'Activity button', 'route' => 'admin.activity.settings', 'icon' => 'bi-lightning-charge', 'gate' => 'business',
+                    'about' => 'The button on every page of the admin and the partner portals: what waits right now, what is under way, and who is on it. A switch for each portal.', 'when' => 'To turn it off somewhere, or change how long "I am on it" counts.'],
                 ['title' => 'Partner addresses', 'route' => 'admin.partner-addresses.index', 'icon' => 'bi-globe2', 'gate' => 'business',
                     'about' => 'Each partner gets its own address, with its own sign-in page and an app to install. Verified Market shops can use their own domain (fee and period here).', 'when' => 'Once, then when a partner wants another name or a shop its own domain.', 'status' => 'partner_addresses'],
                 ['title' => 'Homes & spaces', 'route' => 'admin.listing.settings', 'icon' => 'bi-house-door', 'gate' => 'place',
